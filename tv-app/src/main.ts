@@ -1,0 +1,445 @@
+import { DEFAULT_SETTINGS, normalizeSettings } from '../../shared/settings-schema.js';
+import type { FolderInfo, PhotoItem, Settings, SlideFrame, SourceStatus } from '../../shared/types.js';
+import { TvApiClient, detectDefaultServerUrl } from './api.js';
+import { FrameHistory } from './collage.js';
+import { KeepAwakeController } from './keep-awake.js';
+import { InfoOverlayController } from './overlay.js';
+import { PlaylistCursor } from './playlist.js';
+import { mapKeyToAction, moveFocusWithin, type UiMode } from './remote.js';
+import { SlideRenderer, buildFrameRenderSpec } from './transitions.js';
+import { TvControlsUi } from './ui-controls.js';
+import { SetupUi } from './ui-setup.js';
+
+function getEl(id: string): HTMLElement {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Missing DOM element #${id}`);
+  return el;
+}
+
+class SlideshowApp {
+  private readonly api = new TvApiClient();
+  private readonly renderer = new SlideRenderer(getEl('stage-a'), getEl('stage-b'));
+  private readonly overlay = new InfoOverlayController(getEl('info-overlay'), getEl('status-toast'));
+  private readonly keepAwake = new KeepAwakeController();
+  private readonly history = new FrameHistory(200);
+  private readonly emptyState = getEl('empty-state');
+  private readonly emptyTitle = getEl('empty-title');
+  private readonly emptyMessage = getEl('empty-message');
+
+  private settings: Settings = normalizeSettings(DEFAULT_SETTINGS);
+  private folders: FolderInfo[] = [];
+  private photos: PhotoItem[] = [];
+  private cursor: PlaylistCursor = new PlaylistCursor([], 'random', 'smart-auto');
+  private currentFrame: SlideFrame | null = null;
+  private sourceStatus: SourceStatus | null = null;
+
+  private uiMode: UiMode = 'playing';
+  private paused = false;
+  private slideTimer: number | null = null;
+  private disconnectEvents: (() => void) | null = null;
+  private lastKnownModal: HTMLElement | null = null;
+
+  private readonly setupUi: SetupUi;
+  private readonly controlsUi: TvControlsUi;
+
+  constructor() {
+    this.setupUi = new SetupUi({
+      container: getEl('setup-screen'),
+      api: this.api,
+      onConnected: () => {
+        void this.startConnectedSession();
+      },
+      onCancel: () => {
+        this.uiMode = 'playing';
+      }
+    });
+
+    this.controlsUi = new TvControlsUi(
+      {
+        quickBar: getEl('quick-bar'),
+        settingsOverlay: getEl('settings-overlay'),
+        qrModal: getEl('qr-modal'),
+        exitModal: getEl('exit-modal')
+      },
+      {
+        getSettings: () => this.settings,
+        getFolders: () => this.folders,
+        isPaused: () => this.paused,
+        getQrImageUrl: () => this.api.getQrUrl(),
+        getConfigUrl: () => this.api.getConfigPageUrl(),
+        onTogglePause: () => this.togglePause(),
+        onUpdateSettings: (patch) => {
+          void this.applyAndPersistSettings(patch);
+        },
+        onOpenSettings: () => {
+          this.uiMode = 'menu';
+          this.lastKnownModal = getEl('settings-overlay');
+          this.controlsUi.showSettingsOverlay();
+        },
+        onOpenQr: () => {
+          this.uiMode = 'qr';
+          this.lastKnownModal = getEl('qr-modal');
+          this.controlsUi.showQrModal();
+        },
+        onOpenServerSetup: () => {
+          this.controlsUi.hideAll();
+          this.uiMode = 'setup';
+          this.lastKnownModal = getEl('setup-screen');
+          this.setupUi.show(this.api.getServerUrl());
+        },
+        onCloseAll: () => {
+          this.controlsUi.hideAll();
+          this.uiMode = 'playing';
+          this.lastKnownModal = null;
+        },
+        onExitApp: () => {
+          this.closeApp();
+        }
+      }
+    );
+  }
+
+  init(): void {
+    this.overlay.start();
+    window.addEventListener('keydown', (e) => this.handleKeyDown(e));
+
+    const initialUrl = detectDefaultServerUrl(window.localStorage, window.location);
+    if (!initialUrl) {
+      this.uiMode = 'setup';
+      this.setupUi.show(null);
+      return;
+    }
+
+    this.api.saveServerUrl(initialUrl);
+    void this.startConnectedSession();
+  }
+
+  private async startConnectedSession(): Promise<void> {
+    this.uiMode = 'playing';
+    this.lastKnownModal = null;
+    this.controlsUi.hideAll();
+    this.setupUi.hide();
+    this.keepAwake.enable();
+
+    if (this.disconnectEvents) {
+      this.disconnectEvents();
+      this.disconnectEvents = null;
+    }
+
+    await this.loadAllData();
+    this.subscribeEvents();
+  }
+
+  private async loadAllData(): Promise<void> {
+    try {
+      const [settings, folders, photosRes] = await Promise.all([
+        this.api.getSettings(),
+        this.api.getFolders(),
+        this.api.getPhotos()
+      ]);
+      this.settings = normalizeSettings(settings);
+      this.folders = folders;
+      this.sourceStatus = photosRes.status;
+      this.setPhotos(photosRes.photos);
+      this.updateSourceBanner();
+      this.controlsUi.refreshSettingsIfOpen();
+    } catch {
+      this.overlay.showToast('Mất kết nối tới server — đang thử kết nối lại...', 'warning', true);
+      if (!this.currentFrame) {
+        this.showEmpty(
+          'Đang chờ kết nối Companion Server',
+          `Không thể liên hệ ${this.api.getServerUrl() ?? ''}. Đang tự động thử lại...`
+        );
+      }
+    }
+  }
+
+  private subscribeEvents(): void {
+    this.disconnectEvents = this.api.connectEvents({
+      onConnectionChange: (state) => {
+        if (state === 'reconnecting') {
+          this.overlay.showToast('Mất kết nối mạng LAN — đang thử lại...', 'warning', true);
+        } else {
+          this.overlay.hideToast();
+          void this.loadAllData();
+        }
+      },
+      onSettings: (nextSettings) => {
+        const prev = this.settings;
+        this.settings = normalizeSettings(nextSettings);
+        const needRefetch =
+          JSON.stringify(prev.folders) !== JSON.stringify(this.settings.folders) ||
+          prev.includeSubfolders !== this.settings.includeSubfolders;
+
+        this.cursor.updateConfig(this.settings.sortOrder, this.settings.layoutMode);
+        this.overlay.update(this.currentFrame, this.settings.overlay);
+        this.controlsUi.refreshSettingsIfOpen();
+
+        if (needRefetch) {
+          void this.refreshPhotosOnly();
+        } else {
+          if (this.currentFrame) {
+            this.renderFrame(this.currentFrame);
+          }
+          this.scheduleNextTick();
+        }
+      },
+      onLibraryUpdated: () => {
+        void this.refreshLibraryAndFolders();
+      },
+      onSourceStatus: (status) => {
+        this.sourceStatus = status;
+        this.updateSourceBanner();
+      }
+    });
+  }
+
+  private async refreshFoldersOnly(): Promise<void> {
+    try {
+      this.folders = await this.api.getFolders();
+      this.controlsUi.refreshSettingsIfOpen();
+    } catch {
+      // Ignore transient error; SSE reconnect handles recovery
+    }
+  }
+
+  private async refreshPhotosOnly(): Promise<void> {
+    try {
+      const photosRes = await this.api.getPhotos();
+      this.sourceStatus = photosRes.status;
+      this.setPhotos(photosRes.photos);
+      this.updateSourceBanner();
+    } catch {
+      // Keep showing current frame
+    }
+  }
+
+  private async refreshLibraryAndFolders(): Promise<void> {
+    await Promise.all([this.refreshFoldersOnly(), this.refreshPhotosOnly()]);
+  }
+
+  private updateSourceBanner(): void {
+    if (!this.sourceStatus) return;
+    if (this.sourceStatus.state === 'disconnected') {
+      this.overlay.showToast('Nguồn USB tạm ngắt — đang chờ kết nối lại', 'warning', true);
+      if (!this.currentFrame) {
+        this.showEmpty(
+          'Nguồn USB tạm ngắt',
+          'Hãy cắm lại ổ USB chứa ảnh vào Raspberry Pi 2 để tự động chiếu tiếp.'
+        );
+      }
+    } else if (this.sourceStatus.state === 'error') {
+      this.overlay.showToast(
+        this.sourceStatus.message ?? 'Lỗi đọc nguồn USB',
+        'warning',
+        true
+      );
+    } else if (this.sourceStatus.state === 'ready') {
+      this.overlay.hideToast();
+    }
+  }
+
+  private setPhotos(photos: PhotoItem[]): void {
+    this.photos = photos;
+    this.cursor = new PlaylistCursor(photos, this.settings.sortOrder, this.settings.layoutMode);
+    this.history.clear();
+
+    if (photos.length === 0) {
+      if (!this.currentFrame) {
+        this.showEmpty(
+          'Không có ảnh nào trong thư mục đã chọn',
+          'Hãy chép ảnh JPG/PNG/WebP vào USB hoặc bấm OK → Cài đặt để đổi thư mục.'
+        );
+      }
+      this.stopTimer();
+      return;
+    }
+
+    this.hideEmpty();
+    const first = this.cursor.nextFrame();
+    if (first) {
+      this.history.push(first);
+      this.renderFrame(first);
+      this.preloadUpcoming();
+      this.scheduleNextTick();
+    }
+  }
+
+  private showEmpty(title: string, message: string): void {
+    this.emptyTitle.textContent = title;
+    this.emptyMessage.textContent = message;
+    this.emptyState.classList.remove('hidden');
+  }
+
+  private hideEmpty(): void {
+    this.emptyState.classList.add('hidden');
+  }
+
+  private renderFrame(frame: SlideFrame): void {
+    this.currentFrame = frame;
+    this.hideEmpty();
+    const spec = buildFrameRenderSpec(frame, this.settings, (id, max) =>
+      this.api.getImageUrl(id, max)
+    );
+    void this.renderer.render(spec);
+    this.overlay.update(frame, this.settings.overlay);
+  }
+
+  private preloadUpcoming(): void {
+    const upcoming = this.cursor.peekFrame();
+    if (!upcoming) return;
+    const urls = upcoming.photos.map((p) => this.api.getImageUrl(p.id, this.settings.maxResolution));
+    this.renderer.preload(urls);
+  }
+
+  private showNext(): void {
+    if (this.photos.length === 0) return;
+    const fromHistory = this.history.forward();
+    if (fromHistory) {
+      this.renderFrame(fromHistory);
+      this.preloadUpcoming();
+      this.scheduleNextTick();
+      return;
+    }
+    const next = this.cursor.nextFrame();
+    if (!next) return;
+    this.history.push(next);
+    this.renderFrame(next);
+    this.preloadUpcoming();
+    this.scheduleNextTick();
+  }
+
+  private showPrev(): void {
+    const prev = this.history.back();
+    if (!prev) return;
+    this.renderFrame(prev);
+    this.scheduleNextTick();
+  }
+
+  private togglePause(): void {
+    this.paused = !this.paused;
+    if (this.paused) {
+      this.stopTimer();
+      this.overlay.showToast('Đã tạm dừng trình chiếu', 'info', false);
+    } else {
+      this.overlay.showToast('Tiếp tục trình chiếu', 'info', false);
+      this.scheduleNextTick();
+    }
+  }
+
+  private stopTimer(): void {
+    if (this.slideTimer !== null) {
+      window.clearTimeout(this.slideTimer);
+      this.slideTimer = null;
+    }
+  }
+
+  private scheduleNextTick(): void {
+    this.stopTimer();
+    if (this.paused || this.photos.length === 0) return;
+    if (this.sourceStatus && this.sourceStatus.state === 'disconnected') return;
+
+    const ms = Math.max(3, this.settings.slideDurationSec) * 1000;
+    this.slideTimer = window.setTimeout(() => {
+      this.slideTimer = null;
+      this.showNext();
+    }, ms);
+  }
+
+  private async applyAndPersistSettings(patch: Partial<Settings>): Promise<void> {
+    const optimistic = normalizeSettings(patch, this.settings);
+    const prev = this.settings;
+    this.settings = optimistic;
+    this.cursor.updateConfig(optimistic.sortOrder, optimistic.layoutMode);
+    this.overlay.update(this.currentFrame, optimistic.overlay);
+
+    const foldersChanged =
+      JSON.stringify(prev.folders) !== JSON.stringify(optimistic.folders) ||
+      prev.includeSubfolders !== optimistic.includeSubfolders;
+
+    if (!foldersChanged && this.currentFrame) {
+      this.renderFrame(this.currentFrame);
+    }
+    this.scheduleNextTick();
+
+    try {
+      const saved = await this.api.updateSettings(patch);
+      this.settings = normalizeSettings(saved);
+      if (foldersChanged) {
+        await this.refreshPhotosOnly();
+      }
+      this.controlsUi.refreshSettingsIfOpen();
+    } catch {
+      this.overlay.showToast('Không lưu được cấu hình lên server', 'warning', false);
+    }
+  }
+
+  private handleKeyDown(e: KeyboardEvent): void {
+    const action = mapKeyToAction(e, this.uiMode);
+    if (action === 'none') return;
+    e.preventDefault();
+
+    switch (action) {
+      case 'prev':
+        this.showPrev();
+        break;
+      case 'next':
+        this.showNext();
+        break;
+      case 'toggle-controls':
+        this.uiMode = 'menu';
+        this.lastKnownModal = getEl('quick-bar');
+        this.controlsUi.showQuickBar();
+        break;
+      case 'toggle-overlay': {
+        const shown = this.overlay.toggleVisibility();
+        this.overlay.showToast(shown ? 'Hiện thông tin ảnh' : 'Ẩn thông tin ảnh', 'info', false);
+        break;
+      }
+      case 'confirm-exit':
+        this.uiMode = 'exit-confirm';
+        this.lastKnownModal = getEl('exit-modal');
+        this.controlsUi.showExitModal();
+        break;
+      case 'focus-prev':
+        if (this.lastKnownModal) moveFocusWithin(this.lastKnownModal, -1);
+        break;
+      case 'focus-next':
+        if (this.lastKnownModal) moveFocusWithin(this.lastKnownModal, 1);
+        break;
+      case 'activate': {
+        const active = document.activeElement as HTMLElement | null;
+        if (active && typeof active.click === 'function') {
+          active.click();
+        }
+        break;
+      }
+      case 'close':
+        this.controlsUi.hideAll();
+        this.uiMode = 'playing';
+        this.lastKnownModal = null;
+        break;
+    }
+  }
+
+  private closeApp(): void {
+    this.stopTimer();
+    this.overlay.stop();
+    this.keepAwake.disable();
+    if (this.disconnectEvents) this.disconnectEvents();
+    const win = window as unknown as {
+      webOS?: { platformBack?: () => void };
+      close?: () => void;
+    };
+    if (win.webOS && typeof win.webOS.platformBack === 'function') {
+      win.webOS.platformBack();
+    } else if (typeof win.close === 'function') {
+      win.close();
+    }
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const app = new SlideshowApp();
+  app.init();
+});

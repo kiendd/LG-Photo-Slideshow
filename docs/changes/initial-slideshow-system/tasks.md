@@ -63,7 +63,7 @@ change: initial-slideshow-system
   - Requirements: REQ-TV-SLIDESHOW-007, REQ-SETTINGS-SYNC-002, REQ-SETTINGS-SYNC-003
   - Files: create `tv-app/src/ui-controls.ts`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: viết test cho thanh điều khiển nhanh (tạm dừng/tiếp tục, chuyển nhanh bố cục, mở cài đặt, mở QR), cập nhật đầy đủ cấu hình qua Remote overlay và hành vi bấm `Back` (đóng overlay hoặc mở xác nhận thoát) → chạy thấy fail → implement `tv-app/src/ui-controls.ts` → chạy xanh → commit
-- [ ] 4.3 Xây dựng lớp phủ thông tin có pixel shift, cơ chế giữ màn hình sáng và điểm khởi chạy TV App — verify: `npx vitest run tests/tv/remote-overlay.test.ts`
+- [x] 4.3 Xây dựng lớp phủ thông tin có pixel shift, cơ chế giữ màn hình sáng và điểm khởi chạy TV App — verify: `npx vitest run tests/tv/remote-overlay.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-001, REQ-TV-SLIDESHOW-008, REQ-TV-SLIDESHOW-009
   - Files: create `tv-app/src/overlay.ts`, create `tv-app/src/keep-awake.ts`, create `tv-app/src/main.ts`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: viết test cho định dạng lớp phủ đồng hồ/ngày chụp/tên album, chu kỳ dịch chuyển pixel shift, hiển thị thông báo góc khi mất LAN/rút USB mà vẫn giữ khung hiện tại, và bật/tắt video im lặng keep-awake → chạy thấy fail → implement `tv-app/src/overlay.ts`, `tv-app/src/keep-awake.ts` và `tv-app/src/main.ts` → chạy xanh → commit

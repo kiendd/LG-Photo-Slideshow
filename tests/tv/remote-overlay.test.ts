@@ -189,3 +189,74 @@ describe('tv controls helpers', () => {
     expect(formatSettingDisplay('maxResolution', 1920)).toBe('1080p (1920px)');
   });
 });
+
+import { formatOverlayData, getPixelShiftPosition } from '../../tv-app/src/overlay.js';
+import { KeepAwakeController, SILENT_MP4_DATA_URI } from '../../tv-app/src/keep-awake.js';
+
+describe('info overlay and keep-awake', () => {
+  it('formats clock, photo date, and album name according to overlay settings', () => {
+    const frame = {
+      layout: 'single' as const,
+      photos: [
+        {
+          id: 'p1',
+          relPath: 'DaLat/img1.jpg',
+          filename: 'img1.jpg',
+          folder: 'DaLat',
+          album: 'DaLat',
+          width: 1920,
+          height: 1080,
+          orientation: 'landscape' as const,
+          exifOrientation: 1,
+          takenAt: '2024-08-15T14:30:00',
+          mtimeMs: 0,
+          sizeBytes: 100
+        }
+      ]
+    };
+
+    const now = new Date('2026-12-24T09:05:00');
+    const full = formatOverlayData(frame, { showClock: true, showDate: true, showAlbum: true }, now);
+    expect(full.visible).toBe(true);
+    expect(full.clockText).toBe('09:05');
+    expect(full.metaText).toContain('15/08/2024');
+    expect(full.metaText).toContain('DaLat');
+
+    const hidden = formatOverlayData(
+      frame,
+      { showClock: false, showDate: false, showAlbum: false },
+      now
+    );
+    expect(hidden.visible).toBe(false);
+  });
+
+  it('cycles pixel-shift corner and pixel offsets to avoid static burn-in', () => {
+    const p0 = getPixelShiftPosition(0);
+    const p1 = getPixelShiftPosition(1);
+    const p2 = getPixelShiftPosition(2);
+    expect(p0).not.toEqual(p1);
+    expect(p1.corner).not.toBe(p2.corner);
+  });
+
+  it('configures inline silent 1x1 looping MP4 data URI for KeepAwakeController', () => {
+    expect(SILENT_MP4_DATA_URI.startsWith('data:video/mp4;base64,')).toBe(true);
+    const fakeVideo = {
+      autoplay: false,
+      loop: false,
+      muted: false,
+      playsInline: false,
+      src: '',
+      style: {} as CSSStyleDeclaration,
+      setAttribute: vi.fn(),
+      play: vi.fn(async () => {}),
+      pause: vi.fn()
+    };
+    const ctrl = new KeepAwakeController(fakeVideo as unknown as HTMLVideoElement);
+    ctrl.enable();
+    expect(fakeVideo.loop).toBe(true);
+    expect(fakeVideo.muted).toBe(true);
+    expect(fakeVideo.play).toHaveBeenCalledTimes(1);
+    ctrl.disable();
+    expect(fakeVideo.pause).toHaveBeenCalledTimes(1);
+  });
+});
