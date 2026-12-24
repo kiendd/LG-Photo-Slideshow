@@ -5,6 +5,7 @@ import type {
   GapSize,
   LayoutMode,
   MaxResolution,
+  PerformanceMode,
   Settings,
   SortOrder,
   SourceStatus,
@@ -34,6 +35,7 @@ const transitionTypeEl = byId<HTMLSelectElement>('transitionType');
 const transitionDurationEl = byId<HTMLInputElement>('transitionDurationSec');
 const transitionDurationLabel = byId<HTMLElement>('transitionDurationLabel');
 const kenBurnsEl = byId<HTMLInputElement>('kenBurns');
+const performanceModeEl = byId<HTMLSelectElement>('performanceMode');
 const showClockEl = byId<HTMLInputElement>('showClock');
 const showDateEl = byId<HTMLInputElement>('showDate');
 const showAlbumEl = byId<HTMLInputElement>('showAlbum');
@@ -123,6 +125,7 @@ function renderForm(): void {
   transitionDurationEl.value = String(settings.transitionDurationSec);
   transitionDurationLabel.textContent = `${settings.transitionDurationSec.toFixed(1)}s`;
   kenBurnsEl.checked = settings.kenBurns;
+  performanceModeEl.value = settings.performanceMode;
   showClockEl.checked = settings.overlay.showClock;
   showDateEl.checked = settings.overlay.showDate;
   showAlbumEl.checked = settings.overlay.showAlbum;
@@ -192,6 +195,9 @@ function bindEvents(): void {
   };
   kenBurnsEl.onchange = () => {
     void savePatch({ kenBurns: kenBurnsEl.checked });
+  };
+  performanceModeEl.onchange = () => {
+    void savePatch({ performanceMode: performanceModeEl.value as PerformanceMode });
   };
   const saveOverlay = () => {
     void savePatch({

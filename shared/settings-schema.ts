@@ -4,6 +4,7 @@ import type {
   LayoutMode,
   MaxResolution,
   OverlaySettings,
+  PerformanceMode,
   Settings,
   SortOrder,
   TransitionType
@@ -41,6 +42,8 @@ const SORT_ORDERS: ReadonlySet<SortOrder> = new Set([
 
 const MAX_RESOLUTIONS: ReadonlySet<MaxResolution> = new Set([1920, 3840]);
 
+const PERFORMANCE_MODES: ReadonlySet<PerformanceMode> = new Set(['balanced', 'ultra-smooth']);
+
 export const DEFAULT_SETTINGS: Settings = {
   folders: [],
   includeSubfolders: true,
@@ -50,8 +53,9 @@ export const DEFAULT_SETTINGS: Settings = {
   fitMode: 'fit-blur',
   gapSize: 'thin',
   transitionType: 'random',
-  transitionDurationSec: 1.2,
+  transitionDurationSec: 0.9,
   kenBurns: true,
+  performanceMode: 'balanced',
   overlay: {
     showClock: true,
     showDate: true,
@@ -158,6 +162,12 @@ export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTI
       ? (raw.maxResolution as MaxResolution)
       : fallback.maxResolution;
 
+  const performanceMode =
+    typeof raw.performanceMode === 'string' &&
+    PERFORMANCE_MODES.has(raw.performanceMode as PerformanceMode)
+      ? (raw.performanceMode as PerformanceMode)
+      : fallback.performanceMode;
+
   return {
     folders: normalizeFolders(raw.folders, fallback.folders),
     includeSubfolders:
@@ -170,6 +180,7 @@ export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTI
     transitionType,
     transitionDurationSec,
     kenBurns: typeof raw.kenBurns === 'boolean' ? raw.kenBurns : fallback.kenBurns,
+    performanceMode,
     overlay: normalizeOverlay(raw.overlay, fallback.overlay),
     maxResolution
   };

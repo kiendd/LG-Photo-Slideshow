@@ -243,6 +243,8 @@ describe('tv controls helpers', () => {
     expect(toggleFolderSelection(['Trip'], 'Family')).toEqual(['Trip', 'Family']);
     expect(formatSettingDisplay('fitMode', 'fit-blur')).toBe('Fit nền mờ');
     expect(formatSettingDisplay('maxResolution', 1920)).toBe('1080p (1920px)');
+    expect(formatSettingDisplay('performanceMode', 'balanced')).toBe('Cân bằng');
+    expect(formatSettingDisplay('performanceMode', 'ultra-smooth')).toBe('Siêu mượt');
   });
 });
 

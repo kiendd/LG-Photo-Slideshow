@@ -6,7 +6,7 @@ change: smooth-tv-transitions
 
 ## 1. Cấu hình Chế độ hiệu năng & Nền mờ làm tối sẵn trên Media Server
 
-- [ ] 1.1 Bổ sung PerformanceMode, mặc định chuyển cảnh 0,9s và đồng bộ UI trên TV + /config — verify: `npx vitest run tests/shared/settings-schema.test.ts tests/server/api-sync.test.ts tests/tv/remote-overlay.test.ts`
+- [x] 1.1 Bổ sung PerformanceMode, mặc định chuyển cảnh 0,9s và đồng bộ UI trên TV + /config — verify: `npx vitest run tests/shared/settings-schema.test.ts tests/server/api-sync.test.ts tests/tv/remote-overlay.test.ts`
   - Requirements: REQ-SETTINGS-SYNC-005, REQ-TV-SLIDESHOW-019
   - Files: modify `shared/types.ts`, modify `shared/settings-schema.ts`, modify `tv-app/src/ui-controls.ts`, modify `mobile-ui/public/index.html`, modify `mobile-ui/src/main.ts`, modify `tests/shared/settings-schema.test.ts`, modify `tests/server/api-sync.test.ts`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: viết test kiểm tra mặc định `transitionDurationSec === 0.9`, `performanceMode === 'balanced'`, tương thích ngược cấu hình cũ thiếu `performanceMode`, đồng bộ `PUT /api/settings` + HTML `/config` có `#performanceMode` và nhãn hiển thị TV → chạy thấy fail → implement trong `types.ts`, `settings-schema.ts`, `ui-controls.ts`, `mobile-ui` → chạy xanh → commit

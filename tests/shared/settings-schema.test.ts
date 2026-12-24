@@ -100,4 +100,15 @@ describe('settings schema', () => {
     expect(b.folders).toEqual([]);
     expect(b.overlay.showClock).toBe(true);
   });
+
+  it('defaults transitionDurationSec to 0.9 and performanceMode to balanced with legacy fallback', () => {
+    expect(DEFAULT_SETTINGS.transitionDurationSec).toBe(0.9);
+    expect(DEFAULT_SETTINGS.performanceMode).toBe('balanced');
+    expect(normalizeSettings({ performanceMode: 'ultra-smooth' }).performanceMode).toBe('ultra-smooth');
+    expect(normalizeSettings({ performanceMode: 'turbo' }).performanceMode).toBe('balanced');
+    // Legacy saved settings object without performanceMode
+    const legacy = normalizeSettings({ slideDurationSec: 12, layoutMode: 'pair' });
+    expect(legacy.slideDurationSec).toBe(12);
+    expect(legacy.performanceMode).toBe('balanced');
+  });
 });

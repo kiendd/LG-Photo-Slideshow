@@ -6,6 +6,8 @@ export type GapSize = 'none' | 'thin' | 'medium';
 
 export type TransitionType = 'fade' | 'slide' | 'push' | 'cross-zoom' | 'cut' | 'random';
 
+export type PerformanceMode = 'balanced' | 'ultra-smooth';
+
 export type SortOrder = 'name-asc' | 'name-desc' | 'date-asc' | 'date-desc' | 'random';
 
 export type MaxResolution = 1920 | 3840;
@@ -33,6 +35,7 @@ export interface Settings {
   transitionType: TransitionType;
   transitionDurationSec: number;
   kenBurns: boolean;
+  performanceMode: PerformanceMode;
   overlay: OverlaySettings;
   maxResolution: MaxResolution;
 }

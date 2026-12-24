@@ -4,6 +4,7 @@ import type {
   GapSize,
   LayoutMode,
   MaxResolution,
+  PerformanceMode,
   Settings,
   SortOrder,
   TransitionType
@@ -14,9 +15,10 @@ export const LAYOUT_ORDER: LayoutMode[] = ['smart-auto', 'single', 'pair', 'trio
 const FIT_ORDER: FitMode[] = ['fit-blur', 'fit-black', 'fill'];
 const GAP_ORDER: GapSize[] = ['none', 'thin', 'medium'];
 const TRANSITION_ORDER: TransitionType[] = ['fade', 'slide', 'push', 'cross-zoom', 'cut', 'random'];
+const PERFORMANCE_ORDER: PerformanceMode[] = ['balanced', 'ultra-smooth'];
 const SORT_ORDER: SortOrder[] = ['random', 'name-asc', 'name-desc', 'date-desc', 'date-asc'];
 const SLIDE_DURATIONS: number[] = [5, 10, 15, 30, 60];
-const TRANSITION_DURATIONS: number[] = [0.5, 0.8, 1.0, 1.5, 2.0];
+const TRANSITION_DURATIONS: number[] = [0.5, 0.9, 1.2, 1.5, 2.0];
 const MAX_RES_ORDER: MaxResolution[] = [1920, 3840];
 
 const LABELS: Record<string, string> = {
@@ -41,7 +43,9 @@ const LABELS: Record<string, string> = {
   'name-asc': 'Tên (A→Z)',
   'name-desc': 'Tên (Z→A)',
   'date-asc': 'Ngày chụp (cũ→mới)',
-  'date-desc': 'Ngày chụp (mới→cũ)'
+  'date-desc': 'Ngày chụp (mới→cũ)',
+  balanced: 'Cân bằng',
+  'ultra-smooth': 'Siêu mượt'
 };
 
 export function cycleOptionValue<T>(options: T[], current: T): T {
@@ -274,6 +278,11 @@ export class TvControlsUi {
     );
     addRow('Hiệu ứng Ken Burns', formatSettingDisplay('kenBurns', s.kenBurns), () =>
       this.cb.onUpdateSettings({ kenBurns: !s.kenBurns })
+    );
+    addRow('Chế độ hiệu năng', formatSettingDisplay('performanceMode', s.performanceMode), () =>
+      this.cb.onUpdateSettings({
+        performanceMode: cycleOptionValue(PERFORMANCE_ORDER, s.performanceMode)
+      })
     );
     addRow('Độ phân giải tối đa', formatSettingDisplay('maxResolution', s.maxResolution), () =>
       this.cb.onUpdateSettings({ maxResolution: cycleOptionValue(MAX_RES_ORDER, s.maxResolution) })

@@ -224,6 +224,34 @@ describe('companion HTTP server integration', () => {
       const mobileHtml = await mobileRes.text();
       expect(mobileHtml).toContain('LG Slideshow');
       expect(mobileHtml).toContain('/config/app.js');
+      expect(mobileHtml).toContain('id="performanceMode"');
+
+      // PUT /api/settings persists and broadcasts performanceMode over SSE
+      const perfSsePromise = new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('SSE performanceMode timeout')), 2000);
+        const req = httpGet(`${baseUrl}/api/events`, (res) => {
+          let buf = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk: string) => {
+            buf += chunk;
+            if (buf.includes('"performanceMode":"ultra-smooth"')) {
+              clearTimeout(timer);
+              req.destroy();
+              resolve(buf);
+            }
+          });
+        });
+        req.on('error', () => {});
+      });
+      await new Promise((r) => setTimeout(r, 40));
+      const perfPut = await fetch(`${baseUrl}/api/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ performanceMode: 'ultra-smooth' })
+      });
+      expect(perfPut.status).toBe(200);
+      expect(((await perfPut.json()) as { performanceMode: string }).performanceMode).toBe('ultra-smooth');
+      expect(await perfSsePromise).toContain('"performanceMode":"ultra-smooth"');
 
       // Add 3 more photos to verify GET /api/slides planning, memoization, and reshuffle
       await writeFile(join(usbDir, 'Trip/photo2.jpg'), minimalJpeg(1600, 900));
