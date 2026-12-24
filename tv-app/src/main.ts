@@ -19,7 +19,12 @@ function getEl(id: string): HTMLElement {
 class SlideshowApp {
   private readonly api = new TvApiClient();
   private readonly renderer = new SlideRenderer(getEl('stage-a'), getEl('stage-b'));
-  private readonly overlay = new InfoOverlayController(getEl('info-overlay'), getEl('status-toast'));
+  private readonly overlay = new InfoOverlayController(
+    getEl('info-overlay'),
+    getEl('status-toast'),
+    getEl('slide-progress'),
+    getEl('slide-progress-fill')
+  );
   private readonly keepAwake = new KeepAwakeController();
   private readonly history = new FrameHistory(200);
   private readonly emptyState = getEl('empty-state');
@@ -36,6 +41,10 @@ class SlideshowApp {
   private uiMode: UiMode = 'playing';
   private paused = false;
   private slideTimer: number | null = null;
+  private slideDeadlineMs: number | null = null;
+  private currentSlideTotalMs = 0;
+  private remainingMsWhenPaused: number | null = null;
+  private frameSeq = 0;
   private disconnectEvents: (() => void) | null = null;
   private lastKnownModal: HTMLElement | null = null;
 
@@ -177,11 +186,8 @@ class SlideshowApp {
 
         if (needRefetch) {
           void this.refreshPhotosOnly();
-        } else {
-          if (this.currentFrame) {
-            this.renderFrame(this.currentFrame);
-          }
-          this.scheduleNextTick();
+        } else if (this.currentFrame) {
+          void this.renderFrame(this.currentFrame, true);
         }
       },
       onLibraryUpdated: () => {
@@ -259,9 +265,8 @@ class SlideshowApp {
     const first = this.cursor.nextFrame();
     if (first) {
       this.history.push(first);
-      this.renderFrame(first);
       this.preloadUpcoming();
-      this.scheduleNextTick();
+      void this.renderFrame(first, true);
     }
   }
 
@@ -275,14 +280,28 @@ class SlideshowApp {
     this.emptyState.classList.add('hidden');
   }
 
-  private renderFrame(frame: SlideFrame): void {
+  private async renderFrame(frame: SlideFrame, startCountdown = false): Promise<void> {
+    const seq = (this.frameSeq += 1);
     this.currentFrame = frame;
     this.hideEmpty();
+    if (startCountdown) {
+      this.stopTimer();
+      this.remainingMsWhenPaused = null;
+      this.overlay.hideProgressBar();
+    }
+
     const spec = buildFrameRenderSpec(frame, this.settings, (id, max) =>
       this.api.getImageUrl(id, max)
     );
-    void this.renderer.render(spec);
+    const committed = await this.renderer.render(spec);
+    if (!committed || seq !== this.frameSeq) {
+      return;
+    }
+
     this.overlay.update(frame, this.settings.overlay);
+    if (startCountdown) {
+      this.scheduleNextTick();
+    }
   }
 
   private preloadUpcoming(): void {
@@ -296,34 +315,40 @@ class SlideshowApp {
     if (this.photos.length === 0) return;
     const fromHistory = this.history.forward();
     if (fromHistory) {
-      this.renderFrame(fromHistory);
       this.preloadUpcoming();
-      this.scheduleNextTick();
+      void this.renderFrame(fromHistory, true);
       return;
     }
     const next = this.cursor.nextFrame();
     if (!next) return;
     this.history.push(next);
-    this.renderFrame(next);
     this.preloadUpcoming();
-    this.scheduleNextTick();
+    void this.renderFrame(next, true);
   }
 
   private showPrev(): void {
     const prev = this.history.back();
     if (!prev) return;
-    this.renderFrame(prev);
-    this.scheduleNextTick();
+    void this.renderFrame(prev, true);
   }
 
   private togglePause(): void {
     this.paused = !this.paused;
     if (this.paused) {
+      const total = this.currentSlideTotalMs || Math.max(3, this.settings.slideDurationSec) * 1000;
+      const remain =
+        this.slideDeadlineMs !== null ? Math.max(0, this.slideDeadlineMs - Date.now()) : total;
+      this.remainingMsWhenPaused = remain;
       this.stopTimer();
+      const ratio = total > 0 ? Math.max(0, Math.min(1, 1 - remain / total)) : 0;
+      this.overlay.pauseProgressBar(ratio);
+      this.overlay.setCountdown(Math.ceil(remain / 1000), true);
       this.overlay.showToast('Đã tạm dừng trình chiếu', 'info', false);
     } else {
+      const resumeMs = this.remainingMsWhenPaused;
+      this.remainingMsWhenPaused = null;
       this.overlay.showToast('Tiếp tục trình chiếu', 'info', false);
-      this.scheduleNextTick();
+      this.scheduleNextTick(resumeMs ?? undefined);
     }
   }
 
@@ -332,18 +357,31 @@ class SlideshowApp {
       window.clearTimeout(this.slideTimer);
       this.slideTimer = null;
     }
+    this.slideDeadlineMs = null;
   }
 
-  private scheduleNextTick(): void {
+  private scheduleNextTick(overrideDurationMs?: number): void {
     this.stopTimer();
     if (this.paused || this.photos.length === 0) return;
-    if (this.sourceStatus && this.sourceStatus.state === 'disconnected') return;
+    if (this.sourceStatus && this.sourceStatus.state === 'disconnected') {
+      this.overlay.hideProgressBar();
+      return;
+    }
 
-    const ms = Math.max(3, this.settings.slideDurationSec) * 1000;
+    const totalMs = Math.max(3, this.settings.slideDurationSec) * 1000;
+    const waitMs =
+      overrideDurationMs !== undefined ? Math.max(250, Math.min(totalMs, overrideDurationMs)) : totalMs;
+    const startRatio = totalMs > 0 ? Math.max(0, Math.min(1, 1 - waitMs / totalMs)) : 0;
+
+    this.currentSlideTotalMs = totalMs;
+    this.slideDeadlineMs = Date.now() + waitMs;
+    this.overlay.startProgressBar(waitMs, startRatio);
+
     this.slideTimer = window.setTimeout(() => {
       this.slideTimer = null;
+      this.slideDeadlineMs = null;
       this.showNext();
-    }, ms);
+    }, waitMs);
   }
 
   private async applyAndPersistSettings(patch: Partial<Settings>): Promise<void> {
@@ -358,9 +396,8 @@ class SlideshowApp {
       prev.includeSubfolders !== optimistic.includeSubfolders;
 
     if (!foldersChanged && this.currentFrame) {
-      this.renderFrame(this.currentFrame);
+      void this.renderFrame(this.currentFrame, true);
     }
-    this.scheduleNextTick();
 
     try {
       const saved = await this.api.updateSettings(patch);

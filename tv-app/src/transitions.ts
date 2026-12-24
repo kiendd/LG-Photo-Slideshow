@@ -142,6 +142,9 @@ export class SlideRenderer {
   private readonly stages: [HTMLElement, HTMLElement];
   private activeIdx = 0;
   private transitionTimer: number | null = null;
+  private pendingRaf1: number | null = null;
+  private pendingRaf2: number | null = null;
+  private renderSeq = 0;
   private preloaded: HTMLImageElement[] = [];
 
   constructor(stageA: HTMLElement, stageB: HTMLElement) {
@@ -158,7 +161,27 @@ export class SlideRenderer {
     });
   }
 
-  async render(spec: FrameRenderSpec): Promise<void> {
+  private cancelPendingRafs(): void {
+    if (this.pendingRaf1 !== null) {
+      window.cancelAnimationFrame(this.pendingRaf1);
+      this.pendingRaf1 = null;
+    }
+    if (this.pendingRaf2 !== null) {
+      window.cancelAnimationFrame(this.pendingRaf2);
+      this.pendingRaf2 = null;
+    }
+  }
+
+  async render(spec: FrameRenderSpec): Promise<boolean> {
+    const seq = (this.renderSeq += 1);
+    this.cancelPendingRafs();
+
+    // Preload images before swapping so transitions start smoothly
+    await Promise.all(spec.cells.map((c) => loadImage(c.src)));
+    if (seq !== this.renderSeq) {
+      return false;
+    }
+
     if (this.transitionTimer !== null) {
       window.clearTimeout(this.transitionTimer);
       this.transitionTimer = null;
@@ -167,9 +190,6 @@ export class SlideRenderer {
     const nextIdx = this.activeIdx === 0 ? 1 : 0;
     const currentStage = this.stages[this.activeIdx];
     const nextStage = this.stages[nextIdx];
-
-    // Preload images before swapping so transitions start smoothly
-    await Promise.all(spec.cells.map((c) => loadImage(c.src)));
 
     populateStage(nextStage, spec);
 
@@ -180,34 +200,47 @@ export class SlideRenderer {
       currentStage.className = 'stage-layer';
       clearStageImages(currentStage);
       this.activeIdx = nextIdx;
-      return;
+      return true;
     }
 
     const ms = spec.transitionDurationMs;
     const tName = spec.transition;
+    const easing = tName === 'fade' ? 'ease-in-out' : 'cubic-bezier(0.22, 1, 0.36, 1)';
 
-    // Reset positions before animating
+    // Place incoming layer at its starting state with transitions disabled
     nextStage.style.transition = 'none';
     currentStage.style.transition = 'none';
     nextStage.className = `stage-layer enter-${tName}`;
     currentStage.className = 'stage-layer active';
-
-    // Force layout flush so Chromium 68 runs transition deterministically
     void nextStage.offsetWidth;
 
-    const timing = `${ms}ms ease-in-out`;
-    nextStage.style.transition = `transform ${timing}, opacity ${timing}`;
-    currentStage.style.transition = `transform ${timing}, opacity ${timing}`;
-
-    nextStage.className = 'stage-layer active';
-    currentStage.className = `stage-layer exit-${tName}`;
     this.activeIdx = nextIdx;
 
-    this.transitionTimer = window.setTimeout(() => {
-      this.transitionTimer = null;
-      currentStage.style.transition = 'none';
-      currentStage.className = 'stage-layer';
-      clearStageImages(currentStage);
-    }, ms + 60);
+    // Double requestAnimationFrame guarantees Chromium 68 paints the enter state first
+    this.pendingRaf1 = window.requestAnimationFrame(() => {
+      this.pendingRaf1 = null;
+      if (seq !== this.renderSeq) return;
+      this.pendingRaf2 = window.requestAnimationFrame(() => {
+        this.pendingRaf2 = null;
+        if (seq !== this.renderSeq) return;
+
+        const timing = `${ms}ms ${easing}`;
+        nextStage.style.transition = `transform ${timing}, opacity ${timing}`;
+        currentStage.style.transition = `transform ${timing}, opacity ${timing}`;
+
+        nextStage.className = 'stage-layer active';
+        currentStage.className = `stage-layer exit-${tName}`;
+
+        this.transitionTimer = window.setTimeout(() => {
+          this.transitionTimer = null;
+          if (seq !== this.renderSeq) return;
+          currentStage.style.transition = 'none';
+          currentStage.className = 'stage-layer';
+          clearStageImages(currentStage);
+        }, ms + 80);
+      });
+    });
+
+    return true;
   }
 }

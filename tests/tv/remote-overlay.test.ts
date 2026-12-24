@@ -222,6 +222,23 @@ describe('info overlay and keep-awake', () => {
     expect(full.metaText).toContain('15/08/2024');
     expect(full.metaText).toContain('DaLat');
 
+    const withCountdown = formatOverlayData(
+      frame,
+      { showClock: true, showDate: true, showAlbum: true },
+      now,
+      { remainingSec: 7, paused: false }
+    );
+    expect(withCountdown.metaText).toContain('Còn 7s');
+
+    const withPaused = formatOverlayData(
+      frame,
+      { showClock: false, showDate: false, showAlbum: false },
+      now,
+      { remainingSec: 7, paused: true }
+    );
+    expect(withPaused.visible).toBe(true);
+    expect(withPaused.metaText).toContain('Tạm dừng');
+
     const hidden = formatOverlayData(
       frame,
       { showClock: false, showDate: false, showAlbum: false },

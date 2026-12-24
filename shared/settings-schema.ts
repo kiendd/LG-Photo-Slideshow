@@ -49,9 +49,9 @@ export const DEFAULT_SETTINGS: Settings = {
   layoutMode: 'smart-auto',
   fitMode: 'fit-blur',
   gapSize: 'thin',
-  transitionType: 'fade',
-  transitionDurationSec: 1.0,
-  kenBurns: false,
+  transitionType: 'random',
+  transitionDurationSec: 1.2,
+  kenBurns: true,
   overlay: {
     showClock: true,
     showDate: true,

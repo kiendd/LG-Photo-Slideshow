@@ -32,10 +32,16 @@ function formatPhotoDate(iso?: string): string | null {
   return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
+export interface OverlayCountdown {
+  remainingSec: number;
+  paused: boolean;
+}
+
 export function formatOverlayData(
   frame: SlideFrame | null,
   settings: OverlaySettings,
-  now: Date = new Date()
+  now: Date = new Date(),
+  countdown?: OverlayCountdown | null
 ): OverlayData {
   const clockText = settings.showClock ? `${pad2(now.getHours())}:${pad2(now.getMinutes())}` : '';
 
@@ -59,6 +65,14 @@ export function formatOverlayData(
     }
   }
 
+  if (countdown) {
+    if (countdown.paused) {
+      parts.push('Tạm dừng');
+    } else if (countdown.remainingSec > 0) {
+      parts.push(`Còn ${countdown.remainingSec}s`);
+    }
+  }
+
   const metaText = parts.join('  |  ');
   return {
     visible: Boolean(clockText || metaText),
@@ -76,23 +90,42 @@ export function getPixelShiftPosition(step: number): PixelShiftPosition {
 export class InfoOverlayController {
   private readonly infoEl: HTMLElement;
   private readonly toastEl: HTMLElement;
+  private readonly progressEl: HTMLElement | null;
+  private readonly progressFillEl: HTMLElement | null;
   private forceHidden = false;
   private currentFrame: SlideFrame | null = null;
   private currentSettings: OverlaySettings = { showClock: true, showDate: true, showAlbum: true };
+  private countdown: OverlayCountdown | null = null;
+  private deadlineMs: number | null = null;
   private shiftStep = 0;
   private clockTimer: number | null = null;
   private shiftTimer: number | null = null;
   private toastTimer: number | null = null;
+  private progressRaf1: number | null = null;
+  private progressRaf2: number | null = null;
 
-  constructor(infoEl: HTMLElement, toastEl: HTMLElement) {
+  constructor(
+    infoEl: HTMLElement,
+    toastEl: HTMLElement,
+    progressEl?: HTMLElement | null,
+    progressFillEl?: HTMLElement | null
+  ) {
     this.infoEl = infoEl;
     this.toastEl = toastEl;
+    this.progressEl = progressEl ?? null;
+    this.progressFillEl = progressFillEl ?? null;
   }
 
   start(): void {
     this.stop();
     this.render();
-    this.clockTimer = window.setInterval(() => this.render(), 15000);
+    this.clockTimer = window.setInterval(() => {
+      if (this.deadlineMs !== null && (!this.countdown || !this.countdown.paused)) {
+        const remain = Math.max(0, Math.ceil((this.deadlineMs - Date.now()) / 1000));
+        this.countdown = { remainingSec: remain, paused: false };
+      }
+      this.render();
+    }, 1000);
     // Shift position subtly every 2 minutes to prevent static burn-in
     this.shiftTimer = window.setInterval(() => {
       this.shiftStep += 1;
@@ -114,11 +147,79 @@ export class InfoOverlayController {
       window.clearTimeout(this.toastTimer);
       this.toastTimer = null;
     }
+    this.cancelProgressRafs();
+  }
+
+  private cancelProgressRafs(): void {
+    if (this.progressRaf1 !== null) {
+      window.cancelAnimationFrame(this.progressRaf1);
+      this.progressRaf1 = null;
+    }
+    if (this.progressRaf2 !== null) {
+      window.cancelAnimationFrame(this.progressRaf2);
+      this.progressRaf2 = null;
+    }
   }
 
   update(frame: SlideFrame | null, settings: OverlaySettings): void {
     this.currentFrame = frame;
     this.currentSettings = settings;
+    this.render();
+  }
+
+  setCountdown(remainingSec: number | null, paused: boolean): void {
+    if (remainingSec === null) {
+      this.countdown = null;
+      this.deadlineMs = null;
+    } else {
+      this.countdown = { remainingSec: Math.max(0, Math.ceil(remainingSec)), paused };
+      this.deadlineMs = paused ? null : Date.now() + remainingSec * 1000;
+    }
+    this.render();
+  }
+
+  startProgressBar(durationMs: number, startRatio = 0): void {
+    if (!this.progressEl || !this.progressFillEl) return;
+    this.cancelProgressRafs();
+    const clampedStart = Math.max(0, Math.min(1, startRatio));
+    const safeDuration = Math.max(100, durationMs);
+    this.deadlineMs = Date.now() + safeDuration;
+    this.countdown = { remainingSec: Math.ceil(safeDuration / 1000), paused: false };
+    this.render();
+
+    const fill = this.progressFillEl;
+    this.progressEl.classList.remove('hidden');
+    fill.style.transition = 'none';
+    fill.style.transform = `scaleX(${clampedStart})`;
+    void fill.offsetWidth;
+
+    this.progressRaf1 = window.requestAnimationFrame(() => {
+      this.progressRaf1 = null;
+      this.progressRaf2 = window.requestAnimationFrame(() => {
+        this.progressRaf2 = null;
+        fill.style.transition = `transform ${safeDuration}ms linear`;
+        fill.style.transform = 'scaleX(1)';
+      });
+    });
+  }
+
+  pauseProgressBar(progressRatio: number): void {
+    if (!this.progressEl || !this.progressFillEl) return;
+    this.cancelProgressRafs();
+    const clamped = Math.max(0, Math.min(1, progressRatio));
+    this.progressEl.classList.remove('hidden');
+    this.progressFillEl.style.transition = 'none';
+    this.progressFillEl.style.transform = `scaleX(${clamped})`;
+  }
+
+  hideProgressBar(): void {
+    if (!this.progressEl || !this.progressFillEl) return;
+    this.cancelProgressRafs();
+    this.deadlineMs = null;
+    this.countdown = null;
+    this.progressEl.classList.add('hidden');
+    this.progressFillEl.style.transition = 'none';
+    this.progressFillEl.style.transform = 'scaleX(0)';
     this.render();
   }
 
@@ -140,7 +241,12 @@ export class InfoOverlayController {
       this.infoEl.classList.add('hidden');
       return;
     }
-    const data = formatOverlayData(this.currentFrame, this.currentSettings, new Date());
+    const data = formatOverlayData(
+      this.currentFrame,
+      this.currentSettings,
+      new Date(),
+      this.countdown
+    );
     if (!data.visible) {
       this.infoEl.classList.add('hidden');
       return;
