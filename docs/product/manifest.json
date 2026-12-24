@@ -78,6 +78,18 @@
         ]
       },
       {
+        "slug": "smooth-tv-transitions",
+        "title": "Khắc phục giật lag khi chuyển cảnh và tối ưu độ mượt slideshow trên TV LG",
+        "status": "planned",
+        "tasks_total": 4,
+        "tasks_done": 0,
+        "domains": [
+          "tv-slideshow",
+          "media-server",
+          "settings-sync"
+        ]
+      },
+      {
         "slug": "tv-memory-and-responsiveness",
         "title": "Tối ưu quản lý bộ nhớ và độ nhạy điều khiển trên TV LG webOS",
         "status": "implemented",
@@ -86,6 +98,18 @@
         "domains": [
           "media-server",
           "tv-slideshow"
+        ]
+      },
+      {
+        "slug": "tv-ux-duration-location",
+        "title": "Nút mở Cài đặt trực quan, thời gian khung ngẫu nhiên và hiển thị địa điểm/ngày giờ chụp",
+        "status": "planned",
+        "tasks_total": 3,
+        "tasks_done": 0,
+        "domains": [
+          "media-server",
+          "tv-slideshow",
+          "settings-sync"
         ]
       }
     ],
