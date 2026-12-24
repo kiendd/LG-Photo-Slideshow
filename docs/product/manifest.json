@@ -69,9 +69,9 @@
       {
         "slug": "server-layout-planner",
         "title": "Lập kế hoạch bố cục ghép ảnh thông minh trên Media Server",
-        "status": "planned",
+        "status": "implemented",
         "tasks_total": 3,
-        "tasks_done": 0,
+        "tasks_done": 3,
         "domains": [
           "media-server",
           "tv-slideshow"
