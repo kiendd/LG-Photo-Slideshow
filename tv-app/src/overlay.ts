@@ -92,6 +92,8 @@ export class InfoOverlayController {
   private readonly toastEl: HTMLElement;
   private readonly progressEl: HTMLElement | null;
   private readonly progressFillEl: HTMLElement | null;
+  private readonly loadingEl: HTMLElement | null;
+  private readonly loadingTextEl: HTMLElement | null;
   private forceHidden = false;
   private currentFrame: SlideFrame | null = null;
   private currentSettings: OverlaySettings = { showClock: true, showDate: true, showAlbum: true };
@@ -101,6 +103,7 @@ export class InfoOverlayController {
   private clockTimer: number | null = null;
   private shiftTimer: number | null = null;
   private toastTimer: number | null = null;
+  private loadingTimer: number | null = null;
   private progressRaf1: number | null = null;
   private progressRaf2: number | null = null;
 
@@ -108,12 +111,16 @@ export class InfoOverlayController {
     infoEl: HTMLElement,
     toastEl: HTMLElement,
     progressEl?: HTMLElement | null,
-    progressFillEl?: HTMLElement | null
+    progressFillEl?: HTMLElement | null,
+    loadingEl?: HTMLElement | null,
+    loadingTextEl?: HTMLElement | null
   ) {
     this.infoEl = infoEl;
     this.toastEl = toastEl;
     this.progressEl = progressEl ?? null;
     this.progressFillEl = progressFillEl ?? null;
+    this.loadingEl = loadingEl ?? null;
+    this.loadingTextEl = loadingTextEl ?? null;
   }
 
   start(): void {
@@ -147,7 +154,36 @@ export class InfoOverlayController {
       window.clearTimeout(this.toastTimer);
       this.toastTimer = null;
     }
+    this.hideLoading();
     this.cancelProgressRafs();
+  }
+
+  showLoading(message: string, delayMs = 300): void {
+    if (!this.loadingEl || !this.loadingTextEl) return;
+    if (this.loadingTimer !== null) {
+      window.clearTimeout(this.loadingTimer);
+      this.loadingTimer = null;
+    }
+    const reveal = () => {
+      this.loadingTimer = null;
+      if (this.loadingTextEl) this.loadingTextEl.textContent = message;
+      if (this.loadingEl) this.loadingEl.classList.remove('hidden');
+    };
+    if (delayMs <= 0) {
+      reveal();
+    } else {
+      this.loadingTimer = window.setTimeout(reveal, delayMs);
+    }
+  }
+
+  hideLoading(): void {
+    if (this.loadingTimer !== null) {
+      window.clearTimeout(this.loadingTimer);
+      this.loadingTimer = null;
+    }
+    if (this.loadingEl) {
+      this.loadingEl.classList.add('hidden');
+    }
   }
 
   private cancelProgressRafs(): void {

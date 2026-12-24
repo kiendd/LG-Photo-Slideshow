@@ -81,12 +81,19 @@ export function buildFrameRenderSpec(
   };
 }
 
-function loadImage(src: string): Promise<void> {
+function loadImage(src: string, timeoutMs = 20000): Promise<void> {
   return new Promise((resolve) => {
     const img = new Image();
-    const done = () => resolve();
-    img.onload = done;
-    img.onerror = done;
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      resolve();
+    };
+    const timer = window.setTimeout(finish, timeoutMs);
+    img.onload = finish;
+    img.onerror = finish;
     img.src = src;
   });
 }

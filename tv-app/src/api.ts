@@ -171,8 +171,9 @@ export class TvApiClient {
     return (await res.json()) as Settings;
   }
 
-  getImageUrl(photoId: string, maxResolution: MaxResolution): string {
-    return `${this.requireBase()}/api/image/${encodeURIComponent(photoId)}?max=${maxResolution}`;
+  getImageUrl(photoId: string, maxResolution: MaxResolution, priority?: 'high' | 'low'): string {
+    const suffix = priority === 'low' ? '&priority=low' : '';
+    return `${this.requireBase()}/api/image/${encodeURIComponent(photoId)}?max=${maxResolution}${suffix}`;
   }
 
   getQrUrl(): string {

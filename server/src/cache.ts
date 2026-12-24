@@ -22,6 +22,14 @@ export class DiskLruCache {
     return this.cacheDir;
   }
 
+  getMaxBytes(): number {
+    return this.maxBytes;
+  }
+
+  has(key: string): boolean {
+    return this.entries.has(this.toFileName(key));
+  }
+
   private toFileName(key: string): string {
     const hash = createHash('sha1').update(key).digest('hex');
     return `${hash}.jpg`;

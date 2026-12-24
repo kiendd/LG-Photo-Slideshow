@@ -5,7 +5,8 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import type { MaxResolution, PhotoItem, Settings, SourceStatus } from '../../shared/types.js';
 import type { SseHub } from './events.js';
 import { generateQrSvg, getLanIpv4Addresses } from './network.js';
-import { CorruptImageError, type ImageResizer } from './resizer.js';
+import { CorruptImageError, type ImageResizer, type ResizePriority } from './resizer.js';
+import type { CachePrewarmer } from './prewarmer.js';
 import type { SettingsStore } from './settings-store.js';
 import type { LibrarySnapshot, UsbWatcher } from './watcher.js';
 
@@ -14,6 +15,7 @@ export interface AppServerDeps {
   settingsStore: SettingsStore;
   resizer: ImageResizer;
   sseHub: SseHub;
+  prewarmer?: CachePrewarmer;
   tvDistDir: string;
   mobileDistDir: string;
   publicBaseUrl?: string;
@@ -124,10 +126,18 @@ async function serveStaticFile(
 }
 
 export function createAppServer(deps: AppServerDeps): Server {
-  const { watcher, settingsStore, resizer, sseHub, tvDistDir, mobileDistDir } = deps;
+  const { watcher, settingsStore, resizer, sseHub, prewarmer, tvDistDir, mobileDistDir } = deps;
 
-  const onStatus = (status: SourceStatus) => {
-    sseHub.broadcast('source:status', status);
+  const buildStatusPayload = (): SourceStatus => {
+    const base = watcher.getStatus();
+    if (prewarmer) {
+      return { ...base, cacheProgress: prewarmer.getProgress() };
+    }
+    return base;
+  };
+
+  const onStatus = () => {
+    sseHub.broadcast('source:status', buildStatusPayload());
   };
   const onLibrary = (snapshot: LibrarySnapshot) => {
     sseHub.broadcast('library:updated', {
@@ -155,7 +165,7 @@ export function createAppServer(deps: AppServerDeps): Server {
 
     try {
       if (pathname === '/api/status' && method === 'GET') {
-        sendJson(res, 200, watcher.getStatus());
+        sendJson(res, 200, buildStatusPayload());
         return;
       }
 
@@ -172,7 +182,7 @@ export function createAppServer(deps: AppServerDeps): Server {
         sendJson(res, 200, {
           photos: filtered,
           totalCount: snapshot.photos.length,
-          status: watcher.getStatus()
+          status: buildStatusPayload()
         });
         return;
       }
@@ -192,13 +202,14 @@ export function createAppServer(deps: AppServerDeps): Server {
         }
         const saved = await settingsStore.update(body);
         sseHub.broadcast('settings:updated', saved);
+        if (prewarmer) prewarmer.trigger();
         sendJson(res, 200, saved);
         return;
       }
 
       if (pathname === '/api/events' && method === 'GET') {
         sseHub.addClient(res);
-        sseHub.sendTo(res, 'source:status', watcher.getStatus());
+        sseHub.sendTo(res, 'source:status', buildStatusPayload());
         sseHub.sendTo(res, 'settings:updated', settingsStore.get());
         return;
       }
@@ -242,12 +253,15 @@ export function createAppServer(deps: AppServerDeps): Server {
         }
 
         try {
+          const priorityParam = url.searchParams.get('priority');
+          const priority: ResizePriority = priorityParam === 'low' ? 'low' : 'high';
           const cacheKeyBase = `${photo.id}:${Math.floor(photo.mtimeMs)}:${photo.sizeBytes}`;
           const cachedPath = await resizer.getOrCreate(
             cacheKeyBase,
             srcPath,
             maxRes,
-            photo.exifOrientation
+            photo.exifOrientation,
+            priority
           );
           setCorsHeaders(res);
           res.writeHead(200, {

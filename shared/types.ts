@@ -57,6 +57,12 @@ export interface FolderInfo {
 
 export type SourceStatusState = 'initializing' | 'ready' | 'disconnected' | 'error';
 
+export interface CacheProgress {
+  cached: number;
+  total: number;
+  warming: boolean;
+}
+
 export interface SourceStatus {
   state: SourceStatusState;
   usbRoot: string;
@@ -64,6 +70,7 @@ export interface SourceStatus {
   folderCount: number;
   skippedCount: number;
   message?: string;
+  cacheProgress?: CacheProgress;
   updatedAt: string;
 }
 

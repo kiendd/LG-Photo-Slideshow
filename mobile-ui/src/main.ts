@@ -40,7 +40,15 @@ const showAlbumEl = byId<HTMLInputElement>('showAlbum');
 
 function renderStatus(status: SourceStatus): void {
   if (status.state === 'ready') {
-    statusBadge.textContent = `USB sẵn sàng (${status.photoCount} ảnh)`;
+    let text = `USB sẵn sàng (${status.photoCount} ảnh)`;
+    if (status.cacheProgress && status.cacheProgress.total > 0) {
+      if (status.cacheProgress.warming) {
+        text += ` • tối ưu nền ${status.cacheProgress.cached}/${status.cacheProgress.total}`;
+      } else if (status.cacheProgress.cached >= status.cacheProgress.total) {
+        text += ' • đã sẵn sàng';
+      }
+    }
+    statusBadge.textContent = text;
     statusBadge.className = 'badge ready';
   } else if (status.state === 'disconnected') {
     statusBadge.textContent = 'USB tạm ngắt';

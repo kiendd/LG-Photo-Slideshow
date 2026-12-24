@@ -6,7 +6,11 @@ import { promisify } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
 import { DiskLruCache } from '../../server/src/cache.js';
 import { parseImageMetadata } from '../../server/src/exif.js';
+import { CachePrewarmer } from '../../server/src/prewarmer.js';
 import { CorruptImageError, ImageResizer } from '../../server/src/resizer.js';
+import { SettingsStore } from '../../server/src/settings-store.js';
+import { UsbWatcher } from '../../server/src/watcher.js';
+import type { CacheProgress } from '../../shared/types.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -140,6 +144,94 @@ describe('DiskLruCache and ImageResizer', () => {
       expect(await cache.get('k1')).not.toBeNull();
       expect(await cache.get('k3')).not.toBeNull();
       expect(cache.getStats().totalBytes).toBe(200);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('runs high-priority live requests ahead of low-priority background preloads', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lg-prio-'));
+    try {
+      const cache = new DiskLruCache(join(dir, 'cache'), 50 * 1024 * 1024);
+      await cache.init();
+      const order: string[] = [];
+
+      const resizer = new ImageResizer({
+        cache,
+        maxConcurrency: 1,
+        runCommand: async (src, tmpOut) => {
+          order.push(src);
+          await new Promise((r) => setTimeout(r, 30));
+          await writeFile(tmpOut, Buffer.alloc(64, 1));
+        }
+      });
+
+      await Promise.all([
+        resizer.getOrCreate('busy', 'busy.jpg', 1920, 1, 'low'),
+        resizer.getOrCreate('low1', 'low1.jpg', 1920, 1, 'low'),
+        resizer.getOrCreate('high1', 'high1.jpg', 1920, 1, 'high')
+      ]);
+
+      expect(order).toEqual(['busy.jpg', 'high1.jpg', 'low1.jpg']);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('prewarms uncached photos in the background and reports completion progress', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lg-prewarm-'));
+    try {
+      const usbDir = join(dir, 'usb');
+      const dataDir = join(dir, 'data');
+      const { mkdir } = await import('node:fs/promises');
+      await mkdir(usbDir, { recursive: true });
+      await mkdir(dataDir, { recursive: true });
+
+      const minimalJpeg = Buffer.concat([
+        Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x02, 0x58, 0x03, 0x20, 0x01, 0x01, 0x11, 0x00, 0xff, 0xd9])
+      ]);
+      await writeFile(join(usbDir, 'p1.jpg'), minimalJpeg);
+      await writeFile(join(usbDir, 'p2.jpg'), minimalJpeg);
+
+      const settingsStore = new SettingsStore(dataDir);
+      await settingsStore.load();
+      const watcher = new UsbWatcher(usbDir, { pollIntervalMs: 5000, debounceMs: 50 });
+      await watcher.start();
+      const cache = new DiskLruCache(join(dataDir, 'cache'), 50 * 1024 * 1024);
+      await cache.init();
+      const resizer = new ImageResizer({
+        cache,
+        maxConcurrency: 1,
+        runCommand: async (_src, tmpOut) => {
+          await writeFile(tmpOut, minimalJpeg);
+        }
+      });
+
+      const events: CacheProgress[] = [];
+      const prewarmer = new CachePrewarmer({
+        watcher,
+        settingsStore,
+        resizer,
+        yieldMs: 10,
+        progressThrottleMs: 0,
+        onProgress: (p) => events.push(p)
+      });
+      prewarmer.start();
+
+      const deadline = Date.now() + 2000;
+      while (Date.now() < deadline && prewarmer.getProgress().cached < 2) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      while (Date.now() < deadline && prewarmer.getProgress().warming) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+
+      expect(prewarmer.getProgress()).toEqual({ cached: 2, total: 2, warming: false });
+      expect(events.some((e) => e.warming)).toBe(true);
+      expect(cache.getStats().count).toBe(2);
+
+      prewarmer.stop();
+      watcher.stop();
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

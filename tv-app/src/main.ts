@@ -23,7 +23,9 @@ class SlideshowApp {
     getEl('info-overlay'),
     getEl('status-toast'),
     getEl('slide-progress'),
-    getEl('slide-progress-fill')
+    getEl('slide-progress-fill'),
+    getEl('loading-indicator'),
+    getEl('loading-text')
   );
   private readonly keepAwake = new KeepAwakeController();
   private readonly history = new FrameHistory(200);
@@ -265,8 +267,7 @@ class SlideshowApp {
     const first = this.cursor.nextFrame();
     if (first) {
       this.history.push(first);
-      this.preloadUpcoming();
-      void this.renderFrame(first, true);
+      void this.renderFrame(first, true, true);
     }
   }
 
@@ -280,8 +281,13 @@ class SlideshowApp {
     this.emptyState.classList.add('hidden');
   }
 
-  private async renderFrame(frame: SlideFrame, startCountdown = false): Promise<void> {
+  private async renderFrame(
+    frame: SlideFrame,
+    startCountdown = false,
+    preloadAfter = false
+  ): Promise<void> {
     const seq = (this.frameSeq += 1);
+    const isInitialFrame = !this.currentFrame;
     this.currentFrame = frame;
     this.hideEmpty();
     if (startCountdown) {
@@ -290,11 +296,20 @@ class SlideshowApp {
       this.overlay.hideProgressBar();
     }
 
+    this.overlay.showLoading(
+      isInitialFrame ? 'Đang tải và tối ưu ảnh từ USB...' : 'Đang tải khung tiếp theo...',
+      isInitialFrame ? 0 : 300
+    );
+
     const spec = buildFrameRenderSpec(frame, this.settings, (id, max) =>
-      this.api.getImageUrl(id, max)
+      this.api.getImageUrl(id, max, 'high')
     );
     const committed = await this.renderer.render(spec);
-    if (!committed || seq !== this.frameSeq) {
+    if (seq !== this.frameSeq) {
+      return;
+    }
+    this.overlay.hideLoading();
+    if (!committed) {
       return;
     }
 
@@ -302,12 +317,17 @@ class SlideshowApp {
     if (startCountdown) {
       this.scheduleNextTick();
     }
+    if (preloadAfter) {
+      this.preloadUpcoming();
+    }
   }
 
   private preloadUpcoming(): void {
     const upcoming = this.cursor.peekFrame();
     if (!upcoming) return;
-    const urls = upcoming.photos.map((p) => this.api.getImageUrl(p.id, this.settings.maxResolution));
+    const urls = upcoming.photos.map((p) =>
+      this.api.getImageUrl(p.id, this.settings.maxResolution, 'low')
+    );
     this.renderer.preload(urls);
   }
 
@@ -315,21 +335,19 @@ class SlideshowApp {
     if (this.photos.length === 0) return;
     const fromHistory = this.history.forward();
     if (fromHistory) {
-      this.preloadUpcoming();
-      void this.renderFrame(fromHistory, true);
+      void this.renderFrame(fromHistory, true, true);
       return;
     }
     const next = this.cursor.nextFrame();
     if (!next) return;
     this.history.push(next);
-    this.preloadUpcoming();
-    void this.renderFrame(next, true);
+    void this.renderFrame(next, true, true);
   }
 
   private showPrev(): void {
     const prev = this.history.back();
     if (!prev) return;
-    void this.renderFrame(prev, true);
+    void this.renderFrame(prev, true, false);
   }
 
   private togglePause(): void {

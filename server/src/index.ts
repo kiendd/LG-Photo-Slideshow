@@ -4,6 +4,7 @@ import { DiskLruCache } from './cache.js';
 import { SseHub } from './events.js';
 import { getLanIpv4Addresses } from './network.js';
 import { ImageResizer } from './resizer.js';
+import { CachePrewarmer } from './prewarmer.js';
 import { SettingsStore } from './settings-store.js';
 import { UsbWatcher } from './watcher.js';
 
@@ -39,11 +40,26 @@ async function main(): Promise<void> {
   await watcher.start();
 
   const sseHub = new SseHub(10000);
+  const prewarmer = new CachePrewarmer({
+    watcher,
+    settingsStore,
+    resizer,
+    yieldMs: 150,
+    onProgress: (progress) => {
+      sseHub.broadcast('source:status', {
+        ...watcher.getStatus(),
+        cacheProgress: progress
+      });
+    }
+  });
+  prewarmer.start();
+
   const server = createAppServer({
     watcher,
     settingsStore,
     resizer,
     sseHub,
+    prewarmer,
     tvDistDir,
     mobileDistDir
   });
@@ -70,6 +86,7 @@ async function main(): Promise<void> {
 
   const shutdown = () => {
     console.log('\nShutting down...');
+    prewarmer.stop();
     sseHub.closeAll();
     watcher.stop();
     server.close(() => {
