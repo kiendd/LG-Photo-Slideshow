@@ -33,7 +33,7 @@ change: initial-slideshow-system
   - Requirements: REQ-SETTINGS-SYNC-001, REQ-SETTINGS-SYNC-004
   - Files: create `server/src/settings-store.ts`, create `server/src/events.ts`, create `tests/server/api-sync.test.ts`
   - Steps: viết test kiểm tra ghi/đọc bền vững `settings.json` qua khởi tạo mới và phát sự kiện `settings:updated`/`library:updated`/`source:status` qua SSE hub → chạy thấy fail → implement `server/src/settings-store.ts` (ghi nguyên tử) và `server/src/events.ts` → chạy xanh → commit
-- [ ] 2.3 Xây dựng Companion HTTP Server, API REST/SSE, phát hiện IP LAN và tạo QR SVG — verify: `npx vitest run tests/server/api-sync.test.ts`
+- [x] 2.3 Xây dựng Companion HTTP Server, API REST/SSE, phát hiện IP LAN và tạo QR SVG — verify: `npx vitest run tests/server/api-sync.test.ts`
   - Requirements: REQ-MEDIA-SERVER-006, REQ-SETTINGS-SYNC-003, REQ-SETTINGS-SYNC-004
   - Files: create `server/src/network.ts`, create `server/src/app.ts`, create `server/src/index.ts`, modify `tests/server/api-sync.test.ts`
   - Steps: bổ sung test HTTP tích hợp cho `/api/status`, `/api/folders`, `/api/photos`, `/api/image/:id`, `GET/PUT /api/settings`, `/api/events` (xác nhận cập nhật nhận được dưới 2 giây), `/api/qr.svg` (trả về SVG hợp lệ chứa URL `/config`) và hàm lấy địa chỉ LAN → chạy thấy fail → implement `server/src/network.ts`, `server/src/app.ts` và `server/src/index.ts` → chạy xanh → commit

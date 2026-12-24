@@ -1,0 +1,80 @@
+import { resolve, join } from 'node:path';
+import { createAppServer } from './app.js';
+import { DiskLruCache } from './cache.js';
+import { SseHub } from './events.js';
+import { getLanIpv4Addresses } from './network.js';
+import { ImageResizer } from './resizer.js';
+import { SettingsStore } from './settings-store.js';
+import { UsbWatcher } from './watcher.js';
+
+async function main(): Promise<void> {
+  const usbRoot = resolve(process.env.USB_ROOT ?? './photos');
+  const dataDir = resolve(process.env.DATA_DIR ?? './data');
+  const port = Number(process.env.PORT ?? 3456);
+  const cacheMaxMb = Number(process.env.CACHE_MAX_MB ?? 512);
+  const maxConcurrency = Number(process.env.MAX_CONCURRENCY ?? 1);
+  const tvDistDir = resolve(process.env.TV_DIST_DIR ?? join(process.cwd(), 'dist/tv-app'));
+  const mobileDistDir = resolve(
+    process.env.MOBILE_DIST_DIR ?? join(process.cwd(), 'dist/mobile-ui')
+  );
+
+  const settingsStore = new SettingsStore(dataDir);
+  await settingsStore.load();
+
+  const cache = new DiskLruCache(join(dataDir, 'cache'), cacheMaxMb * 1024 * 1024);
+  await cache.init();
+
+  const resizer = new ImageResizer({
+    cache,
+    maxConcurrency,
+    backend: 'auto'
+  });
+
+  const watcher = new UsbWatcher(usbRoot, {
+    pollIntervalMs: 3000,
+    debounceMs: 500
+  });
+  await watcher.start();
+
+  const sseHub = new SseHub(10000);
+  const server = createAppServer({
+    watcher,
+    settingsStore,
+    resizer,
+    sseHub,
+    tvDistDir,
+    mobileDistDir
+  });
+
+  server.listen(port, '0.0.0.0', () => {
+    const ips = getLanIpv4Addresses();
+    console.log('==============================================');
+    console.log('  LG Slideshow Companion Server is running');
+    console.log(`  USB_ROOT : ${usbRoot}`);
+    console.log(`  DATA_DIR : ${dataDir}`);
+    console.log(`  Cache    : max ${cacheMaxMb} MB (concurrency=${maxConcurrency})`);
+    for (const ip of ips) {
+      console.log(`  TV URL   : http://${ip}:${port}`);
+      console.log(`  Config   : http://${ip}:${port}/config`);
+    }
+    console.log('==============================================');
+  });
+
+  const shutdown = () => {
+    console.log('\nShutting down...');
+    sseHub.closeAll();
+    watcher.stop();
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 2000).unref();
+  };
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+main().catch((err) => {
+  console.error('Fatal startup error:', err);
+  process.exit(1);
+});
