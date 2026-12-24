@@ -40,7 +40,7 @@ change: initial-slideshow-system
 
 ## 3. TV Slideshow Engine
 
-- [ ] 3.1 Xây dựng lớp kết nối LAN, lưu `serverUrl` và phục hồi kết nối tự động cho TV — verify: `npx vitest run tests/tv/remote-overlay.test.ts -t "api client"`
+- [x] 3.1 Xây dựng lớp kết nối LAN, lưu `serverUrl` và phục hồi kết nối tự động cho TV — verify: `npx vitest run tests/tv/remote-overlay.test.ts -t "api client"`
   - Requirements: REQ-TV-SLIDESHOW-001, REQ-TV-SLIDESHOW-009, REQ-SETTINGS-SYNC-004
   - Files: create `tv-app/src/api.ts`, create `tests/tv/remote-overlay.test.ts`
   - Steps: viết test kiểm tra lưu/đọc `IP:port` từ storage, xác thực server khi nhập mới, nhận sự kiện SSE `settings:updated`/`source:status` và backoff kết nối lại khi đứt mạng → chạy thấy fail → implement `tv-app/src/api.ts` → chạy xanh → commit
