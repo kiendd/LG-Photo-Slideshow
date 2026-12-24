@@ -1,7 +1,7 @@
 ---
 id: compact-split-overlay
 title: Tách riêng đồng hồ và dòng thông tin ảnh sát hai góc dưới màn hình TV
-status: planned
+status: implemented
 classification: bounded
 created: 2026-12-24
 domains: [tv-slideshow]

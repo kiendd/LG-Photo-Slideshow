@@ -57,9 +57,9 @@
       {
         "slug": "compact-split-overlay",
         "title": "Tách riêng đồng hồ và dòng thông tin ảnh sát hai góc dưới màn hình TV",
-        "status": "planned",
+        "status": "implemented",
         "tasks_total": 1,
-        "tasks_done": 0,
+        "tasks_done": 1,
         "domains": [
           "tv-slideshow"
         ]
