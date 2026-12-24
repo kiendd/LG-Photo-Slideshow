@@ -1,0 +1,72 @@
+{
+  "generated": "2026-12-24",
+  "version": 1,
+  "locale": "vi",
+  "documents": [
+    {
+      "id": "product",
+      "path": "docs/product/PRD.md",
+      "type": "product",
+      "domain": "product",
+      "parent": null,
+      "status": "draft",
+      "title": "LG Slideshow",
+      "updated": "2026-12-24",
+      "implements": [],
+      "requirements": []
+    },
+    {
+      "id": "product.media-server",
+      "path": "docs/product/media-server/PRD.md",
+      "type": "domain",
+      "domain": "media-server",
+      "parent": "product",
+      "status": "draft",
+      "title": "Media Server",
+      "updated": "2026-12-24",
+      "implements": [],
+      "requirements": []
+    },
+    {
+      "id": "product.settings-sync",
+      "path": "docs/product/settings-sync/PRD.md",
+      "type": "domain",
+      "domain": "settings-sync",
+      "parent": "product",
+      "status": "draft",
+      "title": "Settings & Sync",
+      "updated": "2026-12-24",
+      "implements": [],
+      "requirements": []
+    },
+    {
+      "id": "product.tv-slideshow",
+      "path": "docs/product/tv-slideshow/PRD.md",
+      "type": "domain",
+      "domain": "tv-slideshow",
+      "parent": "product",
+      "status": "draft",
+      "title": "TV Slideshow",
+      "updated": "2026-12-24",
+      "implements": [],
+      "requirements": []
+    }
+  ],
+  "changes": {
+    "active": [
+      {
+        "slug": "initial-slideshow-system",
+        "title": "Hệ thống trình chiếu ảnh LG webOS qua Raspberry Pi 2",
+        "status": "planned",
+        "tasks_total": 15,
+        "tasks_done": 0,
+        "domains": [
+          "media-server",
+          "tv-slideshow",
+          "settings-sync"
+        ]
+      }
+    ],
+    "archived": []
+  }
+}
