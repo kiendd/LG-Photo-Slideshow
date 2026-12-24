@@ -25,7 +25,7 @@ change: initial-slideshow-system
 
 ## 2. Pi 2 Image Pipeline, Sync & HTTP Server
 
-- [ ] 2.1 Xây dựng disk LRU cache và bộ resize/xoay EXIF giới hạn luồng cho Pi 2 — verify: `npx vitest run tests/server/cache-resizer.test.ts`
+- [x] 2.1 Xây dựng disk LRU cache và bộ resize/xoay EXIF giới hạn luồng cho Pi 2 — verify: `npx vitest run tests/server/cache-resizer.test.ts`
   - Requirements: REQ-MEDIA-SERVER-002, REQ-MEDIA-SERVER-004, REQ-MEDIA-SERVER-005
   - Files: create `server/src/cache.ts`, create `server/src/resizer.ts`, create `tests/server/cache-resizer.test.ts`
   - Steps: viết test kiểm tra thu nhỏ ảnh về cạnh tối đa `1920px`/`3840px`, xoay đúng chiều EXIF Orientation 6, hit cache không chạy lại resize, giới hạn concurrency = 1, tự dọn mục cũ nhất khi vượt ngưỡng dung lượng cache và xử lý tệp hỏng không dừng tiến trình → chạy thấy fail → implement `server/src/cache.ts` và `server/src/resizer.ts` (ưu tiên `vipsthumbnail`, dự phòng `ffmpeg`) → chạy xanh → commit
