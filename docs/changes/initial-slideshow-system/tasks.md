@@ -29,7 +29,7 @@ change: initial-slideshow-system
   - Requirements: REQ-MEDIA-SERVER-002, REQ-MEDIA-SERVER-004, REQ-MEDIA-SERVER-005
   - Files: create `server/src/cache.ts`, create `server/src/resizer.ts`, create `tests/server/cache-resizer.test.ts`
   - Steps: viết test kiểm tra thu nhỏ ảnh về cạnh tối đa `1920px`/`3840px`, xoay đúng chiều EXIF Orientation 6, hit cache không chạy lại resize, giới hạn concurrency = 1, tự dọn mục cũ nhất khi vượt ngưỡng dung lượng cache và xử lý tệp hỏng không dừng tiến trình → chạy thấy fail → implement `server/src/cache.ts` và `server/src/resizer.ts` (ưu tiên `vipsthumbnail`, dự phòng `ffmpeg`) → chạy xanh → commit
-- [ ] 2.2 Xây dựng bộ lưu cấu hình bền vững và kênh phát SSE đồng bộ tức thì — verify: `npx vitest run tests/server/api-sync.test.ts -t "settings store and sse"`
+- [x] 2.2 Xây dựng bộ lưu cấu hình bền vững và kênh phát SSE đồng bộ tức thì — verify: `npx vitest run tests/server/api-sync.test.ts -t "settings store and sse"`
   - Requirements: REQ-SETTINGS-SYNC-001, REQ-SETTINGS-SYNC-004
   - Files: create `server/src/settings-store.ts`, create `server/src/events.ts`, create `tests/server/api-sync.test.ts`
   - Steps: viết test kiểm tra ghi/đọc bền vững `settings.json` qua khởi tạo mới và phát sự kiện `settings:updated`/`library:updated`/`source:status` qua SSE hub → chạy thấy fail → implement `server/src/settings-store.ts` (ghi nguyên tử) và `server/src/events.ts` → chạy xanh → commit
