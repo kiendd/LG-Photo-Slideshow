@@ -85,4 +85,8 @@ export interface SlideFrame {
   photos: PhotoItem[];
 }
 
+export interface PlannedSlideFrame extends SlideFrame {
+  cellMaxResolution: ImageResolution;
+}
+
 export type SseEventName = 'settings:updated' | 'library:updated' | 'source:status' | 'ping';

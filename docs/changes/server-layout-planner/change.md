@@ -1,7 +1,7 @@
 ---
 id: server-layout-planner
 title: Lập kế hoạch bố cục ghép ảnh thông minh trên Media Server
-status: planned
+status: in-progress
 classification: architectural
 created: 2026-12-24
 domains: [media-server, tv-slideshow]
