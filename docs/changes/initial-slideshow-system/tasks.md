@@ -44,7 +44,7 @@ change: initial-slideshow-system
   - Requirements: REQ-TV-SLIDESHOW-001, REQ-TV-SLIDESHOW-009, REQ-SETTINGS-SYNC-004
   - Files: create `tv-app/src/api.ts`, create `tests/tv/remote-overlay.test.ts`
   - Steps: viết test kiểm tra lưu/đọc `IP:port` từ storage, xác thực server khi nhập mới, nhận sự kiện SSE `settings:updated`/`source:status` và backoff kết nối lại khi đứt mạng → chạy thấy fail → implement `tv-app/src/api.ts` → chạy xanh → commit
-- [ ] 3.2 Xây dựng bộ sắp xếp danh sách phát, thuật toán ghép ảnh Smart Auto/thủ công và lịch sử khung — verify: `npx vitest run tests/tv/collage-playlist.test.ts`
+- [x] 3.2 Xây dựng bộ sắp xếp danh sách phát, thuật toán ghép ảnh Smart Auto/thủ công và lịch sử khung — verify: `npx vitest run tests/tv/collage-playlist.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-003, REQ-TV-SLIDESHOW-006
   - Files: create `tv-app/src/playlist.ts`, create `tv-app/src/collage.ts`, create `tests/tv/collage-playlist.test.ts`
   - Steps: viết test kiểm tra sắp xếp theo tên/ngày chụp/ngẫu nhiên kèm lặp vô hạn, Smart Auto (ảnh ngang 1 khung, nhóm 2–3 ảnh dọc cạnh nhau), các bố cục `single`/`pair`/`trio`/`grid4`/`mix`, và lịch sử `FrameHistory` bấm lùi khôi phục chính xác tổ hợp ảnh trước đó → chạy thấy fail → implement `tv-app/src/playlist.ts` và `tv-app/src/collage.ts` → chạy xanh → commit

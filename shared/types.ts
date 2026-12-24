@@ -67,7 +67,7 @@ export interface SourceStatus {
   updatedAt: string;
 }
 
-export type ConcreteLayout = 'single' | 'pair' | 'trio' | 'grid4';
+export type ConcreteLayout = 'single' | 'pair' | 'trio' | 'trio-cols' | 'grid4';
 
 export interface SlideFrame {
   layout: ConcreteLayout;
