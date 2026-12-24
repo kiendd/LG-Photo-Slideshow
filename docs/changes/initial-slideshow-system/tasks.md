@@ -18,7 +18,7 @@ change: initial-slideshow-system
   - Requirements: REQ-MEDIA-SERVER-001, REQ-MEDIA-SERVER-005
   - Files: create `server/src/scanner.ts`, create `tests/server/scanner.test.ts`
   - Steps: viết test trên thư mục tạm chứa `JPG/JPEG/PNG/WebP`, tệp `MP4/TXT`, thư mục con và tệp `.jpg` hỏng (kiểm tra bật/tắt thư mục con và xác nhận không ghi thêm tệp nào vào thư mục nguồn) → chạy thấy fail → implement `server/src/scanner.ts` → chạy xanh → commit
-- [ ] 1.4 Xây dựng bộ theo dõi cắm/rút USB nóng và thay đổi tệp ảnh — verify: `npx vitest run tests/server/watcher.test.ts`
+- [x] 1.4 Xây dựng bộ theo dõi cắm/rút USB nóng và thay đổi tệp ảnh — verify: `npx vitest run tests/server/watcher.test.ts`
   - Requirements: REQ-MEDIA-SERVER-003
   - Files: create `server/src/watcher.ts`, create `tests/server/watcher.test.ts`
   - Steps: viết test mô phỏng thêm/xoá tệp ảnh, xoá thư mục gốc (rút USB → trạng thái `disconnected`) và tạo lại thư mục (cắm lại USB → tự quét và về `ready`) → chạy thấy fail → implement `server/src/watcher.ts` kết hợp `fs.watch` và kiểm tra mount định kỳ có debounce → chạy xanh → commit
