@@ -139,3 +139,32 @@ describe('api client', () => {
     expect(es2.closed).toBe(true);
   });
 });
+
+import { mapKeyToAction } from '../../tv-app/src/remote.js';
+
+describe('remote controller', () => {
+  it('maps LG webOS key codes correctly while playing slideshow', () => {
+    expect(mapKeyToAction({ keyCode: 37, key: 'ArrowLeft' }, 'playing')).toBe('prev');
+    expect(mapKeyToAction({ keyCode: 39, key: 'ArrowRight' }, 'playing')).toBe('next');
+    expect(mapKeyToAction({ keyCode: 13, key: 'Enter' }, 'playing')).toBe('toggle-controls');
+    expect(mapKeyToAction({ keyCode: 415, key: 'MediaPlay' }, 'playing')).toBe('toggle-controls');
+    expect(mapKeyToAction({ keyCode: 19, key: 'MediaPause' }, 'playing')).toBe('toggle-controls');
+    expect(mapKeyToAction({ keyCode: 32, key: ' ' }, 'playing')).toBe('toggle-controls');
+    expect(mapKeyToAction({ keyCode: 38, key: 'ArrowUp' }, 'playing')).toBe('toggle-overlay');
+    expect(mapKeyToAction({ keyCode: 40, key: 'ArrowDown' }, 'playing')).toBe('toggle-overlay');
+    expect(mapKeyToAction({ keyCode: 457, key: 'Info' }, 'playing')).toBe('toggle-overlay');
+    expect(mapKeyToAction({ keyCode: 461, key: 'GoBack' }, 'playing')).toBe('confirm-exit');
+    expect(mapKeyToAction({ keyCode: 27, key: 'Escape' }, 'playing')).toBe('confirm-exit');
+  });
+
+  it('maps navigation and back actions correctly inside menus and setup', () => {
+    expect(mapKeyToAction({ keyCode: 37, key: 'ArrowLeft' }, 'menu')).toBe('focus-prev');
+    expect(mapKeyToAction({ keyCode: 39, key: 'ArrowRight' }, 'menu')).toBe('focus-next');
+    expect(mapKeyToAction({ keyCode: 38, key: 'ArrowUp' }, 'menu')).toBe('focus-prev');
+    expect(mapKeyToAction({ keyCode: 40, key: 'ArrowDown' }, 'menu')).toBe('focus-next');
+    expect(mapKeyToAction({ keyCode: 13, key: 'Enter' }, 'menu')).toBe('activate');
+    expect(mapKeyToAction({ keyCode: 461, key: 'GoBack' }, 'menu')).toBe('close');
+    expect(mapKeyToAction({ keyCode: 461, key: 'GoBack' }, 'exit-confirm')).toBe('close');
+    expect(mapKeyToAction({ keyCode: 37, key: 'ArrowLeft' }, 'setup')).toBe('none');
+  });
+});

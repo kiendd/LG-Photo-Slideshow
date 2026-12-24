@@ -55,7 +55,7 @@ change: initial-slideshow-system
 
 ## 4. TV Controls, Overlays & Resilience
 
-- [ ] 4.1 Xây dựng bộ điều khiển Remote webOS (D-pad + Magic Remote) và màn hình nhập IP lần đầu — verify: `npx vitest run tests/tv/remote-overlay.test.ts -t "remote"`
+- [x] 4.1 Xây dựng bộ điều khiển Remote webOS (D-pad + Magic Remote) và màn hình nhập IP lần đầu — verify: `npx vitest run tests/tv/remote-overlay.test.ts -t "remote"`
   - Requirements: REQ-TV-SLIDESHOW-001, REQ-TV-SLIDESHOW-007
   - Files: create `tv-app/src/remote.ts`, create `tv-app/src/ui-setup.ts`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: viết test ánh xạ mã phím webOS (`37–40`, `13`, `461` Back, `415`/`19` Play-Pause, `457` Info) theo từng trạng thái màn hình (đang chiếu, mở menu, đang thiết lập IP) → chạy thấy fail → implement `tv-app/src/remote.ts` và `tv-app/src/ui-setup.ts` → chạy xanh → commit
