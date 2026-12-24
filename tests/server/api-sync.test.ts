@@ -139,7 +139,7 @@ describe('companion HTTP server integration', () => {
       resizer,
       sseHub,
       tvDistDir: join(root, 'tv-dist'),
-      mobileDistDir: join(root, 'mobile-dist')
+      mobileDistDir: join(process.cwd(), 'mobile-ui/public')
     });
 
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
@@ -208,6 +208,13 @@ describe('companion HTTP server integration', () => {
       const getSettingsRes = await fetch(`${baseUrl}/api/settings`);
       const fetched = (await getSettingsRes.json()) as { transitionType: string };
       expect(fetched.transitionType).toBe('slide');
+
+      const mobileRes = await fetch(`${baseUrl}/config`);
+      expect(mobileRes.status).toBe(200);
+      expect(mobileRes.headers.get('content-type')).toContain('text/html');
+      const mobileHtml = await mobileRes.text();
+      expect(mobileHtml).toContain('LG Slideshow');
+      expect(mobileHtml).toContain('/config/app.js');
     } finally {
       sseHub.closeAll();
       watcher.stop();

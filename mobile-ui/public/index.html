@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LG Slideshow — Cấu hình</title>
+  <link rel="stylesheet" href="/config/styles.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <div>
+        <h1>LG Slideshow</h1>
+        <p class="subtitle">Cấu hình nhanh cho TV</p>
+      </div>
+      <span id="status-badge" class="badge">Đang kết nối...</span>
+    </header>
+
+    <section class="card">
+      <h2>Thư mục nguồn (USB)</h2>
+      <label class="toggle-row">
+        <span>Quét cả thư mục con</span>
+        <input type="checkbox" id="includeSubfolders" />
+      </label>
+      <div id="folders-list" class="folders-list"></div>
+    </section>
+
+    <section class="card">
+      <h2>Trình chiếu</h2>
+      <div class="field">
+        <label for="slideDurationSec">Thời gian mỗi khung (giây)</label>
+        <input type="number" id="slideDurationSec" min="3" max="3600" step="1" />
+      </div>
+      <div class="field">
+        <label for="sortOrder">Thứ tự phát</label>
+        <select id="sortOrder">
+          <option value="random">Ngẫu nhiên</option>
+          <option value="name-asc">Tên tệp (A → Z)</option>
+          <option value="name-desc">Tên tệp (Z → A)</option>
+          <option value="date-desc">Ngày chụp (mới → cũ)</option>
+          <option value="date-asc">Ngày chụp (cũ → mới)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="maxResolution">Độ phân giải ảnh tối đa</label>
+        <select id="maxResolution">
+          <option value="1920">1080p (1920px — nhẹ, nhanh)</option>
+          <option value="3840">4K (3840px — sắc nét)</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Khung hình &amp; Ghép ảnh</h2>
+      <div class="field">
+        <label for="layoutMode">Bố cục ghép ảnh</label>
+        <select id="layoutMode">
+          <option value="smart-auto">Smart Auto (tự ghép ảnh dọc)</option>
+          <option value="single">1 ảnh toàn khung</option>
+          <option value="pair">2 ảnh song song</option>
+          <option value="trio">3 ảnh (1 lớn + 2 nhỏ)</option>
+          <option value="grid4">Lưới 4 ảnh (2×2)</option>
+          <option value="mix">Mix ngẫu nhiên</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fitMode">Xử lý tỷ lệ viền</label>
+        <select id="fitMode">
+          <option value="fit-blur">Fit nền mờ</option>
+          <option value="fit-black">Fit nền đen</option>
+          <option value="fill">Fill (cắt vừa khung)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="gapSize">Khoảng cách viền ngăn cách</label>
+        <select id="gapSize">
+          <option value="none">Không viền</option>
+          <option value="thin">Mảnh</option>
+          <option value="medium">Vừa</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Hiệu ứng chuyển cảnh</h2>
+      <div class="field">
+        <label for="transitionType">Kiểu chuyển cảnh</label>
+        <select id="transitionType">
+          <option value="fade">Fade (mờ dần)</option>
+          <option value="slide">Slide (trượt)</option>
+          <option value="push">Push (đẩy)</option>
+          <option value="cross-zoom">Cross-Zoom</option>
+          <option value="cut">Cut (không hiệu ứng)</option>
+          <option value="random">Ngẫu nhiên</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="transitionDurationSec">Thời lượng chuyển cảnh: <strong id="transitionDurationLabel">1.0s</strong></label>
+        <input type="range" id="transitionDurationSec" min="0.5" max="2.0" step="0.1" />
+      </div>
+      <label class="toggle-row">
+        <span>Chuyển động Ken Burns</span>
+        <input type="checkbox" id="kenBurns" />
+      </label>
+    </section>
+
+    <section class="card">
+      <h2>Lớp phủ thông tin</h2>
+      <label class="toggle-row">
+        <span>Hiện đồng hồ hiện tại</span>
+        <input type="checkbox" id="showClock" />
+      </label>
+      <label class="toggle-row">
+        <span>Hiện ngày chụp ảnh</span>
+        <input type="checkbox" id="showDate" />
+      </label>
+      <label class="toggle-row">
+        <span>Hiện tên album / thư mục</span>
+        <input type="checkbox" id="showAlbum" />
+      </label>
+    </section>
+
+    <p id="sync-note" class="sync-note">Mọi thay đổi được đồng bộ trực tiếp lên TV trong mạng LAN.</p>
+  </main>
+  <script src="/config/app.js"></script>
+</body>
+</html>

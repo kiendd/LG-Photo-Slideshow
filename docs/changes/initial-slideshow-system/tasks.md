@@ -70,7 +70,7 @@ change: initial-slideshow-system
 
 ## 5. Mobile Config UI, webOS .ipk Packaging & Pi 2 Deployment
 
-- [ ] 5.1 Xây dựng trang Web cấu hình điện thoại (`/config`) đồng bộ hai chiều qua SSE — verify: `npx vitest run tests/server/api-sync.test.ts`
+- [x] 5.1 Xây dựng trang Web cấu hình điện thoại (`/config`) đồng bộ hai chiều qua SSE — verify: `npx vitest run tests/server/api-sync.test.ts`
   - Requirements: REQ-SETTINGS-SYNC-003, REQ-SETTINGS-SYNC-004
   - Files: create `mobile-ui/src/main.ts`, create `mobile-ui/public/index.html`, create `mobile-ui/public/styles.css`, modify `server/src/app.ts`, modify `tests/server/api-sync.test.ts`
   - Steps: bổ sung test xác nhận `GET /config` trả về trang cấu hình điện thoại và `PUT /api/settings` cập nhật tức thì cho client SSE đang nghe → chạy thấy fail → implement giao diện mobile chọn nhiều thư mục, toàn bộ tuỳ chọn slideshow và lắng nghe SSE cập nhật ngược từ TV → chạy xanh → commit

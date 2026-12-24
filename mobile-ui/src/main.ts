@@ -1,0 +1,233 @@
+import { DEFAULT_SETTINGS, normalizeSettings } from '../../shared/settings-schema.js';
+import type {
+  FitMode,
+  FolderInfo,
+  GapSize,
+  LayoutMode,
+  MaxResolution,
+  Settings,
+  SortOrder,
+  SourceStatus,
+  TransitionType
+} from '../../shared/types.js';
+
+function byId<T extends HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Missing element #${id}`);
+  return el as T;
+}
+
+let settings: Settings = normalizeSettings(DEFAULT_SETTINGS);
+let folders: FolderInfo[] = [];
+
+const statusBadge = byId<HTMLSpanElement>('status-badge');
+const syncNote = byId<HTMLParagraphElement>('sync-note');
+const foldersList = byId<HTMLDivElement>('folders-list');
+const includeSubfoldersEl = byId<HTMLInputElement>('includeSubfolders');
+const slideDurationEl = byId<HTMLInputElement>('slideDurationSec');
+const sortOrderEl = byId<HTMLSelectElement>('sortOrder');
+const maxResolutionEl = byId<HTMLSelectElement>('maxResolution');
+const layoutModeEl = byId<HTMLSelectElement>('layoutMode');
+const fitModeEl = byId<HTMLSelectElement>('fitMode');
+const gapSizeEl = byId<HTMLSelectElement>('gapSize');
+const transitionTypeEl = byId<HTMLSelectElement>('transitionType');
+const transitionDurationEl = byId<HTMLInputElement>('transitionDurationSec');
+const transitionDurationLabel = byId<HTMLElement>('transitionDurationLabel');
+const kenBurnsEl = byId<HTMLInputElement>('kenBurns');
+const showClockEl = byId<HTMLInputElement>('showClock');
+const showDateEl = byId<HTMLInputElement>('showDate');
+const showAlbumEl = byId<HTMLInputElement>('showAlbum');
+
+function renderStatus(status: SourceStatus): void {
+  if (status.state === 'ready') {
+    statusBadge.textContent = `USB sẵn sàng (${status.photoCount} ảnh)`;
+    statusBadge.className = 'badge ready';
+  } else if (status.state === 'disconnected') {
+    statusBadge.textContent = 'USB tạm ngắt';
+    statusBadge.className = 'badge warn';
+  } else if (status.state === 'error') {
+    statusBadge.textContent = 'Lỗi USB';
+    statusBadge.className = 'badge warn';
+  } else {
+    statusBadge.textContent = 'Đang quét...';
+    statusBadge.className = 'badge';
+  }
+}
+
+function renderFolders(): void {
+  foldersList.innerHTML = '';
+
+  const allLabel = document.createElement('label');
+  allLabel.className = settings.folders.length === 0 ? 'folder-option selected' : 'folder-option';
+  const allText = document.createElement('span');
+  allText.textContent = 'Tất cả thư mục';
+  const allCheck = document.createElement('input');
+  allCheck.type = 'checkbox';
+  allCheck.checked = settings.folders.length === 0;
+  allCheck.onchange = () => {
+    void savePatch({ folders: [] });
+  };
+  allLabel.appendChild(allText);
+  allLabel.appendChild(allCheck);
+  foldersList.appendChild(allLabel);
+
+  if (folders.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'subtitle';
+    empty.textContent = 'Không tìm thấy thư mục con nào trong USB (đang chiếu ảnh ở thư mục gốc).';
+    foldersList.appendChild(empty);
+    return;
+  }
+
+  for (const folder of folders) {
+    const isSelected = settings.folders.indexOf(folder.path) >= 0;
+    const row = document.createElement('label');
+    row.className = isSelected ? 'folder-option selected' : 'folder-option';
+
+    const name = document.createElement('span');
+    name.textContent = `${folder.path} (${folder.totalPhotoCount} ảnh)`;
+
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.checked = isSelected;
+    check.onchange = () => {
+      const next = check.checked
+        ? [...settings.folders, folder.path]
+        : settings.folders.filter((p) => p !== folder.path);
+      void savePatch({ folders: next });
+    };
+
+    row.appendChild(name);
+    row.appendChild(check);
+    foldersList.appendChild(row);
+  }
+}
+
+function renderForm(): void {
+  includeSubfoldersEl.checked = settings.includeSubfolders;
+  slideDurationEl.value = String(settings.slideDurationSec);
+  sortOrderEl.value = settings.sortOrder;
+  maxResolutionEl.value = String(settings.maxResolution);
+  layoutModeEl.value = settings.layoutMode;
+  fitModeEl.value = settings.fitMode;
+  gapSizeEl.value = settings.gapSize;
+  transitionTypeEl.value = settings.transitionType;
+  transitionDurationEl.value = String(settings.transitionDurationSec);
+  transitionDurationLabel.textContent = `${settings.transitionDurationSec.toFixed(1)}s`;
+  kenBurnsEl.checked = settings.kenBurns;
+  showClockEl.checked = settings.overlay.showClock;
+  showDateEl.checked = settings.overlay.showDate;
+  showAlbumEl.checked = settings.overlay.showAlbum;
+  renderFolders();
+}
+
+async function savePatch(patch: Partial<Settings>): Promise<void> {
+  syncNote.textContent = 'Đang đồng bộ lên TV...';
+  try {
+    const res = await fetch('/api/settings', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    settings = normalizeSettings(await res.json());
+    renderForm();
+    syncNote.textContent = 'Đã đồng bộ lên TV lúc ' + new Date().toLocaleTimeString('vi-VN');
+  } catch {
+    syncNote.textContent = 'Lỗi lưu cấu hình. Kiểm tra kết nối mạng LAN.';
+  }
+}
+
+async function loadInitial(): Promise<void> {
+  const [statusRes, settingsRes, foldersRes] = await Promise.all([
+    fetch('/api/status', { cache: 'no-store' }),
+    fetch('/api/settings', { cache: 'no-store' }),
+    fetch('/api/folders', { cache: 'no-store' })
+  ]);
+  renderStatus((await statusRes.json()) as SourceStatus);
+  settings = normalizeSettings(await settingsRes.json());
+  const folderData = (await foldersRes.json()) as { folders: FolderInfo[] };
+  folders = folderData.folders;
+  renderForm();
+}
+
+function bindEvents(): void {
+  includeSubfoldersEl.onchange = () => {
+    void savePatch({ includeSubfolders: includeSubfoldersEl.checked });
+  };
+  slideDurationEl.onchange = () => {
+    void savePatch({ slideDurationSec: Number(slideDurationEl.value) });
+  };
+  sortOrderEl.onchange = () => {
+    void savePatch({ sortOrder: sortOrderEl.value as SortOrder });
+  };
+  maxResolutionEl.onchange = () => {
+    void savePatch({ maxResolution: Number(maxResolutionEl.value) as MaxResolution });
+  };
+  layoutModeEl.onchange = () => {
+    void savePatch({ layoutMode: layoutModeEl.value as LayoutMode });
+  };
+  fitModeEl.onchange = () => {
+    void savePatch({ fitMode: fitModeEl.value as FitMode });
+  };
+  gapSizeEl.onchange = () => {
+    void savePatch({ gapSize: gapSizeEl.value as GapSize });
+  };
+  transitionTypeEl.onchange = () => {
+    void savePatch({ transitionType: transitionTypeEl.value as TransitionType });
+  };
+  transitionDurationEl.oninput = () => {
+    transitionDurationLabel.textContent = `${Number(transitionDurationEl.value).toFixed(1)}s`;
+  };
+  transitionDurationEl.onchange = () => {
+    void savePatch({ transitionDurationSec: Number(transitionDurationEl.value) });
+  };
+  kenBurnsEl.onchange = () => {
+    void savePatch({ kenBurns: kenBurnsEl.checked });
+  };
+  const saveOverlay = () => {
+    void savePatch({
+      overlay: {
+        showClock: showClockEl.checked,
+        showDate: showDateEl.checked,
+        showAlbum: showAlbumEl.checked
+      }
+    });
+  };
+  showClockEl.onchange = saveOverlay;
+  showDateEl.onchange = saveOverlay;
+  showAlbumEl.onchange = saveOverlay;
+}
+
+function subscribeSse(): void {
+  const es = new EventSource('/api/events');
+  es.addEventListener('settings:updated', (e) => {
+    try {
+      settings = normalizeSettings(JSON.parse((e as MessageEvent<string>).data));
+      renderForm();
+    } catch {
+      // ignore malformed event
+    }
+  });
+  es.addEventListener('source:status', (e) => {
+    try {
+      renderStatus(JSON.parse((e as MessageEvent<string>).data) as SourceStatus);
+    } catch {
+      // ignore
+    }
+  });
+  es.addEventListener('library:updated', () => {
+    fetch('/api/folders', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((data: { folders: FolderInfo[] }) => {
+        folders = data.folders;
+        renderFolders();
+      })
+      .catch(() => {});
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  bindEvents();
+  void loadInitial().then(() => subscribeSse());
+});
