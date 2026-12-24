@@ -119,7 +119,7 @@ describe('settings schema', () => {
     const legacy = normalizeSettings({ slideDurationSec: 12, layoutMode: 'pair' });
     expect(legacy.slideDurationSec).toBe(12);
     expect(legacy.performanceMode).toBe('balanced');
-    expect(legacy.slideDurationMode).toBe('fixed');
+    expect(legacy.slideDurationMode).toBe('random');
     expect(legacy.slideDurationMinSec).toBe(10);
     expect(legacy.slideDurationMaxSec).toBe(30);
     expect(legacy.overlay.showLocation).toBe(true);

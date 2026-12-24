@@ -51,7 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
   folders: [],
   includeSubfolders: true,
   slideDurationSec: 10,
-  slideDurationMode: 'fixed',
+  slideDurationMode: 'random',
   slideDurationMinSec: 10,
   slideDurationMaxSec: 30,
   sortOrder: 'random',
