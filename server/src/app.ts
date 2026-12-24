@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -6,10 +7,12 @@ import type {
   ImageResolution,
   ImageVariant,
   PhotoItem,
+  PlannedSlideFrame,
   Settings,
   SourceStatus
 } from '../../shared/types.js';
 import type { SseHub } from './events.js';
+import { planSlideFrames } from './layout-planner.js';
 import { generateQrSvg, getLanIpv4Addresses } from './network.js';
 import { CorruptImageError, type ImageResizer, type ResizePriority } from './resizer.js';
 import type { CachePrewarmer } from './prewarmer.js';
@@ -142,6 +145,44 @@ export function createAppServer(deps: AppServerDeps): Server {
     return base;
   };
 
+  let memoKey = '';
+  let memoFrames: PlannedSlideFrame[] = [];
+  let memoTotalPhotos = 0;
+  let memoRevision = '';
+  let shuffleSeq = 0;
+
+  const getPlannedSlides = (reshuffle = false) => {
+    const snapshot = watcher.getSnapshot();
+    const settings = settingsStore.get();
+    const key = [
+      snapshot.updatedAt,
+      JSON.stringify(settings.folders),
+      settings.includeSubfolders ? '1' : '0',
+      settings.sortOrder,
+      settings.layoutMode,
+      settings.maxResolution
+    ].join('|');
+
+    if (reshuffle || key !== memoKey) {
+      if (reshuffle) shuffleSeq += 1;
+      const filtered = filterPhotosBySettings(snapshot.photos, settings);
+      memoFrames = planSlideFrames(filtered, settings);
+      memoTotalPhotos = filtered.length;
+      memoKey = key;
+      memoRevision = createHash('sha1')
+        .update(`${key}#${shuffleSeq}`)
+        .digest('hex')
+        .slice(0, 12);
+    }
+
+    return {
+      frames: memoFrames,
+      totalPhotos: memoTotalPhotos,
+      revision: memoRevision,
+      status: buildStatusPayload()
+    };
+  };
+
   const onStatus = () => {
     sseHub.broadcast('source:status', buildStatusPayload());
   };
@@ -190,6 +231,12 @@ export function createAppServer(deps: AppServerDeps): Server {
           totalCount: snapshot.photos.length,
           status: buildStatusPayload()
         });
+        return;
+      }
+
+      if (pathname === '/api/slides' && method === 'GET') {
+        const reshuffle = url.searchParams.get('reshuffle') === '1';
+        sendJson(res, 200, getPlannedSlides(reshuffle));
         return;
       }
 

@@ -224,6 +224,55 @@ describe('companion HTTP server integration', () => {
       const mobileHtml = await mobileRes.text();
       expect(mobileHtml).toContain('LG Slideshow');
       expect(mobileHtml).toContain('/config/app.js');
+
+      // Add 3 more photos to verify GET /api/slides planning, memoization, and reshuffle
+      await writeFile(join(usbDir, 'Trip/photo2.jpg'), minimalJpeg(1600, 900));
+      await writeFile(join(usbDir, 'Trip/photo3.jpg'), minimalJpeg(1600, 900));
+      await writeFile(join(usbDir, 'Trip/photo4.jpg'), minimalJpeg(1600, 900));
+      await watcher.rescan();
+
+      const slidesRes1 = await fetch(`${baseUrl}/api/slides`);
+      expect(slidesRes1.status).toBe(200);
+      const slides1 = (await slidesRes1.json()) as {
+        frames: Array<{ layout: string; photos: Array<{ id: string }>; cellMaxResolution: number }>;
+        totalPhotos: number;
+        revision: string;
+        status: { state: string };
+      };
+      expect(slides1.totalPhotos).toBe(4);
+      expect(slides1.status.state).toBe('ready');
+      expect(slides1.revision.length).toBeGreaterThan(0);
+      expect(slides1.frames.length).toBeGreaterThan(0);
+      expect(slides1.frames[0].cellMaxResolution).toBeDefined();
+
+      // Memoized call returns identical revision
+      const slidesRes1Again = await fetch(`${baseUrl}/api/slides`);
+      const slides1Again = (await slidesRes1Again.json()) as typeof slides1;
+      expect(slides1Again.revision).toBe(slides1.revision);
+
+      // Changing layoutMode recalculates slides & revision
+      await fetch(`${baseUrl}/api/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ layoutMode: 'grid4', sortOrder: 'name-asc' })
+      });
+      const slidesRes2 = await fetch(`${baseUrl}/api/slides`);
+      const slides2 = (await slidesRes2.json()) as typeof slides1;
+      expect(slides2.revision).not.toBe(slides1.revision);
+      expect(slides2.frames).toHaveLength(1);
+      expect(slides2.frames[0].layout).toBe('grid4');
+      expect(slides2.frames[0].cellMaxResolution).toBe(960);
+
+      // ?reshuffle=1 returns a fresh revision when random order is active
+      await fetch(`${baseUrl}/api/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ layoutMode: 'smart-auto', sortOrder: 'random' })
+      });
+      const rand1 = (await (await fetch(`${baseUrl}/api/slides`)).json()) as typeof slides1;
+      const rand2 = (await (await fetch(`${baseUrl}/api/slides?reshuffle=1`)).json()) as typeof slides1;
+      expect(rand2.revision).not.toBe(rand1.revision);
+      expect(rand2.totalPhotos).toBe(4);
     } finally {
       sseHub.closeAll();
       watcher.stop();

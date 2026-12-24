@@ -228,7 +228,84 @@ describe('DiskLruCache and ImageResizer', () => {
 
       expect(prewarmer.getProgress()).toEqual({ cached: 2, total: 2, warming: false });
       expect(events.some((e) => e.warming)).toBe(true);
-      expect(cache.getStats().count).toBe(2);
+      // DEFAULT_SETTINGS uses fit-blur, so each photo warms both photo and blur variants
+      expect(cache.getStats().count).toBe(4);
+
+      prewarmer.stop();
+      watcher.stop();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('prewarms planned frame cellMaxResolution and blur variant when fitMode is fit-blur', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lg-prewarm-plan-'));
+    try {
+      const usbDir = join(dir, 'usb');
+      const dataDir = join(dir, 'data');
+      const { mkdir } = await import('node:fs/promises');
+      await mkdir(usbDir, { recursive: true });
+      await mkdir(dataDir, { recursive: true });
+
+      const makeJpg = (w: number, h: number) =>
+        Buffer.concat([
+          Buffer.from([
+            0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08,
+            (h >> 8) & 0xff, h & 0xff,
+            (w >> 8) & 0xff, w & 0xff,
+            0x01, 0x01, 0x11, 0x00, 0xff, 0xd9
+          ])
+        ]);
+
+      // 2 portraits -> planned as pair (cellMaxResolution: 1280)
+      await writeFile(join(usbDir, 'p1.jpg'), makeJpg(1000, 1500));
+      await writeFile(join(usbDir, 'p2.jpg'), makeJpg(1000, 1500));
+      // 1 panorama -> planned as single (cellMaxResolution: 1920)
+      await writeFile(join(usbDir, 'pano.jpg'), makeJpg(3000, 1000));
+
+      const settingsStore = new SettingsStore(dataDir);
+      await settingsStore.load();
+      await settingsStore.update({
+        layoutMode: 'smart-auto',
+        fitMode: 'fit-blur',
+        maxResolution: 1920,
+        sortOrder: 'name-asc'
+      });
+
+      const watcher = new UsbWatcher(usbDir, { pollIntervalMs: 5000, debounceMs: 50 });
+      await watcher.start();
+      const cache = new DiskLruCache(join(dataDir, 'cache'), 50 * 1024 * 1024);
+      await cache.init();
+
+      const calls: Array<{ src: string; max: number; variant?: string }> = [];
+      const resizer = new ImageResizer({
+        cache,
+        maxConcurrency: 1,
+        runCommand: async (src, tmpOut, maxRes, _orient, variant) => {
+          calls.push({ src, max: maxRes, variant });
+          await writeFile(tmpOut, makeJpg(100, 100));
+        }
+      });
+
+      const prewarmer = new CachePrewarmer({
+        watcher,
+        settingsStore,
+        resizer,
+        yieldMs: 5,
+        progressThrottleMs: 0
+      });
+      prewarmer.start();
+
+      const deadline = Date.now() + 2000;
+      while (Date.now() < deadline && (prewarmer.getProgress().cached < 3 || prewarmer.getProgress().warming)) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+
+      expect(prewarmer.getProgress()).toEqual({ cached: 3, total: 3, warming: false });
+      expect(calls.some((c) => c.src.endsWith('p1.jpg') && c.max === 1280 && c.variant === 'photo')).toBe(true);
+      expect(calls.some((c) => c.src.endsWith('p1.jpg') && c.max === 1280 && c.variant === 'blur')).toBe(true);
+      expect(calls.some((c) => c.src.endsWith('pano.jpg') && c.max === 1920 && c.variant === 'photo')).toBe(true);
+      expect(calls.some((c) => c.src.endsWith('pano.jpg') && c.max === 1920 && c.variant === 'blur')).toBe(true);
 
       prewarmer.stop();
       watcher.stop();

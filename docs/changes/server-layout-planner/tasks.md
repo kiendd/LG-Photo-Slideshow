@@ -10,7 +10,7 @@ change: server-layout-planner
   - Requirements: REQ-MEDIA-SERVER-009, REQ-MEDIA-SERVER-010
   - Files: modify `shared/types.ts`, create `server/src/layout-planner.ts`, create `tests/server/layout-planner.test.ts`
   - Steps: viết test kiểm tra panorama (`≥1.9`) chiếu đơn, 2 ảnh dọc `3:4` ghép `pair`, 3 ảnh dọc cao `9:16` ghép `trio-cols`, 1 dọc + 2 ngang ghép `trio` đúng vị trí trái/phải, 4 ảnh ngang ghép `grid4`, ưu tiên cùng album/ngày chụp, tối ưu ô cho chế độ thủ công và không bỏ sót ảnh → chạy thấy fail → implement `server/src/layout-planner.ts` → chạy xanh → commit
-- [ ] 1.2 Bổ sung endpoint GET /api/slides có memoize và đồng bộ CachePrewarmer theo đúng kích thước ô — verify: `npx vitest run tests/server/api-sync.test.ts tests/server/cache-resizer.test.ts`
+- [x] 1.2 Bổ sung endpoint GET /api/slides có memoize và đồng bộ CachePrewarmer theo đúng kích thước ô — verify: `npx vitest run tests/server/api-sync.test.ts tests/server/cache-resizer.test.ts`
   - Requirements: REQ-MEDIA-SERVER-011
   - Files: modify `server/src/app.ts`, modify `server/src/prewarmer.ts`, modify `tests/server/api-sync.test.ts`, modify `tests/server/cache-resizer.test.ts`
   - Steps: viết test kiểm tra `GET /api/slides` trả danh sách khung kèm `cellMaxResolution`, tự tính lại khi đổi cấu hình/thư viện, và `CachePrewarmer` tạo đúng độ phân giải ô cùng biến thể `blur` khi ở `fit-blur` → chạy thấy fail → implement trong `app.ts` và `prewarmer.ts` → chạy xanh → commit

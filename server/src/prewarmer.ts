@@ -1,5 +1,7 @@
 import { normalize, resolve, sep } from 'node:path';
-import type { CacheProgress } from '../../shared/types.js';
+import type { CacheProgress, ImageResolution, PhotoItem } from '../../shared/types.js';
+import { filterPhotosBySettings } from './app.js';
+import { planSlideFrames } from './layout-planner.js';
 import type { ImageResizer } from './resizer.js';
 import type { SettingsStore } from './settings-store.js';
 import type { UsbWatcher } from './watcher.js';
@@ -107,17 +109,34 @@ export class CachePrewarmer {
       }
 
       const snapshot = this.watcher.getSnapshot();
-      const maxRes = this.settingsStore.get().maxResolution;
-      const total = snapshot.photos.length;
-      if (total === 0) {
+      const settings = this.settingsStore.get();
+      const filtered = filterPhotosBySettings(snapshot.photos, settings);
+      if (filtered.length === 0) {
         this.updateProgress({ cached: 0, total: 0, warming: false }, true);
         return;
       }
 
+      const frames = planSlideFrames(filtered, settings);
+      const taskMap = new Map<string, { photo: PhotoItem; maxRes: ImageResolution }>();
+      for (const frame of frames) {
+        for (const photo of frame.photos) {
+          const existing = taskMap.get(photo.id);
+          if (!existing || frame.cellMaxResolution > existing.maxRes) {
+            taskMap.set(photo.id, { photo, maxRes: frame.cellMaxResolution });
+          }
+        }
+      }
+      const tasks = Array.from(taskMap.values());
+      const needBlur = settings.fitMode === 'fit-blur';
+      const total = tasks.length;
+
       let cached = 0;
-      const pending = snapshot.photos.filter((p) => {
-        const keyBase = `${p.id}:${Math.floor(p.mtimeMs)}:${p.sizeBytes}`;
-        if (this.resizer.isCached(keyBase, maxRes, p.exifOrientation)) {
+      const pending = tasks.filter(({ photo, maxRes }) => {
+        const keyBase = `${photo.id}:${Math.floor(photo.mtimeMs)}:${photo.sizeBytes}`;
+        const hasPhoto = this.resizer.isCached(keyBase, maxRes, photo.exifOrientation, 'photo');
+        const hasBlur =
+          !needBlur || this.resizer.isCached(keyBase, maxRes, photo.exifOrientation, 'blur');
+        if (hasPhoto && hasBlur) {
           cached += 1;
           return false;
         }
@@ -131,20 +150,34 @@ export class CachePrewarmer {
 
       this.updateProgress({ cached, total, warming: true }, true);
 
-      for (const photo of pending) {
+      for (const { photo, maxRes } of pending) {
         if (this.stopped || currentRun !== this.runId) return;
         const srcPath = safeJoin(status.usbRoot, photo.relPath);
         if (!srcPath) continue;
 
         const keyBase = `${photo.id}:${Math.floor(photo.mtimeMs)}:${photo.sizeBytes}`;
         try {
-          await this.resizer.getOrCreate(
-            keyBase,
-            srcPath,
-            maxRes,
-            photo.exifOrientation,
-            'low'
-          );
+          if (!this.resizer.isCached(keyBase, maxRes, photo.exifOrientation, 'photo')) {
+            await this.resizer.getOrCreate(
+              keyBase,
+              srcPath,
+              maxRes,
+              photo.exifOrientation,
+              'low',
+              'photo'
+            );
+          }
+          if (this.stopped || currentRun !== this.runId) return;
+          if (needBlur && !this.resizer.isCached(keyBase, maxRes, photo.exifOrientation, 'blur')) {
+            await this.resizer.getOrCreate(
+              keyBase,
+              srcPath,
+              maxRes,
+              photo.exifOrientation,
+              'low',
+              'blur'
+            );
+          }
           if (this.stopped || currentRun !== this.runId) return;
           cached += 1;
           this.updateProgress({ cached, total, warming: true }, false);
