@@ -17,7 +17,7 @@ change: server-layout-planner
 
 ## 2. TV App Consumption of Server-Planned Frames
 
-- [ ] 2.1 Nâng cấp TV App trình chiếu trực tiếp theo GET /api/slides, giữ lịch sử bấm lùi và tự làm mới khi đổi cấu hình/thư viện — verify: `npx vitest run tests/tv/collage-playlist.test.ts tests/tv/remote-overlay.test.ts`
+- [x] 2.1 Nâng cấp TV App trình chiếu trực tiếp theo GET /api/slides, giữ lịch sử bấm lùi và tự làm mới khi đổi cấu hình/thư viện — verify: `npx vitest run tests/tv/collage-playlist.test.ts tests/tv/remote-overlay.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-014, REQ-TV-SLIDESHOW-015
   - Files: modify `tv-app/src/api.ts`, modify `tv-app/src/transitions.ts`, modify `tv-app/src/main.ts`, modify `tests/tv/collage-playlist.test.ts`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: viết test cho `TvApiClient.getSlides()`, trình chiếu đúng `cellMaxResolution` từ `PlannedSlideFrame` và giữ lịch sử lùi khung → chạy thấy fail → implement trong `api.ts`, `transitions.ts`, `main.ts` → chạy xanh và xác minh `npm run build && npm run package:ipk && npm run typecheck` → commit

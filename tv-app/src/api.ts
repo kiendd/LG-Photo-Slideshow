@@ -3,9 +3,17 @@ import type {
   ImageResolution,
   ImageVariant,
   PhotoItem,
+  PlannedSlideFrame,
   Settings,
   SourceStatus
 } from '../../shared/types.js';
+
+export interface SlidesResponse {
+  frames: PlannedSlideFrame[];
+  totalPhotos: number;
+  revision: string;
+  status: SourceStatus;
+}
 
 export const SERVER_URL_STORAGE_KEY = 'lg-slideshow:serverUrl';
 const DEFAULT_PORT = '3456';
@@ -154,6 +162,13 @@ export class TvApiClient {
     const res = await this.fetchImpl(`${this.requireBase()}/api/photos`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`Photos request failed: ${res.status}`);
     return (await res.json()) as { photos: PhotoItem[]; status: SourceStatus };
+  }
+
+  async getSlides(reshuffle = false): Promise<SlidesResponse> {
+    const query = reshuffle ? '?reshuffle=1' : '';
+    const res = await this.fetchImpl(`${this.requireBase()}/api/slides${query}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`Slides request failed: ${res.status}`);
+    return (await res.json()) as SlidesResponse;
   }
 
   async getSettings(): Promise<Settings> {

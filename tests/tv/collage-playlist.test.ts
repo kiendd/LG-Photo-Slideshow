@@ -198,4 +198,19 @@ describe('transitions and frame render spec', () => {
     expect(fakeImg.src).toBe('');
     expect(TRANSPARENT_PIXEL.startsWith('data:image/gif;base64,')).toBe(true);
   });
+
+  it('honors cellMaxResolution provided by a PlannedSlideFrame from the server', () => {
+    const plannedFrame = {
+      layout: 'single' as const,
+      photos: [makePhoto('pano', 'landscape', { width: 3200, height: 1000 })],
+      cellMaxResolution: 1280 as const
+    };
+    const spec = buildFrameRenderSpec(
+      plannedFrame,
+      { ...DEFAULT_SETTINGS, maxResolution: 3840, fitMode: 'fit-black' },
+      (id, max) => `/api/image/${id}?max=${max}`
+    );
+    expect(spec.cellMaxResolution).toBe(1280);
+    expect(spec.cells[0].src).toBe('/api/image/pano?max=1280');
+  });
 });

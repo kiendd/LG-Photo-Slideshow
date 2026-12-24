@@ -5,6 +5,7 @@ import type {
   ImageResolution,
   ImageVariant,
   MaxResolution,
+  PlannedSlideFrame,
   Settings,
   SlideFrame,
   TransitionType
@@ -80,7 +81,7 @@ export function releaseImageElement(img: HTMLImageElement): void {
 }
 
 export function buildFrameRenderSpec(
-  frame: SlideFrame,
+  frame: SlideFrame | PlannedSlideFrame,
   settings: Settings,
   getImageUrl: (id: string, maxRes: ImageResolution, variant?: ImageVariant) => string,
   rng: () => number = Math.random,
@@ -91,7 +92,10 @@ export function buildFrameRenderSpec(
     transition === 'cut'
       ? 0
       : Math.round(Math.max(0.5, Math.min(2.0, settings.transitionDurationSec)) * 1000);
-  const cellMaxResolution = overrideMaxRes ?? resolveCellMaxResolution(frame.layout, settings.maxResolution);
+  const plannedRes =
+    'cellMaxResolution' in frame && frame.cellMaxResolution ? frame.cellMaxResolution : undefined;
+  const cellMaxResolution =
+    overrideMaxRes ?? plannedRes ?? resolveCellMaxResolution(frame.layout, settings.maxResolution);
 
   return {
     layoutClass: `layout-${frame.layout}`,

@@ -138,6 +138,48 @@ describe('api client', () => {
     disconnect();
     expect(es2.closed).toBe(true);
   });
+
+  it('fetches planned slides via /api/slides and passes reshuffle=1 when requested', async () => {
+    const storage = createMemoryStorage();
+    const calledUrls: string[] = [];
+    const fetchMock = vi.fn(async (url: string) => {
+      calledUrls.push(url);
+      return {
+        ok: true,
+        json: async () => ({
+          frames: [],
+          totalPhotos: 0,
+          revision: 'rev1',
+          status: {
+            state: 'ready',
+            usbRoot: '/usb',
+            photoCount: 0,
+            folderCount: 0,
+            skippedCount: 0,
+            updatedAt: '2026-12-24T00:00:00Z'
+          }
+        })
+      };
+    });
+
+    const client = new TvApiClient({
+      storage,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      createEventSource: (url) => new FakeEventSource(url),
+      setTimeoutFn: (() => 0) as unknown as typeof setTimeout,
+      clearTimeoutFn: (() => {}) as unknown as typeof clearTimeout,
+      baseUrl: 'http://192.168.1.50:3456'
+    });
+
+    const res1 = await client.getSlides();
+    expect(res1.revision).toBe('rev1');
+    const res2 = await client.getSlides(true);
+    expect(res2.totalPhotos).toBe(0);
+    expect(calledUrls).toEqual([
+      'http://192.168.1.50:3456/api/slides',
+      'http://192.168.1.50:3456/api/slides?reshuffle=1'
+    ]);
+  });
 });
 
 import { mapKeyToAction, pickNextFocusIndex } from '../../tv-app/src/remote.js';
@@ -292,21 +334,39 @@ describe('info overlay and keep-awake', () => {
   });
 
   it('reuses DOM elements inside InfoOverlayController without rebuilding innerHTML on updates', () => {
-    const makeFakeEl = (tag: string) => {
+    interface FakeEl {
+      tagName: string;
+      className: string;
+      textContent: string;
+      innerHTML: string;
+      children: FakeEl[];
+      style: Record<string, string>;
+      classList: {
+        add: (c: string) => void;
+        remove: (c: string) => void;
+        contains: (c: string) => boolean;
+      };
+      appendChild: (child: FakeEl) => FakeEl;
+    }
+    const makeFakeEl = (tag: string): FakeEl => {
       const classes = new Set<string>();
-      const el = {
+      const el: FakeEl = {
         tagName: tag,
         className: '',
         textContent: '',
         innerHTML: '',
-        children: [] as ReturnType<typeof makeFakeEl>[],
-        style: {} as Record<string, string>,
+        children: [],
+        style: {},
         classList: {
-          add: (c: string) => classes.add(c),
-          remove: (c: string) => classes.delete(c),
+          add: (c: string) => {
+            classes.add(c);
+          },
+          remove: (c: string) => {
+            classes.delete(c);
+          },
           contains: (c: string) => classes.has(c)
         },
-        appendChild: (child: ReturnType<typeof makeFakeEl>) => {
+        appendChild: (child: FakeEl) => {
           el.children.push(child);
           return child;
         }

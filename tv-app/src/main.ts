@@ -1,14 +1,31 @@
 import { DEFAULT_SETTINGS, normalizeSettings } from '../../shared/settings-schema.js';
-import type { FolderInfo, PhotoItem, Settings, SlideFrame, SourceStatus } from '../../shared/types.js';
+import type {
+  FolderInfo,
+  PhotoItem,
+  PlannedSlideFrame,
+  Settings,
+  SlideFrame,
+  SourceStatus
+} from '../../shared/types.js';
 import { TvApiClient, detectDefaultServerUrl } from './api.js';
 import { FrameHistory } from './collage.js';
 import { KeepAwakeController } from './keep-awake.js';
 import { InfoOverlayController, PauseCoordinator } from './overlay.js';
 import { PlaylistCursor } from './playlist.js';
 import { mapKeyToAction, moveFocus2D, type UiMode } from './remote.js';
-import { SlideRenderer, buildFrameRenderSpec } from './transitions.js';
+import { SlideRenderer, buildFrameRenderSpec, resolveCellMaxResolution } from './transitions.js';
 import { TvControlsUi } from './ui-controls.js';
 import { SetupUi } from './ui-setup.js';
+
+function requiresSlideRefetch(prev: Settings, next: Settings): boolean {
+  return (
+    JSON.stringify(prev.folders) !== JSON.stringify(next.folders) ||
+    prev.includeSubfolders !== next.includeSubfolders ||
+    prev.sortOrder !== next.sortOrder ||
+    prev.layoutMode !== next.layoutMode ||
+    prev.maxResolution !== next.maxResolution
+  );
+}
 
 function getEl(id: string): HTMLElement {
   const el = document.getElementById(id);
@@ -37,8 +54,11 @@ class SlideshowApp {
   private settings: Settings = normalizeSettings(DEFAULT_SETTINGS);
   private folders: FolderInfo[] = [];
   private photos: PhotoItem[] = [];
+  private plannedFrames: PlannedSlideFrame[] = [];
+  private plannedIndex = -1;
+  private usingServerSlides = false;
   private cursor: PlaylistCursor = new PlaylistCursor([], 'random', 'smart-auto');
-  private currentFrame: SlideFrame | null = null;
+  private currentFrame: SlideFrame | PlannedSlideFrame | null = null;
   private sourceStatus: SourceStatus | null = null;
 
   private uiMode: UiMode = 'playing';
@@ -146,18 +166,19 @@ class SlideshowApp {
     this.subscribeEvents();
   }
 
+  private hasContent(): boolean {
+    return this.usingServerSlides ? this.plannedFrames.length > 0 : this.photos.length > 0;
+  }
+
   private async loadAllData(): Promise<void> {
     try {
-      const [settings, folders, photosRes] = await Promise.all([
+      const [settings, folders] = await Promise.all([
         this.api.getSettings(),
-        this.api.getFolders(),
-        this.api.getPhotos()
+        this.api.getFolders()
       ]);
       this.settings = normalizeSettings(settings);
       this.folders = folders;
-      this.sourceStatus = photosRes.status;
-      this.setPhotos(photosRes.photos);
-      this.updateSourceBanner();
+      await this.refreshSlidesOrPhotos();
       this.controlsUi.refreshSettingsIfOpen();
     } catch {
       this.overlay.showToast('Mất kết nối tới server — đang thử kết nối lại...', 'warning', true);
@@ -183,18 +204,16 @@ class SlideshowApp {
       onSettings: (nextSettings) => {
         const prev = this.settings;
         this.settings = normalizeSettings(nextSettings);
-        const needRefetch =
-          JSON.stringify(prev.folders) !== JSON.stringify(this.settings.folders) ||
-          prev.includeSubfolders !== this.settings.includeSubfolders;
+        const needRefetch = requiresSlideRefetch(prev, this.settings);
 
         this.cursor.updateConfig(this.settings.sortOrder, this.settings.layoutMode);
         this.overlay.update(this.currentFrame, this.settings.overlay);
         this.controlsUi.refreshSettingsIfOpen();
 
         if (needRefetch) {
-          void this.refreshPhotosOnly();
+          void this.refreshSlidesOrPhotos();
         } else if (this.currentFrame) {
-          void this.renderFrame(this.currentFrame, true);
+          void this.renderFrame(this.currentFrame, true, true);
         }
       },
       onLibraryUpdated: () => {
@@ -216,7 +235,17 @@ class SlideshowApp {
     }
   }
 
-  private async refreshPhotosOnly(): Promise<void> {
+  private async refreshSlidesOrPhotos(): Promise<void> {
+    try {
+      const slidesRes = await this.api.getSlides();
+      this.sourceStatus = slidesRes.status;
+      this.setPlannedSlides(slidesRes.frames);
+      this.updateSourceBanner();
+      return;
+    } catch {
+      // Fallback to legacy /api/photos + client-side PlaylistCursor
+    }
+
     try {
       const photosRes = await this.api.getPhotos();
       this.sourceStatus = photosRes.status;
@@ -228,7 +257,7 @@ class SlideshowApp {
   }
 
   private async refreshLibraryAndFolders(): Promise<void> {
-    await Promise.all([this.refreshFoldersOnly(), this.refreshPhotosOnly()]);
+    await Promise.all([this.refreshFoldersOnly(), this.refreshSlidesOrPhotos()]);
   }
 
   private updateSourceBanner(): void {
@@ -252,7 +281,34 @@ class SlideshowApp {
     }
   }
 
+  private setPlannedSlides(frames: PlannedSlideFrame[]): void {
+    this.usingServerSlides = true;
+    this.plannedFrames = frames;
+    this.plannedIndex = -1;
+    this.history.clear();
+
+    if (frames.length === 0) {
+      if (!this.currentFrame) {
+        this.showEmpty(
+          'Không có ảnh nào trong thư mục đã chọn',
+          'Hãy chép ảnh JPG/PNG/WebP vào USB hoặc bấm OK → Cài đặt để đổi thư mục.'
+        );
+      }
+      this.stopTimer();
+      return;
+    }
+
+    this.hideEmpty();
+    this.plannedIndex = 0;
+    const first = frames[0];
+    this.history.push(first);
+    void this.renderFrame(first, true, true);
+  }
+
   private setPhotos(photos: PhotoItem[]): void {
+    this.usingServerSlides = false;
+    this.plannedFrames = [];
+    this.plannedIndex = -1;
     this.photos = photos;
     this.cursor = new PlaylistCursor(photos, this.settings.sortOrder, this.settings.layoutMode);
     this.history.clear();
@@ -287,7 +343,7 @@ class SlideshowApp {
   }
 
   private async renderFrame(
-    frame: SlideFrame,
+    frame: SlideFrame | PlannedSlideFrame,
     startCountdown = false,
     preloadAfter = false
   ): Promise<void> {
@@ -327,24 +383,82 @@ class SlideshowApp {
     }
   }
 
+  private peekUpcomingFrame(): SlideFrame | PlannedSlideFrame | null {
+    if (this.usingServerSlides) {
+      if (this.plannedFrames.length === 0) return null;
+      const nextIdx = (this.plannedIndex + 1) % this.plannedFrames.length;
+      return this.plannedFrames[nextIdx];
+    }
+    return this.cursor.peekFrame();
+  }
+
   private preloadUpcoming(): void {
-    const upcoming = this.cursor.peekFrame();
+    const upcoming = this.peekUpcomingFrame();
     if (!upcoming) return;
-    const urls = upcoming.photos.map((p) =>
-      this.api.getImageUrl(p.id, this.settings.maxResolution, 'low')
-    );
+    const cellRes =
+      'cellMaxResolution' in upcoming && upcoming.cellMaxResolution
+        ? upcoming.cellMaxResolution
+        : resolveCellMaxResolution(upcoming.layout, this.settings.maxResolution);
+    const urls: string[] = [];
+    for (let i = 0; i < upcoming.photos.length; i++) {
+      const p = upcoming.photos[i];
+      urls.push(this.api.getImageUrl(p.id, cellRes, 'low', 'photo'));
+      if (this.settings.fitMode === 'fit-blur') {
+        urls.push(this.api.getImageUrl(p.id, cellRes, 'low', 'blur'));
+      }
+    }
     this.renderer.preload(urls);
   }
 
   private showNext(): void {
-    if (this.photos.length === 0) return;
+    if (!this.hasContent()) return;
     const fromHistory = this.history.forward();
     if (fromHistory) {
+      if (this.usingServerSlides && this.plannedFrames.length > 0) {
+        const idx = this.plannedFrames.indexOf(fromHistory as PlannedSlideFrame);
+        if (idx >= 0) this.plannedIndex = idx;
+      }
       void this.renderFrame(fromHistory, true, true);
       return;
     }
+
+    if (this.usingServerSlides) {
+      const nextIdx = this.plannedIndex + 1;
+      if (nextIdx >= this.plannedFrames.length) {
+        if (this.settings.sortOrder === 'random') {
+          void this.reshuffleAndAdvance();
+          return;
+        }
+        this.plannedIndex = 0;
+      } else {
+        this.plannedIndex = nextIdx;
+      }
+      const next = this.plannedFrames[this.plannedIndex];
+      if (!next) return;
+      this.history.push(next);
+      void this.renderFrame(next, true, true);
+      return;
+    }
+
     const next = this.cursor.nextFrame();
     if (!next) return;
+    this.history.push(next);
+    void this.renderFrame(next, true, true);
+  }
+
+  private async reshuffleAndAdvance(): Promise<void> {
+    try {
+      const slidesRes = await this.api.getSlides(true);
+      this.sourceStatus = slidesRes.status;
+      if (slidesRes.frames.length > 0) {
+        this.plannedFrames = slidesRes.frames;
+      }
+    } catch {
+      // Offline/transient failure: loop cleanly back to index 0
+    }
+    if (this.plannedFrames.length === 0) return;
+    this.plannedIndex = 0;
+    const next = this.plannedFrames[0];
     this.history.push(next);
     void this.renderFrame(next, true, true);
   }
@@ -352,6 +466,10 @@ class SlideshowApp {
   private showPrev(): void {
     const prev = this.history.back();
     if (!prev) return;
+    if (this.usingServerSlides && this.plannedFrames.length > 0) {
+      const idx = this.plannedFrames.indexOf(prev as PlannedSlideFrame);
+      if (idx >= 0) this.plannedIndex = idx;
+    }
     void this.renderFrame(prev, true, false);
   }
 
@@ -414,7 +532,7 @@ class SlideshowApp {
 
   private scheduleNextTick(overrideDurationMs?: number): void {
     this.stopTimer();
-    if (this.pauseState.isPaused() || this.photos.length === 0) return;
+    if (this.pauseState.isPaused() || !this.hasContent()) return;
     if (this.sourceStatus && this.sourceStatus.state === 'disconnected') {
       this.overlay.hideProgressBar();
       return;
@@ -443,19 +561,17 @@ class SlideshowApp {
     this.cursor.updateConfig(optimistic.sortOrder, optimistic.layoutMode);
     this.overlay.update(this.currentFrame, optimistic.overlay);
 
-    const foldersChanged =
-      JSON.stringify(prev.folders) !== JSON.stringify(optimistic.folders) ||
-      prev.includeSubfolders !== optimistic.includeSubfolders;
+    const needRefetch = requiresSlideRefetch(prev, optimistic);
 
-    if (!foldersChanged && this.currentFrame) {
-      void this.renderFrame(this.currentFrame, true);
+    if (!needRefetch && this.currentFrame) {
+      void this.renderFrame(this.currentFrame, true, true);
     }
 
     try {
       const saved = await this.api.updateSettings(patch);
       this.settings = normalizeSettings(saved);
-      if (foldersChanged) {
-        await this.refreshPhotosOnly();
+      if (needRefetch) {
+        await this.refreshSlidesOrPhotos();
       }
       this.controlsUi.refreshSettingsIfOpen();
     } catch {
