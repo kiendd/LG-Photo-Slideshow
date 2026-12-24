@@ -216,6 +216,11 @@ body {
   animation-fill-mode: forwards;
 }
 
+/* Pause background motion immediately while any TV menu/modal is open */
+#app.menu-open .cell-fg {
+  animation-play-state: paused !important;
+}
+
 /* Bottom slide countdown progress bar (GPU scaleX only) */
 .slide-progress {
   position: fixed;

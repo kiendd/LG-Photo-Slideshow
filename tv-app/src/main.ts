@@ -3,9 +3,9 @@ import type { FolderInfo, PhotoItem, Settings, SlideFrame, SourceStatus } from '
 import { TvApiClient, detectDefaultServerUrl } from './api.js';
 import { FrameHistory } from './collage.js';
 import { KeepAwakeController } from './keep-awake.js';
-import { InfoOverlayController } from './overlay.js';
+import { InfoOverlayController, PauseCoordinator } from './overlay.js';
 import { PlaylistCursor } from './playlist.js';
-import { mapKeyToAction, moveFocusWithin, type UiMode } from './remote.js';
+import { mapKeyToAction, moveFocus2D, type UiMode } from './remote.js';
 import { SlideRenderer, buildFrameRenderSpec } from './transitions.js';
 import { TvControlsUi } from './ui-controls.js';
 import { SetupUi } from './ui-setup.js';
@@ -29,6 +29,7 @@ class SlideshowApp {
   );
   private readonly keepAwake = new KeepAwakeController();
   private readonly history = new FrameHistory(200);
+  private readonly appEl = getEl('app');
   private readonly emptyState = getEl('empty-state');
   private readonly emptyTitle = getEl('empty-title');
   private readonly emptyMessage = getEl('empty-message');
@@ -41,7 +42,7 @@ class SlideshowApp {
   private sourceStatus: SourceStatus | null = null;
 
   private uiMode: UiMode = 'playing';
-  private paused = false;
+  private readonly pauseState = new PauseCoordinator();
   private slideTimer: number | null = null;
   private slideDeadlineMs: number | null = null;
   private currentSlideTotalMs = 0;
@@ -75,7 +76,7 @@ class SlideshowApp {
       {
         getSettings: () => this.settings,
         getFolders: () => this.folders,
-        isPaused: () => this.paused,
+        isPaused: () => this.pauseState.isManualPaused(),
         getQrImageUrl: () => this.api.getQrUrl(),
         getConfigUrl: () => this.api.getConfigPageUrl(),
         onTogglePause: () => this.togglePause(),
@@ -83,16 +84,19 @@ class SlideshowApp {
           void this.applyAndPersistSettings(patch);
         },
         onOpenSettings: () => {
+          this.enterMenuPause();
           this.uiMode = 'menu';
           this.lastKnownModal = getEl('settings-overlay');
           this.controlsUi.showSettingsOverlay();
         },
         onOpenQr: () => {
+          this.enterMenuPause();
           this.uiMode = 'qr';
           this.lastKnownModal = getEl('qr-modal');
           this.controlsUi.showQrModal();
         },
         onOpenServerSetup: () => {
+          this.enterMenuPause();
           this.controlsUi.hideAll();
           this.uiMode = 'setup';
           this.lastKnownModal = getEl('setup-screen');
@@ -102,6 +106,7 @@ class SlideshowApp {
           this.controlsUi.hideAll();
           this.uiMode = 'playing';
           this.lastKnownModal = null;
+          this.exitMenuPause();
         },
         onExitApp: () => {
           this.closeApp();
@@ -301,8 +306,8 @@ class SlideshowApp {
       isInitialFrame ? 0 : 300
     );
 
-    const spec = buildFrameRenderSpec(frame, this.settings, (id, max) =>
-      this.api.getImageUrl(id, max, 'high')
+    const spec = buildFrameRenderSpec(frame, this.settings, (id, max, variant) =>
+      this.api.getImageUrl(id, max, 'high', variant)
     );
     const committed = await this.renderer.render(spec);
     if (seq !== this.frameSeq) {
@@ -350,23 +355,52 @@ class SlideshowApp {
     void this.renderFrame(prev, true, false);
   }
 
-  private togglePause(): void {
-    this.paused = !this.paused;
-    if (this.paused) {
-      const total = this.currentSlideTotalMs || Math.max(3, this.settings.slideDurationSec) * 1000;
-      const remain =
-        this.slideDeadlineMs !== null ? Math.max(0, this.slideDeadlineMs - Date.now()) : total;
-      this.remainingMsWhenPaused = remain;
-      this.stopTimer();
-      const ratio = total > 0 ? Math.max(0, Math.min(1, 1 - remain / total)) : 0;
-      this.overlay.pauseProgressBar(ratio);
-      this.overlay.setCountdown(Math.ceil(remain / 1000), true);
-      this.overlay.showToast('Đã tạm dừng trình chiếu', 'info', false);
-    } else {
+  private freezePlaybackProgress(): void {
+    const total = this.currentSlideTotalMs || Math.max(3, this.settings.slideDurationSec) * 1000;
+    const remain =
+      this.remainingMsWhenPaused !== null
+        ? this.remainingMsWhenPaused
+        : this.slideDeadlineMs !== null
+          ? Math.max(0, this.slideDeadlineMs - Date.now())
+          : total;
+    this.remainingMsWhenPaused = remain;
+    this.stopTimer();
+    const ratio = total > 0 ? Math.max(0, Math.min(1, 1 - remain / total)) : 0;
+    this.overlay.pauseProgressBar(ratio);
+    this.overlay.setCountdown(Math.ceil(remain / 1000), true);
+  }
+
+  private enterMenuPause(): void {
+    const wasPaused = this.pauseState.isPaused();
+    this.pauseState.enterMenu();
+    this.appEl.classList.add('menu-open');
+    if (!wasPaused) {
+      this.freezePlaybackProgress();
+    }
+  }
+
+  private exitMenuPause(): void {
+    const stillPaused = this.pauseState.exitMenu();
+    this.appEl.classList.remove('menu-open');
+    if (!stillPaused) {
       const resumeMs = this.remainingMsWhenPaused;
       this.remainingMsWhenPaused = null;
-      this.overlay.showToast('Tiếp tục trình chiếu', 'info', false);
       this.scheduleNextTick(resumeMs ?? undefined);
+    }
+  }
+
+  private togglePause(): void {
+    const manualPaused = this.pauseState.toggleManual();
+    if (manualPaused) {
+      this.freezePlaybackProgress();
+      this.overlay.showToast('Đã tạm dừng trình chiếu', 'info', false);
+    } else {
+      this.overlay.showToast('Tiếp tục trình chiếu', 'info', false);
+      if (!this.pauseState.isPaused()) {
+        const resumeMs = this.remainingMsWhenPaused;
+        this.remainingMsWhenPaused = null;
+        this.scheduleNextTick(resumeMs ?? undefined);
+      }
     }
   }
 
@@ -380,7 +414,7 @@ class SlideshowApp {
 
   private scheduleNextTick(overrideDurationMs?: number): void {
     this.stopTimer();
-    if (this.paused || this.photos.length === 0) return;
+    if (this.pauseState.isPaused() || this.photos.length === 0) return;
     if (this.sourceStatus && this.sourceStatus.state === 'disconnected') {
       this.overlay.hideProgressBar();
       return;
@@ -442,6 +476,7 @@ class SlideshowApp {
         this.showNext();
         break;
       case 'toggle-controls':
+        this.enterMenuPause();
         this.uiMode = 'menu';
         this.lastKnownModal = getEl('quick-bar');
         this.controlsUi.showQuickBar();
@@ -452,15 +487,22 @@ class SlideshowApp {
         break;
       }
       case 'confirm-exit':
+        this.enterMenuPause();
         this.uiMode = 'exit-confirm';
         this.lastKnownModal = getEl('exit-modal');
         this.controlsUi.showExitModal();
         break;
-      case 'focus-prev':
-        if (this.lastKnownModal) moveFocusWithin(this.lastKnownModal, -1);
+      case 'focus-left':
+        if (this.lastKnownModal) moveFocus2D(this.lastKnownModal, 'left');
         break;
-      case 'focus-next':
-        if (this.lastKnownModal) moveFocusWithin(this.lastKnownModal, 1);
+      case 'focus-right':
+        if (this.lastKnownModal) moveFocus2D(this.lastKnownModal, 'right');
+        break;
+      case 'focus-up':
+        if (this.lastKnownModal) moveFocus2D(this.lastKnownModal, 'up');
+        break;
+      case 'focus-down':
+        if (this.lastKnownModal) moveFocus2D(this.lastKnownModal, 'down');
         break;
       case 'activate': {
         const active = document.activeElement as HTMLElement | null;
@@ -473,6 +515,7 @@ class SlideshowApp {
         this.controlsUi.hideAll();
         this.uiMode = 'playing';
         this.lastKnownModal = null;
+        this.exitMenuPause();
         break;
     }
   }

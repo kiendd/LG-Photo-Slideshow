@@ -140,7 +140,7 @@ describe('api client', () => {
   });
 });
 
-import { mapKeyToAction } from '../../tv-app/src/remote.js';
+import { mapKeyToAction, pickNextFocusIndex } from '../../tv-app/src/remote.js';
 
 describe('remote controller', () => {
   it('maps LG webOS key codes correctly while playing slideshow', () => {
@@ -158,14 +158,28 @@ describe('remote controller', () => {
   });
 
   it('maps navigation and back actions correctly inside menus and setup', () => {
-    expect(mapKeyToAction({ keyCode: 37, key: 'ArrowLeft' }, 'menu')).toBe('focus-prev');
-    expect(mapKeyToAction({ keyCode: 39, key: 'ArrowRight' }, 'menu')).toBe('focus-next');
-    expect(mapKeyToAction({ keyCode: 38, key: 'ArrowUp' }, 'menu')).toBe('focus-prev');
-    expect(mapKeyToAction({ keyCode: 40, key: 'ArrowDown' }, 'menu')).toBe('focus-next');
+    expect(mapKeyToAction({ keyCode: 37, key: 'ArrowLeft' }, 'menu')).toBe('focus-left');
+    expect(mapKeyToAction({ keyCode: 39, key: 'ArrowRight' }, 'menu')).toBe('focus-right');
+    expect(mapKeyToAction({ keyCode: 38, key: 'ArrowUp' }, 'menu')).toBe('focus-up');
+    expect(mapKeyToAction({ keyCode: 40, key: 'ArrowDown' }, 'menu')).toBe('focus-down');
     expect(mapKeyToAction({ keyCode: 13, key: 'Enter' }, 'menu')).toBe('activate');
     expect(mapKeyToAction({ keyCode: 461, key: 'GoBack' }, 'menu')).toBe('close');
     expect(mapKeyToAction({ keyCode: 461, key: 'GoBack' }, 'exit-confirm')).toBe('close');
     expect(mapKeyToAction({ keyCode: 37, key: 'ArrowLeft' }, 'setup')).toBe('none');
+  });
+
+  it('picks 2D neighbors accurately inside a 2-column settings grid and pauses only when appropriate', () => {
+    // 2x2 grid rects: [0:(0,0), 1:(200,0), 2:(0,80), 3:(200,80)]
+    const rects = [
+      { left: 0, top: 0, width: 180, height: 60 },
+      { left: 200, top: 0, width: 180, height: 60 },
+      { left: 0, top: 80, width: 180, height: 60 },
+      { left: 200, top: 80, width: 180, height: 60 }
+    ];
+    expect(pickNextFocusIndex(rects, 0, 'right')).toBe(1);
+    expect(pickNextFocusIndex(rects, 0, 'down')).toBe(2);
+    expect(pickNextFocusIndex(rects, 3, 'left')).toBe(2);
+    expect(pickNextFocusIndex(rects, 3, 'up')).toBe(1);
   });
 });
 
@@ -190,7 +204,12 @@ describe('tv controls helpers', () => {
   });
 });
 
-import { formatOverlayData, getPixelShiftPosition } from '../../tv-app/src/overlay.js';
+import {
+  InfoOverlayController,
+  PauseCoordinator,
+  formatOverlayData,
+  getPixelShiftPosition
+} from '../../tv-app/src/overlay.js';
 import { KeepAwakeController, SILENT_MP4_DATA_URI } from '../../tv-app/src/keep-awake.js';
 
 describe('info overlay and keep-awake', () => {
@@ -253,6 +272,72 @@ describe('info overlay and keep-awake', () => {
     const p2 = getPixelShiftPosition(2);
     expect(p0).not.toEqual(p1);
     expect(p1.corner).not.toBe(p2.corner);
+  });
+
+  it('separates manual pause from menu auto-pause cleanly', () => {
+    const p = new PauseCoordinator();
+    expect(p.isPaused()).toBe(false);
+
+    // Opening menu pauses, closing resumes
+    expect(p.enterMenu()).toBe(true);
+    expect(p.isPaused()).toBe(true);
+    expect(p.exitMenu()).toBe(false);
+    expect(p.isPaused()).toBe(false);
+
+    // Manual pause stays paused even after opening and closing menu
+    p.setManualPaused(true);
+    p.enterMenu();
+    expect(p.exitMenu()).toBe(true);
+    expect(p.isPaused()).toBe(true);
+  });
+
+  it('reuses DOM elements inside InfoOverlayController without rebuilding innerHTML on updates', () => {
+    const makeFakeEl = (tag: string) => {
+      const classes = new Set<string>();
+      const el = {
+        tagName: tag,
+        className: '',
+        textContent: '',
+        innerHTML: '',
+        children: [] as ReturnType<typeof makeFakeEl>[],
+        style: {} as Record<string, string>,
+        classList: {
+          add: (c: string) => classes.add(c),
+          remove: (c: string) => classes.delete(c),
+          contains: (c: string) => classes.has(c)
+        },
+        appendChild: (child: ReturnType<typeof makeFakeEl>) => {
+          el.children.push(child);
+          return child;
+        }
+      };
+      return el;
+    };
+
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    (globalThis as { document?: unknown }).document = {
+      createElement: (tag: string) => makeFakeEl(tag)
+    };
+    try {
+      const infoEl = makeFakeEl('div');
+      const toastEl = makeFakeEl('div');
+      const ctrl = new InfoOverlayController(
+        infoEl as unknown as HTMLElement,
+        toastEl as unknown as HTMLElement
+      );
+      ctrl.setCountdown(9, false);
+      const clockNode = infoEl.children[0];
+      const metaNode = infoEl.children[1];
+      expect(clockNode).toBeDefined();
+      expect(metaNode.textContent).toContain('Còn 9s');
+
+      ctrl.setCountdown(8, false);
+      expect(infoEl.children[0]).toBe(clockNode);
+      expect(infoEl.children[1]).toBe(metaNode);
+      expect(metaNode.textContent).toContain('Còn 8s');
+    } finally {
+      (globalThis as { document?: unknown }).document = prevDoc;
+    }
   });
 
   it('configures inline silent 1x1 looping MP4 data URI for KeepAwakeController', () => {

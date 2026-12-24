@@ -1,13 +1,17 @@
 export type UiMode = 'setup' | 'playing' | 'menu' | 'qr' | 'exit-confirm';
 
+export type FocusDirection = 'left' | 'right' | 'up' | 'down';
+
 export type RemoteAction =
   | 'prev'
   | 'next'
   | 'toggle-controls'
   | 'toggle-overlay'
   | 'confirm-exit'
-  | 'focus-prev'
-  | 'focus-next'
+  | 'focus-left'
+  | 'focus-right'
+  | 'focus-up'
+  | 'focus-down'
   | 'activate'
   | 'close'
   | 'none';
@@ -15,6 +19,13 @@ export type RemoteAction =
 export interface KeyEventLike {
   keyCode?: number;
   key?: string;
+}
+
+export interface RectLike {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
 }
 
 const KEY_LEFT = 37;
@@ -64,18 +75,12 @@ export function mapKeyToAction(e: KeyEventLike, mode: UiMode): RemoteAction {
     return 'none';
   }
 
-  if (mode === 'qr' || mode === 'exit-confirm') {
+  if (mode === 'qr' || mode === 'exit-confirm' || mode === 'menu') {
     if (isBackKey(e)) return 'close';
-    if (e.keyCode === KEY_LEFT || e.keyCode === KEY_UP) return 'focus-prev';
-    if (e.keyCode === KEY_RIGHT || e.keyCode === KEY_DOWN) return 'focus-next';
-    if (e.keyCode === KEY_ENTER || e.key === 'Enter') return 'activate';
-    return 'none';
-  }
-
-  if (mode === 'menu') {
-    if (isBackKey(e)) return 'close';
-    if (e.keyCode === KEY_LEFT || e.keyCode === KEY_UP) return 'focus-prev';
-    if (e.keyCode === KEY_RIGHT || e.keyCode === KEY_DOWN) return 'focus-next';
+    if (e.keyCode === KEY_LEFT || e.key === 'ArrowLeft') return 'focus-left';
+    if (e.keyCode === KEY_RIGHT || e.key === 'ArrowRight') return 'focus-right';
+    if (e.keyCode === KEY_UP || e.key === 'ArrowUp') return 'focus-up';
+    if (e.keyCode === KEY_DOWN || e.key === 'ArrowDown') return 'focus-down';
     if (e.keyCode === KEY_ENTER || e.key === 'Enter') return 'activate';
     return 'none';
   }
@@ -100,20 +105,82 @@ export function mapKeyToAction(e: KeyEventLike, mode: UiMode): RemoteAction {
   return 'none';
 }
 
-export function moveFocusWithin(container: HTMLElement, delta: -1 | 1): void {
+export function pickNextFocusIndex(
+  rects: RectLike[],
+  currentIdx: number,
+  direction: FocusDirection
+): number {
+  if (rects.length === 0) return -1;
+  if (currentIdx < 0 || currentIdx >= rects.length) return 0;
+
+  const cur = rects[currentIdx];
+  const curCx = cur.left + cur.width / 2;
+  const curCy = cur.top + cur.height / 2;
+
+  let bestIdx = -1;
+  let bestScore = Infinity;
+
+  for (let i = 0; i < rects.length; i++) {
+    if (i === currentIdx) continue;
+    const r = rects[i];
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const dx = cx - curCx;
+    const dy = cy - curCy;
+
+    let primary = 0;
+    let secondary = 0;
+    if (direction === 'left') {
+      if (dx >= -2) continue;
+      primary = -dx;
+      secondary = Math.abs(dy);
+    } else if (direction === 'right') {
+      if (dx <= 2) continue;
+      primary = dx;
+      secondary = Math.abs(dy);
+    } else if (direction === 'up') {
+      if (dy >= -2) continue;
+      primary = -dy;
+      secondary = Math.abs(dx);
+    } else {
+      if (dy <= 2) continue;
+      primary = dy;
+      secondary = Math.abs(dx);
+    }
+
+    // Weight perpendicular drift more heavily so rows/columns feel natural
+    const score = primary + secondary * 2.2;
+    if (score < bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+
+  if (bestIdx !== -1) return bestIdx;
+  // Linear wrap fallback for single-row bars or edge presses
+  const step = direction === 'left' || direction === 'up' ? -1 : 1;
+  return (currentIdx + step + rects.length) % rects.length;
+}
+
+export function moveFocus2D(container: HTMLElement, direction: FocusDirection): void {
   const items = Array.prototype.slice.call(
     container.querySelectorAll('[data-focusable="true"]')
   ) as HTMLElement[];
   if (items.length === 0) return;
 
   const active = document.activeElement as HTMLElement | null;
-  let idx = active ? items.indexOf(active) : -1;
-  if (idx === -1) {
-    idx = 0;
-  } else {
-    idx = (idx + delta + items.length) % items.length;
+  const currentIdx = active ? items.indexOf(active) : -1;
+  const rects = items.map((el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  });
+  const nextIdx = pickNextFocusIndex(rects, currentIdx, direction);
+  if (nextIdx >= 0 && items[nextIdx]) {
+    items[nextIdx].focus();
+    if (typeof items[nextIdx].scrollIntoView === 'function') {
+      items[nextIdx].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
   }
-  items[idx].focus();
 }
 
 export function focusFirst(container: HTMLElement): void {

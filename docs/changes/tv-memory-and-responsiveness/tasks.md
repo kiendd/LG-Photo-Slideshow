@@ -17,7 +17,7 @@ change: tv-memory-and-responsiveness
   - Requirements: REQ-TV-SLIDESHOW-010, REQ-TV-SLIDESHOW-011
   - Files: modify `tv-app/src/api.ts`, modify `tv-app/src/transitions.ts`, modify `tv-app/public/styles.css`, modify `tests/tv/collage-playlist.test.ts`
   - Steps: viết test cho `resolveCellMaxResolution` (`960`/`1280`/`1920`/`3840`), `blurSrc` ở chế độ `fit-blur` và giải phóng bitmap qua 1×1 GIF khi xoá khung/preload → chạy thấy fail → implement trong `api.ts`, `transitions.ts`, `styles.css` (bỏ `filter: blur`, bỏ `will-change` tĩnh) → chạy xanh → commit
-- [ ] 2.2 Tự động tạm dừng hiệu ứng nền khi mở menu, điều hướng Remote 2 chiều và cập nhật overlay nhẹ — verify: `npx vitest run tests/tv/remote-overlay.test.ts`
+- [x] 2.2 Tự động tạm dừng hiệu ứng nền khi mở menu, điều hướng Remote 2 chiều và cập nhật overlay nhẹ — verify: `npx vitest run tests/tv/remote-overlay.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-012, REQ-TV-SLIDESHOW-013
   - Files: modify `tv-app/src/remote.ts`, modify `tv-app/src/overlay.ts`, modify `tv-app/src/main.ts`, modify `tv-app/public/styles.css`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: viết test cho điều hướng 2 chiều `moveFocus2D` (hàng/cột), bảo toàn node DOM của `InfoOverlayController` khi cập nhật giây, và tách trạng thái `menuPaused` vs `manualPaused` → chạy thấy fail → implement trong `remote.ts`, `overlay.ts`, `main.ts`, `styles.css` → chạy xanh → commit

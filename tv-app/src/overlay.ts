@@ -87,6 +87,43 @@ export function getPixelShiftPosition(step: number): PixelShiftPosition {
   return SHIFT_POSITIONS[idx];
 }
 
+export class PauseCoordinator {
+  private manualPaused = false;
+  private menuPaused = false;
+
+  isPaused(): boolean {
+    return this.manualPaused || this.menuPaused;
+  }
+
+  isManualPaused(): boolean {
+    return this.manualPaused;
+  }
+
+  isMenuPaused(): boolean {
+    return this.menuPaused;
+  }
+
+  setManualPaused(paused: boolean): boolean {
+    this.manualPaused = paused;
+    return this.isPaused();
+  }
+
+  toggleManual(): boolean {
+    this.manualPaused = !this.manualPaused;
+    return this.manualPaused;
+  }
+
+  enterMenu(): boolean {
+    this.menuPaused = true;
+    return this.isPaused();
+  }
+
+  exitMenu(): boolean {
+    this.menuPaused = false;
+    return this.isPaused();
+  }
+}
+
 export class InfoOverlayController {
   private readonly infoEl: HTMLElement;
   private readonly toastEl: HTMLElement;
@@ -94,6 +131,10 @@ export class InfoOverlayController {
   private readonly progressFillEl: HTMLElement | null;
   private readonly loadingEl: HTMLElement | null;
   private readonly loadingTextEl: HTMLElement | null;
+  private clockEl: HTMLElement | null = null;
+  private metaEl: HTMLElement | null = null;
+  private lastClockText = '';
+  private lastMetaText = '';
   private forceHidden = false;
   private currentFrame: SlideFrame | null = null;
   private currentSettings: OverlaySettings = { showClock: true, showDate: true, showAlbum: true };
@@ -272,6 +313,21 @@ export class InfoOverlayController {
     this.infoEl.style.transform = `translate3d(${pos.offsetX}px, ${pos.offsetY}px, 0)`;
   }
 
+  private ensureInfoNodes(): void {
+    if (!this.clockEl) {
+      const clock = document.createElement('div');
+      clock.className = 'info-clock';
+      this.infoEl.appendChild(clock);
+      this.clockEl = clock;
+    }
+    if (!this.metaEl) {
+      const meta = document.createElement('div');
+      meta.className = 'info-meta';
+      this.infoEl.appendChild(meta);
+      this.metaEl = meta;
+    }
+  }
+
   private render(): void {
     if (this.forceHidden) {
       this.infoEl.classList.add('hidden');
@@ -288,18 +344,28 @@ export class InfoOverlayController {
       return;
     }
 
-    this.infoEl.innerHTML = '';
-    if (data.clockText) {
-      const clock = document.createElement('div');
-      clock.className = 'info-clock';
-      clock.textContent = data.clockText;
-      this.infoEl.appendChild(clock);
+    this.ensureInfoNodes();
+    if (this.clockEl) {
+      if (data.clockText) {
+        if (this.lastClockText !== data.clockText) {
+          this.clockEl.textContent = data.clockText;
+          this.lastClockText = data.clockText;
+        }
+        this.clockEl.classList.remove('hidden');
+      } else {
+        this.clockEl.classList.add('hidden');
+      }
     }
-    if (data.metaText) {
-      const meta = document.createElement('div');
-      meta.className = 'info-meta';
-      meta.textContent = data.metaText;
-      this.infoEl.appendChild(meta);
+    if (this.metaEl) {
+      if (data.metaText) {
+        if (this.lastMetaText !== data.metaText) {
+          this.metaEl.textContent = data.metaText;
+          this.lastMetaText = data.metaText;
+        }
+        this.metaEl.classList.remove('hidden');
+      } else {
+        this.metaEl.classList.add('hidden');
+      }
     }
     this.infoEl.classList.remove('hidden');
   }
