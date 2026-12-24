@@ -423,4 +423,89 @@ describe('info overlay and keep-awake', () => {
     ctrl.disable();
     expect(fakeVideo.pause).toHaveBeenCalledTimes(1);
   });
+
+  it('defers overlay DOM updates during transitions and suppresses countdown/progress in ultra-smooth mode', () => {
+    interface FakeEl {
+      tagName: string;
+      className: string;
+      textContent: string;
+      innerHTML: string;
+      children: FakeEl[];
+      style: Record<string, string>;
+      offsetWidth: number;
+      classList: {
+        add: (c: string) => void;
+        remove: (c: string) => void;
+        contains: (c: string) => boolean;
+      };
+      appendChild: (child: FakeEl) => FakeEl;
+    }
+    const makeFakeEl = (tag: string): FakeEl => {
+      const classes = new Set<string>();
+      const el: FakeEl = {
+        tagName: tag,
+        className: '',
+        textContent: '',
+        innerHTML: '',
+        children: [],
+        style: {},
+        offsetWidth: 0,
+        classList: {
+          add: (c: string) => {
+            classes.add(c);
+          },
+          remove: (c: string) => {
+            classes.delete(c);
+          },
+          contains: (c: string) => classes.has(c)
+        },
+        appendChild: (child: FakeEl) => {
+          el.children.push(child);
+          return child;
+        }
+      };
+      return el;
+    };
+
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    (globalThis as { document?: unknown }).document = { createElement: makeFakeEl };
+    try {
+      const infoEl = makeFakeEl('div');
+      const toastEl = makeFakeEl('div');
+      const progressEl = makeFakeEl('div');
+      const progressFillEl = makeFakeEl('div');
+      progressEl.classList.add('hidden');
+
+      const ctrl = new InfoOverlayController(
+        infoEl as unknown as HTMLElement,
+        toastEl as unknown as HTMLElement,
+        progressEl as unknown as HTMLElement,
+        progressFillEl as unknown as HTMLElement
+      );
+
+      ctrl.setCountdown(10, false);
+      expect(infoEl.children[1].textContent).toContain('Còn 10s');
+
+      // Defer updates while transitioning
+      ctrl.setTransitioning(true);
+      ctrl.setCountdown(9, false);
+      expect(infoEl.children[1].textContent).toContain('Còn 10s');
+
+      // Flush once transition completes
+      ctrl.setTransitioning(false);
+      expect(infoEl.children[1].textContent).toContain('Còn 9s');
+
+      // Ultra-smooth hides progress bar and omits per-second countdown text
+      ctrl.setUltraSmooth(true);
+      ctrl.startProgressBar(10000, 0);
+      expect(progressEl.classList.contains('hidden')).toBe(true);
+      ctrl.setCountdown(7, false);
+      expect(infoEl.children[1].textContent).not.toContain('Còn');
+      // Manual pause indicator still shown
+      ctrl.setCountdown(7, true);
+      expect(infoEl.children[1].textContent).toContain('Tạm dừng');
+    } finally {
+      (globalThis as { document?: unknown }).document = prevDoc;
+    }
+  });
 });

@@ -136,6 +136,10 @@ export class InfoOverlayController {
   private lastClockText = '';
   private lastMetaText = '';
   private forceHidden = false;
+  private transitioning = false;
+  private pendingRender = false;
+  private pendingShift = false;
+  private ultraSmooth = false;
   private currentFrame: SlideFrame | null = null;
   private currentSettings: OverlaySettings = { showClock: true, showDate: true, showAlbum: true };
   private countdown: OverlayCountdown | null = null;
@@ -255,15 +259,48 @@ export class InfoOverlayController {
     this.render();
   }
 
+  setTransitioning(active: boolean): void {
+    this.transitioning = active;
+    if (!active) {
+      if (this.pendingShift) {
+        this.pendingShift = false;
+        this.applyShift();
+      }
+      if (this.pendingRender) {
+        this.pendingRender = false;
+        this.render();
+      }
+    }
+  }
+
+  setUltraSmooth(enabled: boolean): void {
+    if (this.ultraSmooth === enabled) return;
+    this.ultraSmooth = enabled;
+    if (enabled && this.progressEl && this.progressFillEl) {
+      this.cancelProgressRafs();
+      this.progressEl.classList.add('hidden');
+      this.progressFillEl.style.transition = 'none';
+      this.progressFillEl.style.transform = 'scaleX(0)';
+    }
+    this.render();
+  }
+
   startProgressBar(durationMs: number, startRatio = 0): void {
     if (!this.progressEl || !this.progressFillEl) return;
     this.cancelProgressRafs();
-    const clampedStart = Math.max(0, Math.min(1, startRatio));
     const safeDuration = Math.max(100, durationMs);
     this.deadlineMs = Date.now() + safeDuration;
     this.countdown = { remainingSec: Math.ceil(safeDuration / 1000), paused: false };
     this.render();
 
+    if (this.ultraSmooth) {
+      this.progressEl.classList.add('hidden');
+      this.progressFillEl.style.transition = 'none';
+      this.progressFillEl.style.transform = 'scaleX(0)';
+      return;
+    }
+
+    const clampedStart = Math.max(0, Math.min(1, startRatio));
     const fill = this.progressFillEl;
     this.progressEl.classList.remove('hidden');
     fill.style.transition = 'none';
@@ -307,6 +344,10 @@ export class InfoOverlayController {
   }
 
   private applyShift(): void {
+    if (this.transitioning) {
+      this.pendingShift = true;
+      return;
+    }
     const pos = getPixelShiftPosition(this.shiftStep);
     this.infoEl.className = this.infoEl.className.replace(/\bcorner-(bl|br)\b/g, '').trim();
     this.infoEl.classList.add(pos.corner === 'bl' ? 'corner-bl' : 'corner-br');
@@ -329,17 +370,31 @@ export class InfoOverlayController {
   }
 
   private render(): void {
+    if (this.transitioning) {
+      this.pendingRender = true;
+      return;
+    }
     if (this.forceHidden) {
       this.infoEl.classList.add('hidden');
       return;
     }
+    const effectiveCountdown =
+      this.ultraSmooth && (!this.countdown || !this.countdown.paused) ? null : this.countdown;
     const data = formatOverlayData(
       this.currentFrame,
       this.currentSettings,
       new Date(),
-      this.countdown
+      effectiveCountdown
     );
     if (!data.visible) {
+      if (this.metaEl && this.lastMetaText !== '') {
+        this.metaEl.textContent = '';
+        this.lastMetaText = '';
+      }
+      if (this.clockEl && this.lastClockText !== '') {
+        this.clockEl.textContent = '';
+        this.lastClockText = '';
+      }
       this.infoEl.classList.add('hidden');
       return;
     }
@@ -353,6 +408,10 @@ export class InfoOverlayController {
         }
         this.clockEl.classList.remove('hidden');
       } else {
+        if (this.lastClockText !== '') {
+          this.clockEl.textContent = '';
+          this.lastClockText = '';
+        }
         this.clockEl.classList.add('hidden');
       }
     }
@@ -364,6 +423,10 @@ export class InfoOverlayController {
         }
         this.metaEl.classList.remove('hidden');
       } else {
+        if (this.lastMetaText !== '') {
+          this.metaEl.textContent = '';
+          this.lastMetaText = '';
+        }
         this.metaEl.classList.add('hidden');
       }
     }

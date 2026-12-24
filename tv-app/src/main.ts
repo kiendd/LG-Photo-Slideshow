@@ -27,6 +27,22 @@ function requiresSlideRefetch(prev: Settings, next: Settings): boolean {
   );
 }
 
+function buildFrameKey(frame: SlideFrame | PlannedSlideFrame, settings: Settings): string {
+  const cellRes =
+    'cellMaxResolution' in frame && frame.cellMaxResolution
+      ? frame.cellMaxResolution
+      : resolveCellMaxResolution(frame.layout, settings.maxResolution);
+  return [
+    frame.layout,
+    frame.photos.map((p) => p.id).join(','),
+    cellRes,
+    settings.fitMode,
+    settings.gapSize,
+    settings.performanceMode,
+    settings.kenBurns ? 'kb1' : 'kb0'
+  ].join('|');
+}
+
 function getEl(id: string): HTMLElement {
   const el = document.getElementById(id);
   if (!el) throw new Error(`Missing DOM element #${id}`);
@@ -68,6 +84,7 @@ class SlideshowApp {
   private currentSlideTotalMs = 0;
   private remainingMsWhenPaused: number | null = null;
   private frameSeq = 0;
+  private renderInFlight = false;
   private disconnectEvents: (() => void) | null = null;
   private lastKnownModal: HTMLElement | null = null;
 
@@ -177,6 +194,7 @@ class SlideshowApp {
         this.api.getFolders()
       ]);
       this.settings = normalizeSettings(settings);
+      this.overlay.setUltraSmooth(this.settings.performanceMode === 'ultra-smooth');
       this.folders = folders;
       await this.refreshSlidesOrPhotos();
       this.controlsUi.refreshSettingsIfOpen();
@@ -204,6 +222,7 @@ class SlideshowApp {
       onSettings: (nextSettings) => {
         const prev = this.settings;
         this.settings = normalizeSettings(nextSettings);
+        this.overlay.setUltraSmooth(this.settings.performanceMode === 'ultra-smooth');
         const needRefetch = requiresSlideRefetch(prev, this.settings);
 
         this.cursor.updateConfig(this.settings.sortOrder, this.settings.layoutMode);
@@ -345,11 +364,13 @@ class SlideshowApp {
   private async renderFrame(
     frame: SlideFrame | PlannedSlideFrame,
     startCountdown = false,
-    preloadAfter = false
+    preloadAfter = false,
+    immediate = false
   ): Promise<void> {
     const seq = (this.frameSeq += 1);
     const isInitialFrame = !this.currentFrame;
     this.currentFrame = frame;
+    this.renderInFlight = true;
     this.hideEmpty();
     if (startCountdown) {
       this.stopTimer();
@@ -357,29 +378,47 @@ class SlideshowApp {
       this.overlay.hideProgressBar();
     }
 
-    this.overlay.showLoading(
-      isInitialFrame ? 'Đang tải và tối ưu ảnh từ USB...' : 'Đang tải khung tiếp theo...',
-      isInitialFrame ? 0 : 300
-    );
-
+    const key = buildFrameKey(frame, this.settings);
     const spec = buildFrameRenderSpec(frame, this.settings, (id, max, variant) =>
       this.api.getImageUrl(id, max, 'high', variant)
     );
-    const committed = await this.renderer.render(spec);
+
+    const alreadyPrepared = this.renderer.isPrepared(key);
+    if (!alreadyPrepared) {
+      this.overlay.showLoading(
+        isInitialFrame ? 'Đang tải và tối ưu ảnh từ USB...' : 'Đang tải khung tiếp theo...',
+        isInitialFrame ? 0 : 300
+      );
+    }
+
+    const willAnimate = !immediate && spec.transition !== 'cut' && spec.transitionDurationMs > 0;
+    this.overlay.setTransitioning(willAnimate);
+
+    const finishFrame = () => {
+      if (seq !== this.frameSeq) return;
+      this.renderInFlight = false;
+      this.overlay.setTransitioning(false);
+      this.overlay.update(frame, this.settings.overlay);
+      if (startCountdown) {
+        this.scheduleNextTick();
+      }
+      if (preloadAfter) {
+        this.prepareUpcoming();
+      }
+    };
+
+    const committed = await this.renderer.render(spec, {
+      key,
+      immediate,
+      onTransitionComplete: finishFrame
+    });
     if (seq !== this.frameSeq) {
       return;
     }
     this.overlay.hideLoading();
     if (!committed) {
-      return;
-    }
-
-    this.overlay.update(frame, this.settings.overlay);
-    if (startCountdown) {
-      this.scheduleNextTick();
-    }
-    if (preloadAfter) {
-      this.preloadUpcoming();
+      this.renderInFlight = false;
+      this.overlay.setTransitioning(false);
     }
   }
 
@@ -392,33 +431,26 @@ class SlideshowApp {
     return this.cursor.peekFrame();
   }
 
-  private preloadUpcoming(): void {
+  private prepareUpcoming(): void {
     const upcoming = this.peekUpcomingFrame();
     if (!upcoming) return;
-    const cellRes =
-      'cellMaxResolution' in upcoming && upcoming.cellMaxResolution
-        ? upcoming.cellMaxResolution
-        : resolveCellMaxResolution(upcoming.layout, this.settings.maxResolution);
-    const urls: string[] = [];
-    for (let i = 0; i < upcoming.photos.length; i++) {
-      const p = upcoming.photos[i];
-      urls.push(this.api.getImageUrl(p.id, cellRes, 'low', 'photo'));
-      if (this.settings.fitMode === 'fit-blur') {
-        urls.push(this.api.getImageUrl(p.id, cellRes, 'low', 'blur'));
-      }
-    }
-    this.renderer.preload(urls);
+    const key = buildFrameKey(upcoming, this.settings);
+    const spec = buildFrameRenderSpec(upcoming, this.settings, (id, max, variant) =>
+      this.api.getImageUrl(id, max, 'low', variant)
+    );
+    void this.renderer.prepareNext(spec, key);
   }
 
-  private showNext(): void {
+  private showNext(fromRemote = false): void {
     if (!this.hasContent()) return;
+    const immediate = fromRemote && (this.renderer.isTransitioning() || this.renderInFlight);
     const fromHistory = this.history.forward();
     if (fromHistory) {
       if (this.usingServerSlides && this.plannedFrames.length > 0) {
         const idx = this.plannedFrames.indexOf(fromHistory as PlannedSlideFrame);
         if (idx >= 0) this.plannedIndex = idx;
       }
-      void this.renderFrame(fromHistory, true, true);
+      void this.renderFrame(fromHistory, true, true, immediate);
       return;
     }
 
@@ -426,7 +458,7 @@ class SlideshowApp {
       const nextIdx = this.plannedIndex + 1;
       if (nextIdx >= this.plannedFrames.length) {
         if (this.settings.sortOrder === 'random') {
-          void this.reshuffleAndAdvance();
+          void this.reshuffleAndAdvance(immediate);
           return;
         }
         this.plannedIndex = 0;
@@ -436,17 +468,17 @@ class SlideshowApp {
       const next = this.plannedFrames[this.plannedIndex];
       if (!next) return;
       this.history.push(next);
-      void this.renderFrame(next, true, true);
+      void this.renderFrame(next, true, true, immediate);
       return;
     }
 
     const next = this.cursor.nextFrame();
     if (!next) return;
     this.history.push(next);
-    void this.renderFrame(next, true, true);
+    void this.renderFrame(next, true, true, immediate);
   }
 
-  private async reshuffleAndAdvance(): Promise<void> {
+  private async reshuffleAndAdvance(immediate = false): Promise<void> {
     try {
       const slidesRes = await this.api.getSlides(true);
       this.sourceStatus = slidesRes.status;
@@ -460,17 +492,18 @@ class SlideshowApp {
     this.plannedIndex = 0;
     const next = this.plannedFrames[0];
     this.history.push(next);
-    void this.renderFrame(next, true, true);
+    void this.renderFrame(next, true, true, immediate);
   }
 
-  private showPrev(): void {
+  private showPrev(fromRemote = false): void {
     const prev = this.history.back();
     if (!prev) return;
+    const immediate = fromRemote && (this.renderer.isTransitioning() || this.renderInFlight);
     if (this.usingServerSlides && this.plannedFrames.length > 0) {
       const idx = this.plannedFrames.indexOf(prev as PlannedSlideFrame);
       if (idx >= 0) this.plannedIndex = idx;
     }
-    void this.renderFrame(prev, true, false);
+    void this.renderFrame(prev, true, false, immediate);
   }
 
   private freezePlaybackProgress(): void {
@@ -558,6 +591,7 @@ class SlideshowApp {
     const optimistic = normalizeSettings(patch, this.settings);
     const prev = this.settings;
     this.settings = optimistic;
+    this.overlay.setUltraSmooth(optimistic.performanceMode === 'ultra-smooth');
     this.cursor.updateConfig(optimistic.sortOrder, optimistic.layoutMode);
     this.overlay.update(this.currentFrame, optimistic.overlay);
 
@@ -586,10 +620,10 @@ class SlideshowApp {
 
     switch (action) {
       case 'prev':
-        this.showPrev();
+        this.showPrev(true);
         break;
       case 'next':
-        this.showNext();
+        this.showNext(true);
         break;
       case 'toggle-controls':
         this.enterMenuPause();
