@@ -13,7 +13,7 @@ export interface ParsedImageMeta {
   gps?: GpsCoords;
 }
 
-const MAX_HEADER_BYTES = 65536;
+const HEADER_READ_SIZES = [65536, 262144, 1048576] as const;
 
 function isSwapOrientation(exifOrientation: number): boolean {
   return exifOrientation >= 5 && exifOrientation <= 8;
@@ -337,13 +337,36 @@ export function parseImageMetadataFromBuffer(buf: Buffer): ParsedImageMeta | nul
   return null;
 }
 
+function mayHaveExtendedHeader(buf: Buffer): boolean {
+  if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xd8) {
+    return true;
+  }
+  if (
+    buf.length >= 12 &&
+    buf.toString('ascii', 0, 4) === 'RIFF' &&
+    buf.toString('ascii', 8, 12) === 'WEBP'
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export async function parseImageMetadata(filePath: string): Promise<ParsedImageMeta | null> {
   const handle = await open(filePath, 'r');
   try {
-    const buf = Buffer.alloc(MAX_HEADER_BYTES);
-    const { bytesRead } = await handle.read(buf, 0, MAX_HEADER_BYTES, 0);
-    if (bytesRead <= 0) return null;
-    return parseImageMetadataFromBuffer(buf.subarray(0, bytesRead));
+    for (let i = 0; i < HEADER_READ_SIZES.length; i++) {
+      const size = HEADER_READ_SIZES[i];
+      const buf = Buffer.alloc(size);
+      const { bytesRead } = await handle.read(buf, 0, size, 0);
+      if (bytesRead <= 0) return null;
+      const slice = buf.subarray(0, bytesRead);
+      const parsed = parseImageMetadataFromBuffer(slice);
+      if (parsed) return parsed;
+      if (bytesRead < size || !mayHaveExtendedHeader(slice)) {
+        return null;
+      }
+    }
+    return null;
   } finally {
     await handle.close();
   }

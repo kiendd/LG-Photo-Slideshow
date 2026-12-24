@@ -357,4 +357,63 @@ describe('binary EXIF and image metadata parser', () => {
     );
     expect(zeroDen?.gps).toBeUndefined();
   });
+
+  it('progressively reads JPEG headers larger than 64KB (DSLR EXIF + XMP + MPF before SOF0)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lg-exif-large-'));
+    try {
+      const p = join(dir, 'dslr.jpg');
+      // Full 65534-byte EXIF APP1 + 14000-byte XMP APP1 pushing SOF0 past 80KB
+      const exifBody = Buffer.alloc(65532);
+      exifBody.write('Exif\0\0II', 0, 'ascii');
+      exifBody.writeUInt16LE(42, 8);
+      exifBody.writeUInt32LE(8, 10);
+      exifBody.writeUInt16LE(1, 14);
+      exifBody.writeUInt16LE(0x0112, 16);
+      exifBody.writeUInt16LE(3, 18);
+      exifBody.writeUInt32LE(1, 20);
+      exifBody.writeUInt16LE(6, 24);
+      exifBody.writeUInt32LE(0, 28);
+
+      const app1Exif = Buffer.alloc(2 + 2 + exifBody.length);
+      app1Exif[0] = 0xff;
+      app1Exif[1] = 0xe1;
+      app1Exif.writeUInt16BE(exifBody.length + 2, 2);
+      exifBody.copy(app1Exif, 4);
+
+      const xmpLen = 14000;
+      const app1Xmp = Buffer.alloc(2 + 2 + xmpLen);
+      app1Xmp[0] = 0xff;
+      app1Xmp[1] = 0xe1;
+      app1Xmp.writeUInt16BE(xmpLen + 2, 2);
+      app1Xmp.write('http://ns.adobe.com/xap/1.0/\0', 4, 'ascii');
+
+      const sof0 = Buffer.alloc(13);
+      sof0[0] = 0xff;
+      sof0[1] = 0xc0;
+      sof0.writeUInt16BE(11, 2);
+      sof0[4] = 8;
+      sof0.writeUInt16BE(4128, 5);
+      sof0.writeUInt16BE(6192, 7);
+      sof0[9] = 1;
+      sof0[10] = 1;
+      sof0[11] = 0x11;
+      sof0[12] = 0;
+
+      const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), app1Exif, app1Xmp, sof0, Buffer.from([0xff, 0xd9])]);
+      await writeFile(p, jpeg);
+
+      const meta = await parseImageMetadata(p);
+      expect(meta).toMatchObject({
+        format: 'jpeg',
+        rawWidth: 6192,
+        rawHeight: 4128,
+        width: 4128,
+        height: 6192,
+        orientation: 'portrait',
+        exifOrientation: 6
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
