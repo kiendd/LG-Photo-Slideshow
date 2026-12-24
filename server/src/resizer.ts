@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import type { MaxResolution } from '../../shared/types.js';
+import type { ImageResolution, ImageVariant } from '../../shared/types.js';
 import type { DiskLruCache } from './cache.js';
 
 const execFileAsync = promisify(execFile);
@@ -11,11 +11,15 @@ const execFileAsync = promisify(execFile);
 export type ResizerBackend = 'auto' | 'vipsthumbnail' | 'ffmpeg';
 export type ResizePriority = 'high' | 'low';
 
+export const BLUR_MAX_PX = 160;
+const BLUR_VIPS_PX = 96;
+
 export type ResizeRunner = (
   srcPath: string,
   tmpOutPath: string,
-  maxRes: MaxResolution,
-  exifOrientation: number
+  maxRes: ImageResolution,
+  exifOrientation: number,
+  variant: ImageVariant
 ) => Promise<void>;
 
 export interface ImageResizerOptions {
@@ -33,7 +37,11 @@ export class CorruptImageError extends Error {
   }
 }
 
-function buildFfmpegFilter(maxRes: MaxResolution, exifOrientation: number): string {
+function buildFfmpegFilter(
+  maxRes: ImageResolution,
+  exifOrientation: number,
+  variant: ImageVariant
+): string {
   const orientFilters: string[] = [];
   switch (exifOrientation) {
     case 2:
@@ -60,8 +68,13 @@ function buildFfmpegFilter(maxRes: MaxResolution, exifOrientation: number): stri
     default:
       break;
   }
-  const scale = `scale='min(${maxRes},iw)':'min(${maxRes},ih)':force_original_aspect_ratio=decrease`;
-  return [...orientFilters, scale].join(',');
+  const targetPx = variant === 'blur' ? BLUR_MAX_PX : maxRes;
+  const scale = `scale='min(${targetPx},iw)':'min(${targetPx},ih)':force_original_aspect_ratio=decrease`;
+  const filters = [...orientFilters, scale];
+  if (variant === 'blur') {
+    filters.push('gblur=sigma=4');
+  }
+  return filters.join(',');
 }
 
 interface Waiter {
@@ -91,12 +104,23 @@ export class ImageResizer {
     this.customRunner = options.runCommand;
   }
 
-  private buildKey(cacheKeyBase: string, maxRes: MaxResolution, exifOrientation: number): string {
-    return `${cacheKeyBase}:${maxRes}:${exifOrientation}`;
+  private buildKey(
+    cacheKeyBase: string,
+    maxRes: ImageResolution,
+    exifOrientation: number,
+    variant: ImageVariant = 'photo'
+  ): string {
+    const dim = variant === 'blur' ? BLUR_MAX_PX : maxRes;
+    return `${cacheKeyBase}:${dim}:${exifOrientation}:${variant}`;
   }
 
-  isCached(cacheKeyBase: string, maxRes: MaxResolution, exifOrientation: number): boolean {
-    return this.cache.has(this.buildKey(cacheKeyBase, maxRes, exifOrientation));
+  isCached(
+    cacheKeyBase: string,
+    maxRes: ImageResolution,
+    exifOrientation: number,
+    variant: ImageVariant = 'photo'
+  ): boolean {
+    return this.cache.has(this.buildKey(cacheKeyBase, maxRes, exifOrientation, variant));
   }
 
   private async resolveBackend(): Promise<'vipsthumbnail' | 'ffmpeg'> {
@@ -151,10 +175,12 @@ export class ImageResizer {
   private async runFfmpeg(
     srcPath: string,
     tmpOutPath: string,
-    maxRes: MaxResolution,
-    exifOrientation: number
+    maxRes: ImageResolution,
+    exifOrientation: number,
+    variant: ImageVariant
   ): Promise<void> {
-    const filter = buildFfmpegFilter(maxRes, exifOrientation);
+    const filter = buildFfmpegFilter(maxRes, exifOrientation, variant);
+    const qv = variant === 'blur' ? '6' : '4';
     await execFileAsync(
       'ffmpeg',
       [
@@ -169,7 +195,7 @@ export class ImageResizer {
         '-frames:v',
         '1',
         '-q:v',
-        '4',
+        qv,
         '-y',
         tmpOutPath
       ],
@@ -180,21 +206,24 @@ export class ImageResizer {
   protected async runBackend(
     srcPath: string,
     tmpOutPath: string,
-    maxRes: MaxResolution,
-    exifOrientation: number
+    maxRes: ImageResolution,
+    exifOrientation: number,
+    variant: ImageVariant = 'photo'
   ): Promise<void> {
     if (this.customRunner) {
-      await this.customRunner(srcPath, tmpOutPath, maxRes, exifOrientation);
+      await this.customRunner(srcPath, tmpOutPath, maxRes, exifOrientation, variant);
       return;
     }
 
     const backend = await this.resolveBackend();
     if (backend === 'vipsthumbnail') {
+      const targetPx = variant === 'blur' ? BLUR_VIPS_PX : maxRes;
+      const quality = variant === 'blur' ? 65 : 85;
       try {
         // libvips 8.x auto-rotates EXIF by default; omit deprecated --rotate flag
         await execFileAsync(
           'vipsthumbnail',
-          [srcPath, '-s', `${maxRes}x${maxRes}`, '-o', `${tmpOutPath}[Q=85,strip]`],
+          [srcPath, '-s', `${targetPx}x${targetPx}`, '-o', `${tmpOutPath}[Q=${quality},strip]`],
           { timeout: 30000 }
         );
         return;
@@ -205,22 +234,23 @@ export class ImageResizer {
             vipsErr instanceof Error ? vipsErr.message : String(vipsErr)
           }`
         );
-        await this.runFfmpeg(srcPath, tmpOutPath, maxRes, exifOrientation);
+        await this.runFfmpeg(srcPath, tmpOutPath, maxRes, exifOrientation, variant);
         return;
       }
     }
 
-    await this.runFfmpeg(srcPath, tmpOutPath, maxRes, exifOrientation);
+    await this.runFfmpeg(srcPath, tmpOutPath, maxRes, exifOrientation, variant);
   }
 
   async getOrCreate(
     cacheKeyBase: string,
     srcPath: string,
-    maxRes: MaxResolution,
+    maxRes: ImageResolution,
     exifOrientation: number,
-    priority: ResizePriority = 'high'
+    priority: ResizePriority = 'high',
+    variant: ImageVariant = 'photo'
   ): Promise<string> {
-    const key = this.buildKey(cacheKeyBase, maxRes, exifOrientation);
+    const key = this.buildKey(cacheKeyBase, maxRes, exifOrientation, variant);
     const cached = await this.cache.get(key);
     if (cached) return cached;
 
@@ -242,7 +272,7 @@ export class ImageResizer {
         const hitAgain = await this.cache.get(key);
         if (hitAgain) return hitAgain;
 
-        await this.runBackend(srcPath, tmpOut, maxRes, exifOrientation);
+        await this.runBackend(srcPath, tmpOut, maxRes, exifOrientation, variant);
         return await this.cache.put(key, tmpOut);
       } catch (err) {
         await unlink(tmpOut).catch(() => {});

@@ -236,4 +236,43 @@ describe('DiskLruCache and ImageResizer', () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it('supports 960px/1280px tile resolutions and <=160px pre-blurred backdrop variant cached separately', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lg-blur-'));
+    try {
+      const { mkdir } = await import('node:fs/promises');
+      const srcDir = join(dir, 'usb');
+      const cacheDir = join(dir, 'cache');
+      await mkdir(srcDir, { recursive: true });
+      await mkdir(cacheDir, { recursive: true });
+
+      const bigJpg = join(srcDir, 'big.jpg');
+      await makeTestJpeg(bigJpg, 2400, 1600, 'teal');
+
+      const cache = new DiskLruCache(cacheDir, 50 * 1024 * 1024);
+      await cache.init();
+      const resizer = new ImageResizer({ cache, maxConcurrency: 1, backend: 'ffmpeg' });
+
+      const p960 = await resizer.getOrCreate('tile', bigJpg, 960, 1, 'high', 'photo');
+      expect(await parseImageMetadata(p960)).toMatchObject({ width: 960, height: 640 });
+
+      const p1280 = await resizer.getOrCreate('tile', bigJpg, 1280, 1, 'high', 'photo');
+      expect(await parseImageMetadata(p1280)).toMatchObject({ width: 1280, height: 853 });
+
+      const pBlur = await resizer.getOrCreate('tile', bigJpg, 960, 1, 'high', 'blur');
+      const blurMeta = await parseImageMetadata(pBlur);
+      expect(blurMeta).not.toBeNull();
+      expect(Math.max(blurMeta!.width, blurMeta!.height)).toBeLessThanOrEqual(160);
+      expect(pBlur).not.toBe(p960);
+      expect(resizer.isCached('tile', 960, 1, 'blur')).toBe(true);
+
+      const badJpg = join(srcDir, 'bad.jpg');
+      await writeFile(badJpg, Buffer.from('corrupt'));
+      await expect(resizer.getOrCreate('bad-b', badJpg, 960, 1, 'high', 'blur')).rejects.toBeInstanceOf(
+        CorruptImageError
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

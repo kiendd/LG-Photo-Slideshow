@@ -2,7 +2,13 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
-import type { MaxResolution, PhotoItem, Settings, SourceStatus } from '../../shared/types.js';
+import type {
+  ImageResolution,
+  ImageVariant,
+  PhotoItem,
+  Settings,
+  SourceStatus
+} from '../../shared/types.js';
 import type { SseHub } from './events.js';
 import { generateQrSvg, getLanIpv4Addresses } from './network.js';
 import { CorruptImageError, type ImageResizer, type ResizePriority } from './resizer.js';
@@ -243,8 +249,18 @@ export function createAppServer(deps: AppServerDeps): Server {
         }
 
         const maxParam = Number(url.searchParams.get('max'));
-        const maxRes: MaxResolution =
-          maxParam === 3840 ? 3840 : maxParam === 1920 ? 1920 : settingsStore.get().maxResolution;
+        const maxRes: ImageResolution =
+          maxParam === 960
+            ? 960
+            : maxParam === 1280
+              ? 1280
+              : maxParam === 3840
+                ? 3840
+                : maxParam === 1920
+                  ? 1920
+                  : settingsStore.get().maxResolution;
+        const variantParam = url.searchParams.get('variant');
+        const variant: ImageVariant = variantParam === 'blur' ? 'blur' : 'photo';
         const usbRoot = watcher.getStatus().usbRoot;
         const srcPath = safeJoin(usbRoot, photo.relPath);
         if (!srcPath) {
@@ -261,7 +277,8 @@ export function createAppServer(deps: AppServerDeps): Server {
             srcPath,
             maxRes,
             photo.exifOrientation,
-            priority
+            priority,
+            variant
           );
           setCorsHeaders(res);
           res.writeHead(200, {

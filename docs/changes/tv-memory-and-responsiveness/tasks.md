@@ -6,7 +6,7 @@ change: tv-memory-and-responsiveness
 
 ## 1. Media Server Resolution Tiers & Pre-Blurred Backdrops
 
-- [ ] 1.1 Hỗ trợ mức kích thước ô ghép (960px/1280px) và biến thể ảnh nền mờ (≤160px) trên Resizer & HTTP API — verify: `npx vitest run tests/server/cache-resizer.test.ts tests/server/api-sync.test.ts`
+- [x] 1.1 Hỗ trợ mức kích thước ô ghép (960px/1280px) và biến thể ảnh nền mờ (≤160px) trên Resizer & HTTP API — verify: `npx vitest run tests/server/cache-resizer.test.ts tests/server/api-sync.test.ts`
   - Requirements: REQ-MEDIA-SERVER-007, REQ-MEDIA-SERVER-008
   - Files: modify `shared/types.ts`, modify `server/src/resizer.ts`, modify `server/src/app.ts`, modify `tests/server/cache-resizer.test.ts`, modify `tests/server/api-sync.test.ts`
   - Steps: viết test kiểm tra resize `960px`/`1280px` và biến thể `blur` (`≤160px`, lưu cache riêng, xử lý ảnh hỏng trả `422`) → chạy thấy fail → implement trong `shared/types.ts`, `server/src/resizer.ts`, `server/src/app.ts` → chạy xanh → commit

@@ -10,6 +10,10 @@ export type SortOrder = 'name-asc' | 'name-desc' | 'date-asc' | 'date-desc' | 'r
 
 export type MaxResolution = 1920 | 3840;
 
+export type ImageResolution = 960 | 1280 | 1920 | 3840;
+
+export type ImageVariant = 'photo' | 'blur';
+
 export type PhotoOrientation = 'portrait' | 'landscape';
 
 export interface OverlaySettings {

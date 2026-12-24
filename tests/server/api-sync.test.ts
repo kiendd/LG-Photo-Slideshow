@@ -125,10 +125,12 @@ describe('companion HTTP server integration', () => {
     await watcher.start();
     const cache = new DiskLruCache(join(dataDir, 'cache'), 10 * 1024 * 1024);
     await cache.init();
+    const calls: Array<{ max: number; variant?: string }> = [];
     const resizer = new ImageResizer({
       cache,
       maxConcurrency: 1,
-      runCommand: async (_src, tmpOut) => {
+      runCommand: async (_src, tmpOut, maxRes, _orient, variant) => {
+        calls.push({ max: maxRes, variant });
         await writeFile(tmpOut, sampleBytes);
       }
     });
@@ -166,6 +168,13 @@ describe('companion HTTP server integration', () => {
       const imgRes = await fetch(`${baseUrl}/api/image/${photosData.photos[0].id}?max=1920`);
       expect(imgRes.status).toBe(200);
       expect(imgRes.headers.get('content-type')).toContain('image/jpeg');
+
+      const tileRes = await fetch(`${baseUrl}/api/image/${photosData.photos[0].id}?max=960`);
+      expect(tileRes.status).toBe(200);
+      const blurRes = await fetch(`${baseUrl}/api/image/${photosData.photos[0].id}?variant=blur`);
+      expect(blurRes.status).toBe(200);
+      expect(calls).toContainEqual({ max: 960, variant: 'photo' });
+      expect(calls.some((c) => c.variant === 'blur')).toBe(true);
 
       const qrRes = await fetch(`${baseUrl}/api/qr.svg`);
       expect(qrRes.status).toBe(200);
