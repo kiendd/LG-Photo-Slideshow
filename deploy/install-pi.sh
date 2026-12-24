@@ -15,7 +15,18 @@ fi
 
 echo "==> 1/5 Cài gói hệ thống cần thiết (libvips-tools, ffmpeg, exfatprogs, ntfs-3g)..."
 apt-get update
-apt-get install -y --no-install-recommends git nodejs npm libvips-tools ffmpeg exfatprogs ntfs-3g
+apt-get install -y --no-install-recommends git libvips-tools ffmpeg exfatprogs ntfs-3g
+
+# NodeSource nodejs bundles npm and declares Conflicts: npm — install separately only when missing
+if ! command -v node >/dev/null 2>&1; then
+  apt-get install -y --no-install-recommends nodejs
+fi
+if ! command -v npm >/dev/null 2>&1; then
+  apt-get install -y --no-install-recommends npm
+fi
+NODE_BIN="$(command -v node)"
+NPM_BIN="$(command -v npm)"
+echo "    Node: ${NODE_BIN} ($("${NODE_BIN}" -v)) | npm: ${NPM_BIN} ($("${NPM_BIN}" -v))"
 
 echo "==> 2/5 Cài cấu hình tự động mount USB chỉ đọc (udev + systemd)..."
 mkdir -p /media/lg-slideshow
@@ -27,7 +38,7 @@ udevadm trigger --subsystem-match=block --action=add || true
 
 echo "==> 3/5 Build ứng dụng (nếu chưa có dist/server/index.js)..."
 if [[ ! -f "${APP_DIR}/dist/server/index.js" ]]; then
-  sudo -u "$SERVICE_USER" bash -lc "cd '${APP_DIR}' && npm install && npm run build"
+  sudo -u "$SERVICE_USER" bash -lc "cd '${APP_DIR}' && '${NPM_BIN}' install && '${NPM_BIN}' run build"
 fi
 
 echo "==> 4/5 Tạo thư mục dữ liệu & cài systemd service (USB_ROOT=auto)..."
@@ -36,7 +47,7 @@ chown -R "${SERVICE_USER}:${SERVICE_USER}" /var/lib/lg-slideshow
 
 sed \
   -e "s|^WorkingDirectory=.*|WorkingDirectory=${APP_DIR}|" \
-  -e "s|^ExecStart=.*|ExecStart=$(command -v node) ${APP_DIR}/dist/server/index.js|" \
+  -e "s|^ExecStart=.*|ExecStart=${NODE_BIN} ${APP_DIR}/dist/server/index.js|" \
   -e "s|^User=.*|User=${SERVICE_USER}|" \
   "${APP_DIR}/deploy/lg-slideshow.service" > /etc/systemd/system/lg-slideshow.service
 
