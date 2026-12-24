@@ -14,11 +14,11 @@ export interface PixelShiftPosition {
 
 const SHIFT_POSITIONS: PixelShiftPosition[] = [
   { corner: 'bl', offsetX: 0, offsetY: 0 },
-  { corner: 'bl', offsetX: 8, offsetY: -6 },
+  { corner: 'bl', offsetX: 5, offsetY: -4 },
   { corner: 'br', offsetX: 0, offsetY: 0 },
-  { corner: 'br', offsetX: -8, offsetY: -6 },
-  { corner: 'bl', offsetX: 4, offsetY: -10 },
-  { corner: 'br', offsetX: -4, offsetY: -10 }
+  { corner: 'br', offsetX: -5, offsetY: -4 },
+  { corner: 'bl', offsetX: 3, offsetY: -6 },
+  { corner: 'br', offsetX: -3, offsetY: -6 }
 ];
 
 function pad2(n: number): string {

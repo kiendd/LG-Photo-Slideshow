@@ -73,6 +73,14 @@ describe('Chromium 68 build and webOS .ipk packaging', () => {
     expect(css).not.toMatch(/aspect-ratio\s*:/i);
     expect(css).not.toMatch(/(?<!grid-)gap\s*:/i);
     expect(css).toContain('grid-gap:');
+
+    // Split compact edge-hugging overlay: transparent container, independent opposite corner pills
+    const overlayBlock = css.match(/\.info-overlay\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(overlayBlock).not.toMatch(/background-color\s*:/i);
+    expect(css).toContain('.info-overlay.corner-bl .info-clock');
+    expect(css).toContain('.info-overlay.corner-bl .info-meta');
+    expect(css).toContain('.info-overlay.corner-br .info-clock');
+    expect(css).toContain('.info-overlay.corner-br .info-meta');
   });
 
   it('produces a valid GNU ar webOS .ipk containing appinfo.json, app files, and PNG icons', async () => {

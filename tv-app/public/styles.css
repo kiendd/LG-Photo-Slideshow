@@ -255,41 +255,68 @@ body {
   will-change: transform;
 }
 
-/* Info overlay (supports pixel shift via inline transform/corner classes) */
+/* Split compact edge-hugging info overlay (clock & photo metadata in opposite bottom corners) */
 .info-overlay {
   position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0;
   z-index: 15;
-  padding: 16px 24px;
-  border-radius: 12px;
-  background-color: rgba(0, 0, 0, 0.62);
-  color: #f9fafb;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
   transition: transform 600ms ease;
   pointer-events: none;
 }
 
-.info-overlay.corner-bl {
-  left: 36px;
-  bottom: 32px;
-}
-
-.info-overlay.corner-br {
-  right: 36px;
-  bottom: 32px;
-  text-align: right;
+.info-clock,
+.info-meta {
+  position: absolute;
+  bottom: 14px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  background-color: rgba(0, 0, 0, 0.56);
+  color: #f9fafb;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
 }
 
 .info-clock {
-  font-size: 46px;
+  font-size: 32px;
   font-weight: 600;
   line-height: 1.05;
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
 }
 
 .info-meta {
-  margin-top: 6px;
-  font-size: 22px;
-  color: #e5e7eb;
+  max-width: 76vw;
+  font-size: 19px;
+  line-height: 1.2;
+  color: #f3f4f6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.info-overlay.corner-bl .info-clock {
+  left: 14px;
+  right: auto;
+}
+
+.info-overlay.corner-bl .info-meta {
+  right: 14px;
+  left: auto;
+  text-align: right;
+}
+
+.info-overlay.corner-br .info-clock {
+  right: 14px;
+  left: auto;
+}
+
+.info-overlay.corner-br .info-meta {
+  left: 14px;
+  right: auto;
+  text-align: left;
 }
 
 /* Status toast */

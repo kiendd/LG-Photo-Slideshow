@@ -346,6 +346,12 @@ describe('info overlay and keep-awake', () => {
     const p2 = getPixelShiftPosition(2);
     expect(p0).not.toEqual(p1);
     expect(p1.corner).not.toBe(p2.corner);
+    for (let i = 0; i < 6; i++) {
+      const p = getPixelShiftPosition(i);
+      expect(Math.abs(p.offsetX)).toBeLessThanOrEqual(6);
+      expect(p.offsetY).toBeGreaterThanOrEqual(-6);
+      expect(p.offsetY).toBeLessThanOrEqual(0);
+    }
   });
 
   it('separates manual pause from menu auto-pause cleanly', () => {
@@ -427,6 +433,37 @@ describe('info overlay and keep-awake', () => {
       expect(infoEl.children[0]).toBe(clockNode);
       expect(infoEl.children[1]).toBe(metaNode);
       expect(metaNode.textContent).toContain('Còn 8s');
+
+      // Clock-only hides meta pill cleanly; metadata-only hides clock pill cleanly
+      ctrl.setCountdown(null, false);
+      ctrl.update(null, { showClock: true, showDate: false, showAlbum: false, showLocation: false });
+      expect(clockNode.classList.contains('hidden')).toBe(false);
+      expect(metaNode.classList.contains('hidden')).toBe(true);
+
+      ctrl.update(
+        {
+          layout: 'single',
+          photos: [
+            {
+              id: 'p1',
+              relPath: 'Trip/a.jpg',
+              filename: 'a.jpg',
+              folder: 'Trip',
+              album: 'Trip',
+              width: 1920,
+              height: 1080,
+              orientation: 'landscape',
+              exifOrientation: 1,
+              mtimeMs: 0,
+              sizeBytes: 10
+            }
+          ]
+        },
+        { showClock: false, showDate: false, showAlbum: true, showLocation: false }
+      );
+      expect(clockNode.classList.contains('hidden')).toBe(true);
+      expect(metaNode.classList.contains('hidden')).toBe(false);
+      expect(metaNode.textContent).toBe('Trip');
     } finally {
       (globalThis as { document?: unknown }).document = prevDoc;
     }
