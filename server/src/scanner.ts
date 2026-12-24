@@ -114,6 +114,7 @@ export async function scanUsbDirectory(
           orientation: meta.orientation,
           exifOrientation: meta.exifOrientation,
           takenAt: meta.takenAt,
+          ...(meta.gps ? { gps: meta.gps } : {}),
           mtimeMs: info.mtimeMs,
           sizeBytes: info.size
         });

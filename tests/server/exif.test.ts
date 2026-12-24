@@ -225,4 +225,136 @@ describe('binary EXIF and image metadata parser', () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it('extracts valid EXIF GPS DMS coordinates (N/E and S/W) and ignores invalid GPS values', () => {
+    const buildJpegWithGps = (opts: {
+      latRef: string;
+      latDms: [number, number, number, number]; // [deg, min, sec, denom]
+      lonRef: string;
+      lonDms: [number, number, number, number];
+      littleEndian?: boolean;
+    }): Buffer => {
+      const le = opts.littleEndian ?? true;
+      const w16 = (b: Buffer, off: number, v: number) =>
+        le ? b.writeUInt16LE(v, off) : b.writeUInt16BE(v, off);
+      const w32 = (b: Buffer, off: number, v: number) =>
+        le ? b.writeUInt32LE(v, off) : b.writeUInt32BE(v, off);
+
+      const ifd0Start = 8;
+      const ifd0Count = 1;
+      const gpsIfdStart = ifd0Start + 2 + ifd0Count * 12 + 4;
+      const gpsCount = 4;
+      const ratStart = gpsIfdStart + 2 + gpsCount * 12 + 4;
+      const tiff = Buffer.alloc(ratStart + 48);
+
+      tiff.write(le ? 'II' : 'MM', 0, 'ascii');
+      w16(tiff, 2, 42);
+      w32(tiff, 4, ifd0Start);
+
+      w16(tiff, ifd0Start, ifd0Count);
+      // Tag 0x8825 GPSInfoIFDPointer (LONG=4, count=1)
+      w16(tiff, ifd0Start + 2, 0x8825);
+      w16(tiff, ifd0Start + 4, 4);
+      w32(tiff, ifd0Start + 6, 1);
+      w32(tiff, ifd0Start + 10, gpsIfdStart);
+      w32(tiff, ifd0Start + 14, 0);
+
+      w16(tiff, gpsIfdStart, gpsCount);
+      let off = gpsIfdStart + 2;
+      // 0x0001 GPSLatitudeRef
+      w16(tiff, off, 0x0001);
+      w16(tiff, off + 2, 2);
+      w32(tiff, off + 4, 2);
+      tiff.write(`${opts.latRef}\0`, off + 8, 'ascii');
+      off += 12;
+      // 0x0002 GPSLatitude (RATIONAL=5, count=3)
+      w16(tiff, off, 0x0002);
+      w16(tiff, off + 2, 5);
+      w32(tiff, off + 4, 3);
+      w32(tiff, off + 8, ratStart);
+      off += 12;
+      // 0x0003 GPSLongitudeRef
+      w16(tiff, off, 0x0003);
+      w16(tiff, off + 2, 2);
+      w32(tiff, off + 4, 2);
+      tiff.write(`${opts.lonRef}\0`, off + 8, 'ascii');
+      off += 12;
+      // 0x0004 GPSLongitude (RATIONAL=5, count=3)
+      w16(tiff, off, 0x0004);
+      w16(tiff, off + 2, 5);
+      w32(tiff, off + 4, 3);
+      w32(tiff, off + 8, ratStart + 24);
+      w32(tiff, gpsIfdStart + 2 + gpsCount * 12, 0);
+
+      const writeRat = (pos: number, num: number, den: number) => {
+        w32(tiff, pos, num);
+        w32(tiff, pos + 4, den);
+      };
+      writeRat(ratStart, opts.latDms[0] * opts.latDms[3], opts.latDms[3]);
+      writeRat(ratStart + 8, opts.latDms[1] * opts.latDms[3], opts.latDms[3]);
+      writeRat(ratStart + 16, opts.latDms[2], opts.latDms[3]);
+      writeRat(ratStart + 24, opts.lonDms[0] * opts.lonDms[3], opts.lonDms[3]);
+      writeRat(ratStart + 32, opts.lonDms[1] * opts.lonDms[3], opts.lonDms[3]);
+      writeRat(ratStart + 40, opts.lonDms[2], opts.lonDms[3]);
+
+      const payload = Buffer.concat([Buffer.from('Exif\0\0', 'ascii'), tiff]);
+      const app1 = Buffer.alloc(4 + payload.length);
+      app1[0] = 0xff;
+      app1[1] = 0xe1;
+      app1.writeUInt16BE(payload.length + 2, 2);
+      payload.copy(app1, 4);
+
+      const sof0 = Buffer.from([0xff, 0xc0, 0x00, 0x0b, 0x08, 0x04, 0x00, 0x06, 0x00, 0x01, 0x01, 0x11, 0x00]);
+      return Buffer.concat([Buffer.from([0xff, 0xd8]), app1, sof0, Buffer.from([0xff, 0xd9])]);
+    };
+
+    // Da Lat ~ 11.9404 N, 108.4583 E
+    const dalat = parseImageMetadataFromBuffer(
+      buildJpegWithGps({
+        latRef: 'N',
+        latDms: [11, 56, 2544, 100],
+        lonRef: 'E',
+        lonDms: [108, 27, 2988, 100],
+        littleEndian: true
+      })
+    );
+    expect(dalat?.gps).toBeDefined();
+    expect(dalat!.gps!.lat).toBeCloseTo(11.9404, 3);
+    expect(dalat!.gps!.lon).toBeCloseTo(108.4583, 3);
+
+    // Rio de Janeiro ~ -22.9068 S, -43.1729 W (big-endian)
+    const rio = parseImageMetadataFromBuffer(
+      buildJpegWithGps({
+        latRef: 'S',
+        latDms: [22, 54, 2448, 100],
+        lonRef: 'W',
+        lonDms: [43, 10, 2244, 100],
+        littleEndian: false
+      })
+    );
+    expect(rio?.gps).toBeDefined();
+    expect(rio!.gps!.lat).toBeCloseTo(-22.9068, 3);
+    expect(rio!.gps!.lon).toBeCloseTo(-43.1729, 3);
+
+    // Out-of-range latitude (95 deg) or zero denominator -> omitted
+    const badRange = parseImageMetadataFromBuffer(
+      buildJpegWithGps({
+        latRef: 'N',
+        latDms: [95, 0, 0, 1],
+        lonRef: 'E',
+        lonDms: [10, 0, 0, 1]
+      })
+    );
+    expect(badRange?.gps).toBeUndefined();
+
+    const zeroDen = parseImageMetadataFromBuffer(
+      buildJpegWithGps({
+        latRef: 'N',
+        latDms: [10, 0, 0, 0],
+        lonRef: 'E',
+        lonDms: [10, 0, 0, 1]
+      })
+    );
+    expect(zeroDen?.gps).toBeUndefined();
+  });
 });

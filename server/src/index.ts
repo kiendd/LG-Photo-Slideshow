@@ -2,6 +2,7 @@ import { resolve, join } from 'node:path';
 import { createAppServer } from './app.js';
 import { DiskLruCache } from './cache.js';
 import { SseHub } from './events.js';
+import { LocationResolver } from './geocoder.js';
 import { getLanIpv4Addresses } from './network.js';
 import { ImageResizer } from './resizer.js';
 import { CachePrewarmer } from './prewarmer.js';
@@ -40,6 +41,20 @@ async function main(): Promise<void> {
   await watcher.start();
 
   const sseHub = new SseHub(10000);
+  const locationResolver = new LocationResolver({
+    dataDir,
+    enableOnline: process.env.DISABLE_ONLINE_GEOCODE !== '1',
+    onResolved: () => {
+      const snap = watcher.getSnapshot();
+      sseHub.broadcast('library:updated', {
+        photoCount: snap.photos.length,
+        folderCount: snap.folders.length,
+        updatedAt: new Date().toISOString()
+      });
+    }
+  });
+  await locationResolver.load();
+
   const prewarmer = new CachePrewarmer({
     watcher,
     settingsStore,
@@ -60,6 +75,7 @@ async function main(): Promise<void> {
     resizer,
     sseHub,
     prewarmer,
+    locationResolver,
     tvDistDir,
     mobileDistDir
   });
@@ -86,6 +102,7 @@ async function main(): Promise<void> {
 
   const shutdown = () => {
     console.log('\nShutting down...');
+    locationResolver.stop();
     prewarmer.stop();
     sseHub.closeAll();
     watcher.stop();

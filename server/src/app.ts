@@ -12,6 +12,7 @@ import type {
   SourceStatus
 } from '../../shared/types.js';
 import type { SseHub } from './events.js';
+import type { LocationResolver } from './geocoder.js';
 import { planSlideFrames } from './layout-planner.js';
 import { generateQrSvg, getLanIpv4Addresses } from './network.js';
 import { CorruptImageError, type ImageResizer, type ResizePriority } from './resizer.js';
@@ -25,6 +26,7 @@ export interface AppServerDeps {
   resizer: ImageResizer;
   sseHub: SseHub;
   prewarmer?: CachePrewarmer;
+  locationResolver?: LocationResolver;
   tvDistDir: string;
   mobileDistDir: string;
   publicBaseUrl?: string;
@@ -135,7 +137,21 @@ async function serveStaticFile(
 }
 
 export function createAppServer(deps: AppServerDeps): Server {
-  const { watcher, settingsStore, resizer, sseHub, prewarmer, tvDistDir, mobileDistDir } = deps;
+  const {
+    watcher,
+    settingsStore,
+    resizer,
+    sseHub,
+    prewarmer,
+    locationResolver,
+    tvDistDir,
+    mobileDistDir
+  } = deps;
+
+  const enrichPhotos = (photos: PhotoItem[]): PhotoItem[] => {
+    if (!locationResolver) return photos;
+    return photos.map((p) => locationResolver.enrichPhoto(p));
+  };
 
   const buildStatusPayload = (): SourceStatus => {
     const base = watcher.getStatus();
@@ -156,6 +172,7 @@ export function createAppServer(deps: AppServerDeps): Server {
     const settings = settingsStore.get();
     const key = [
       snapshot.updatedAt,
+      locationResolver ? locationResolver.getRevision() : 0,
       JSON.stringify(settings.folders),
       settings.includeSubfolders ? '1' : '0',
       settings.sortOrder,
@@ -165,7 +182,7 @@ export function createAppServer(deps: AppServerDeps): Server {
 
     if (reshuffle || key !== memoKey) {
       if (reshuffle) shuffleSeq += 1;
-      const filtered = filterPhotosBySettings(snapshot.photos, settings);
+      const filtered = enrichPhotos(filterPhotosBySettings(snapshot.photos, settings));
       memoFrames = planSlideFrames(filtered, settings);
       memoTotalPhotos = filtered.length;
       memoKey = key;
@@ -225,7 +242,7 @@ export function createAppServer(deps: AppServerDeps): Server {
       if (pathname === '/api/photos' && method === 'GET') {
         const snapshot = watcher.getSnapshot();
         const settings = settingsStore.get();
-        const filtered = filterPhotosBySettings(snapshot.photos, settings);
+        const filtered = enrichPhotos(filterPhotosBySettings(snapshot.photos, settings));
         sendJson(res, 200, {
           photos: filtered,
           totalCount: snapshot.photos.length,

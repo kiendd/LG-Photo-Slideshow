@@ -1,5 +1,5 @@
 import { open } from 'node:fs/promises';
-import type { PhotoOrientation } from '../../shared/types.js';
+import type { GpsCoords, PhotoOrientation } from '../../shared/types.js';
 
 export interface ParsedImageMeta {
   format: 'jpeg' | 'png' | 'webp';
@@ -10,6 +10,7 @@ export interface ParsedImageMeta {
   orientation: PhotoOrientation;
   exifOrientation: number;
   takenAt?: string;
+  gps?: GpsCoords;
 }
 
 const MAX_HEADER_BYTES = 65536;
@@ -23,7 +24,8 @@ function finalizeMeta(
   rawWidth: number,
   rawHeight: number,
   exifOrientation: number,
-  takenAt?: string
+  takenAt?: string,
+  gps?: GpsCoords
 ): ParsedImageMeta | null {
   if (rawWidth <= 0 || rawHeight <= 0) return null;
   const safeExif = exifOrientation >= 1 && exifOrientation <= 8 ? exifOrientation : 1;
@@ -31,7 +33,7 @@ function finalizeMeta(
   const width = swapped ? rawHeight : rawWidth;
   const height = swapped ? rawWidth : rawHeight;
   const orientation: PhotoOrientation = height > width ? 'portrait' : 'landscape';
-  return {
+  const result: ParsedImageMeta = {
     format,
     rawWidth,
     rawHeight,
@@ -41,6 +43,8 @@ function finalizeMeta(
     exifOrientation: safeExif,
     takenAt
   };
+  if (gps) result.gps = gps;
+  return result;
 }
 
 function parseExifDate(raw: string): string | undefined {
@@ -52,7 +56,69 @@ function parseExifDate(raw: string): string | undefined {
   return `${y}-${m}-${d}T${hh}:${mm}:${ss}`;
 }
 
-function parseTiffExif(tiff: Buffer): { orientation: number; takenAt?: string } {
+function parseGpsIfd(
+  tiff: Buffer,
+  gpsIfdOffset: number,
+  readU16: (off: number) => number,
+  readU32: (off: number) => number
+): GpsCoords | undefined {
+  if (gpsIfdOffset <= 0 || gpsIfdOffset + 2 > tiff.length) return undefined;
+  const count = readU16(gpsIfdOffset);
+  let latRef: string | undefined;
+  let lonRef: string | undefined;
+  let latDms: [number, number, number] | undefined;
+  let lonDms: [number, number, number] | undefined;
+
+  const readDms = (valOff: number): [number, number, number] | undefined => {
+    if (valOff + 24 > tiff.length) return undefined;
+    const vals: number[] = [];
+    for (let k = 0; k < 3; k++) {
+      const num = readU32(valOff + k * 8);
+      const den = readU32(valOff + k * 8 + 4);
+      if (den === 0) return undefined;
+      vals.push(num / den);
+    }
+    return [vals[0], vals[1], vals[2]];
+  };
+
+  for (let i = 0; i < count; i++) {
+    const entryOff = gpsIfdOffset + 2 + i * 12;
+    if (entryOff + 12 > tiff.length) break;
+    const tag = readU16(entryOff);
+    const type = readU16(entryOff + 2);
+    const elemCount = readU32(entryOff + 4);
+
+    if (tag === 0x0001 && type === 2 && elemCount >= 1) {
+      const raw = tiff.toString('ascii', entryOff + 8, Math.min(tiff.length, entryOff + 10));
+      latRef = raw.replace(/\0/g, '').trim().toUpperCase().slice(0, 1);
+    } else if (tag === 0x0002 && type === 5 && elemCount >= 3) {
+      latDms = readDms(readU32(entryOff + 8));
+    } else if (tag === 0x0003 && type === 2 && elemCount >= 1) {
+      const raw = tiff.toString('ascii', entryOff + 8, Math.min(tiff.length, entryOff + 10));
+      lonRef = raw.replace(/\0/g, '').trim().toUpperCase().slice(0, 1);
+    } else if (tag === 0x0004 && type === 5 && elemCount >= 3) {
+      lonDms = readDms(readU32(entryOff + 8));
+    }
+  }
+
+  if (!latDms || !lonDms || !latRef || !lonRef) return undefined;
+  let lat = latDms[0] + latDms[1] / 60 + latDms[2] / 3600;
+  let lon = lonDms[0] + lonDms[1] / 60 + lonDms[2] / 3600;
+  if (latRef === 'S') lat = -lat;
+  else if (latRef !== 'N') return undefined;
+  if (lonRef === 'W') lon = -lon;
+  else if (lonRef !== 'E') return undefined;
+
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return undefined;
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return undefined;
+  if (lat === 0 && lon === 0) return undefined;
+  return {
+    lat: Math.round(lat * 100000) / 100000,
+    lon: Math.round(lon * 100000) / 100000
+  };
+}
+
+function parseTiffExif(tiff: Buffer): { orientation: number; takenAt?: string; gps?: GpsCoords } {
   let orientation = 1;
   let takenAt: string | undefined;
   if (tiff.length < 8) return { orientation };
@@ -72,6 +138,7 @@ function parseTiffExif(tiff: Buffer): { orientation: number; takenAt?: string } 
 
   const ifd0Count = readU16(ifd0Offset);
   let exifIfdOffset = 0;
+  let gpsIfdOffset = 0;
 
   for (let i = 0; i < ifd0Count; i++) {
     const entryOff = ifd0Offset + 2 + i * 12;
@@ -85,6 +152,8 @@ function parseTiffExif(tiff: Buffer): { orientation: number; takenAt?: string } 
       if (val >= 1 && val <= 8) orientation = val;
     } else if (tag === 0x8769 && type === 4 && count >= 1) {
       exifIfdOffset = readU32(entryOff + 8);
+    } else if (tag === 0x8825 && type === 4 && count >= 1) {
+      gpsIfdOffset = readU32(entryOff + 8);
     } else if (tag === 0x0132 && type === 2 && !takenAt) {
       const valOff = count <= 4 ? entryOff + 8 : readU32(entryOff + 8);
       if (valOff + count <= tiff.length) {
@@ -114,7 +183,8 @@ function parseTiffExif(tiff: Buffer): { orientation: number; takenAt?: string } 
     }
   }
 
-  return { orientation, takenAt };
+  const gps = gpsIfdOffset > 0 ? parseGpsIfd(tiff, gpsIfdOffset, readU16, readU32) : undefined;
+  return { orientation, takenAt, gps };
 }
 
 function isSofMarker(marker: number): boolean {
@@ -132,6 +202,7 @@ function parseJpeg(buf: Buffer): ParsedImageMeta | null {
   let offset = 2;
   let exifOrientation = 1;
   let takenAt: string | undefined;
+  let gps: GpsCoords | undefined;
   let rawWidth = 0;
   let rawHeight = 0;
 
@@ -165,6 +236,7 @@ function parseJpeg(buf: Buffer): ParsedImageMeta | null {
         const exif = parseTiffExif(buf.subarray(segStart + 6, segEnd));
         exifOrientation = exif.orientation;
         if (exif.takenAt) takenAt = exif.takenAt;
+        if (exif.gps) gps = exif.gps;
       }
     } else if (isSofMarker(marker) && segEnd - segStart >= 5) {
       rawHeight = buf.readUInt16BE(segStart + 1);
@@ -175,7 +247,7 @@ function parseJpeg(buf: Buffer): ParsedImageMeta | null {
     offset = segEnd;
   }
 
-  return finalizeMeta('jpeg', rawWidth, rawHeight, exifOrientation, takenAt);
+  return finalizeMeta('jpeg', rawWidth, rawHeight, exifOrientation, takenAt, gps);
 }
 
 function parsePng(buf: Buffer): ParsedImageMeta | null {
@@ -209,6 +281,7 @@ function parseWebp(buf: Buffer): ParsedImageMeta | null {
   let height = 0;
   let exifOrientation = 1;
   let takenAt: string | undefined;
+  let gps: GpsCoords | undefined;
 
   while (offset + 8 <= buf.length) {
     const chunkType = buf.toString('ascii', offset, offset + 4);
@@ -241,12 +314,13 @@ function parseWebp(buf: Buffer): ParsedImageMeta | null {
       const exif = parseTiffExif(slice);
       exifOrientation = exif.orientation;
       if (exif.takenAt) takenAt = exif.takenAt;
+      if (exif.gps) gps = exif.gps;
     }
 
     offset = dataEnd + (chunkSize & 1);
   }
 
-  return finalizeMeta('webp', width, height, exifOrientation, takenAt);
+  return finalizeMeta('webp', width, height, exifOrientation, takenAt, gps);
 }
 
 export function parseImageMetadataFromBuffer(buf: Buffer): ParsedImageMeta | null {

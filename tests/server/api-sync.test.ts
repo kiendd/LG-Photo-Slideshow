@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { createAppServer } from '../../server/src/app.js';
 import { DiskLruCache } from '../../server/src/cache.js';
 import { SseHub } from '../../server/src/events.js';
+import { LocationResolver } from '../../server/src/geocoder.js';
 import { getLanIpv4Addresses } from '../../server/src/network.js';
 import { ImageResizer } from '../../server/src/resizer.js';
 import { SettingsStore } from '../../server/src/settings-store.js';
@@ -140,11 +141,14 @@ describe('companion HTTP server integration', () => {
       }
     });
     const sseHub = new SseHub(30000);
+    const locationResolver = new LocationResolver({ dataDir, enableOnline: false });
+    await locationResolver.load();
     const server = createAppServer({
       watcher,
       settingsStore,
       resizer,
       sseHub,
+      locationResolver,
       tvDistDir: join(root, 'tv-dist'),
       mobileDistDir: join(process.cwd(), 'mobile-ui/public')
     });
@@ -333,7 +337,67 @@ describe('companion HTTP server integration', () => {
       const rand2 = (await (await fetch(`${baseUrl}/api/slides?reshuffle=1`)).json()) as typeof slides1;
       expect(rand2.revision).not.toBe(rand1.revision);
       expect(rand2.totalPhotos).toBe(4);
+
+      // Write a JPEG with Da Lat EXIF GPS and verify /api/photos + /api/slides return location
+      const gpsJpeg = (() => {
+        const tiff = Buffer.alloc(126);
+        tiff.write('II', 0, 'ascii');
+        tiff.writeUInt16LE(42, 2);
+        tiff.writeUInt32LE(8, 4);
+        tiff.writeUInt16LE(1, 8);
+        tiff.writeUInt16LE(0x8825, 10);
+        tiff.writeUInt16LE(4, 12);
+        tiff.writeUInt32LE(1, 14);
+        tiff.writeUInt32LE(26, 18);
+        tiff.writeUInt32LE(22, 22);
+        tiff.writeUInt16LE(4, 26);
+        // 0x0001 N, 0x0002 lat, 0x0003 E, 0x0004 lon
+        tiff.writeUInt16LE(0x0001, 28);
+        tiff.writeUInt16LE(2, 30);
+        tiff.writeUInt32LE(2, 32);
+        tiff.write('N\0', 36, 'ascii');
+        tiff.writeUInt16LE(0x0002, 40);
+        tiff.writeUInt16LE(5, 42);
+        tiff.writeUInt32LE(3, 44);
+        tiff.writeUInt32LE(78, 48);
+        tiff.writeUInt16LE(0x0003, 52);
+        tiff.writeUInt16LE(2, 54);
+        tiff.writeUInt32LE(2, 56);
+        tiff.write('E\0', 60, 'ascii');
+        tiff.writeUInt16LE(0x0004, 64);
+        tiff.writeUInt16LE(5, 66);
+        tiff.writeUInt32LE(3, 68);
+        tiff.writeUInt32LE(102, 72);
+        // Da Lat 11°56'25.44"N, 108°27'29.88"E
+        tiff.writeUInt32LE(11, 78); tiff.writeUInt32LE(1, 82);
+        tiff.writeUInt32LE(56, 86); tiff.writeUInt32LE(1, 90);
+        tiff.writeUInt32LE(2544, 94); tiff.writeUInt32LE(100, 98);
+        tiff.writeUInt32LE(108, 102); tiff.writeUInt32LE(1, 106);
+        tiff.writeUInt32LE(27, 110); tiff.writeUInt32LE(1, 114);
+        tiff.writeUInt32LE(2988, 118); tiff.writeUInt32LE(100, 122);
+        const payload = Buffer.concat([Buffer.from('Exif\0\0', 'ascii'), tiff]);
+        const app1 = Buffer.alloc(4 + payload.length);
+        app1[0] = 0xff; app1[1] = 0xe1; app1.writeUInt16BE(payload.length + 2, 2);
+        payload.copy(app1, 4);
+        const sof0 = Buffer.from([0xff, 0xc0, 0x00, 0x0b, 0x08, 0x04, 0x00, 0x06, 0x00, 0x01, 0x01, 0x11, 0x00]);
+        return Buffer.concat([Buffer.from([0xff, 0xd8]), app1, sof0, Buffer.from([0xff, 0xd9])]);
+      })();
+      await writeFile(join(usbDir, 'Trip/dalat.jpg'), gpsJpeg);
+      await watcher.rescan();
+
+      const gpsPhotosRes = (await (await fetch(`${baseUrl}/api/photos`)).json()) as {
+        photos: Array<{ filename: string; location?: string }>;
+      };
+      const dalatPhoto = gpsPhotosRes.photos.find((p) => p.filename === 'dalat.jpg');
+      expect(dalatPhoto?.location).toContain('Đà Lạt');
+
+      const gpsSlidesRes = (await (await fetch(`${baseUrl}/api/slides`)).json()) as {
+        frames: Array<{ photos: Array<{ filename: string; location?: string }> }>;
+      };
+      const allSlidePhotos = gpsSlidesRes.frames.flatMap((f) => f.photos);
+      expect(allSlidePhotos.find((p) => p.filename === 'dalat.jpg')?.location).toContain('Đà Lạt');
     } finally {
+      locationResolver.stop();
       sseHub.closeAll();
       watcher.stop();
       await new Promise<void>((resolve) => server.close(() => resolve()));
