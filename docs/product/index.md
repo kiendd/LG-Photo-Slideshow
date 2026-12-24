@@ -21,7 +21,7 @@ Sinh lúc: 2026-12-24
 | `server-layout-planner` | Lập kế hoạch bố cục ghép ảnh thông minh trên Media Server | implemented | 3/3 | media-server, tv-slideshow |
 | `smooth-tv-transitions` | Khắc phục giật lag khi chuyển cảnh và tối ưu độ mượt slideshow trên TV LG | implemented | 4/4 | tv-slideshow, media-server, settings-sync |
 | `tv-memory-and-responsiveness` | Tối ưu quản lý bộ nhớ và độ nhạy điều khiển trên TV LG webOS | implemented | 4/4 | media-server, tv-slideshow |
-| `tv-ux-duration-location` | Nút mở Cài đặt trực quan, thời gian khung ngẫu nhiên và hiển thị địa điểm/ngày giờ chụp | planned | 0/3 | media-server, tv-slideshow, settings-sync |
+| `tv-ux-duration-location` | Nút mở Cài đặt trực quan, thời gian khung ngẫu nhiên và hiển thị địa điểm/ngày giờ chụp | implemented | 3/3 | media-server, tv-slideshow, settings-sync |
 
 ## Thay đổi đã lưu trữ
 

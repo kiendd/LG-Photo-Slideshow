@@ -103,9 +103,9 @@
       {
         "slug": "tv-ux-duration-location",
         "title": "Nút mở Cài đặt trực quan, thời gian khung ngẫu nhiên và hiển thị địa điểm/ngày giờ chụp",
-        "status": "planned",
+        "status": "implemented",
         "tasks_total": 3,
-        "tasks_done": 0,
+        "tasks_done": 3,
         "domains": [
           "media-server",
           "tv-slideshow",
