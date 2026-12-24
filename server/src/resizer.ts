@@ -11,7 +11,7 @@ const execFileAsync = promisify(execFile);
 export type ResizerBackend = 'auto' | 'vipsthumbnail' | 'ffmpeg';
 export type ResizePriority = 'high' | 'low';
 
-export const BLUR_MAX_PX = 160;
+export const BLUR_MAX_PX = 128;
 const BLUR_VIPS_PX = 96;
 
 export type ResizeRunner = (
@@ -72,7 +72,7 @@ function buildFfmpegFilter(
   const scale = `scale='min(${targetPx},iw)':'min(${targetPx},ih)':force_original_aspect_ratio=decrease`;
   const filters = [...orientFilters, scale];
   if (variant === 'blur') {
-    filters.push('gblur=sigma=4');
+    filters.push('gblur=sigma=4', 'colorchannelmixer=rr=0.45:gg=0.45:bb=0.45');
   }
   return filters.join(',');
 }
@@ -111,7 +111,8 @@ export class ImageResizer {
     variant: ImageVariant = 'photo'
   ): string {
     const dim = variant === 'blur' ? BLUR_MAX_PX : maxRes;
-    return `${cacheKeyBase}:${dim}:${exifOrientation}:${variant}`;
+    const tag = variant === 'blur' ? 'blur-v2' : 'photo';
+    return `${cacheKeyBase}:${dim}:${exifOrientation}:${tag}`;
   }
 
   isCached(
@@ -213,6 +214,27 @@ export class ImageResizer {
     if (this.customRunner) {
       await this.customRunner(srcPath, tmpOutPath, maxRes, exifOrientation, variant);
       return;
+    }
+
+    // Pre-darkened blur-v2 prefers ffmpeg colorchannelmixer so TV can draw opaque
+    if (variant === 'blur' && this.requestedBackend !== 'vipsthumbnail') {
+      try {
+        await this.runFfmpeg(srcPath, tmpOutPath, maxRes, exifOrientation, variant);
+        return;
+      } catch (ffErr) {
+        if (this.requestedBackend === 'ffmpeg') throw ffErr;
+        this.onWarn(
+          `ffmpeg blur-v2 failed for (${srcPath}), falling back to vipsthumbnail: ${
+            ffErr instanceof Error ? ffErr.message : String(ffErr)
+          }`
+        );
+        await execFileAsync(
+          'vipsthumbnail',
+          [srcPath, '-s', `${BLUR_VIPS_PX}x${BLUR_VIPS_PX}`, '-o', `${tmpOutPath}[Q=65,strip]`],
+          { timeout: 30000 }
+        );
+        return;
+      }
     }
 
     const backend = await this.resolveBackend();

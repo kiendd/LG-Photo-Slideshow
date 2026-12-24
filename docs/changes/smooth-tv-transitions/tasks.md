@@ -10,7 +10,7 @@ change: smooth-tv-transitions
   - Requirements: REQ-SETTINGS-SYNC-005, REQ-TV-SLIDESHOW-019
   - Files: modify `shared/types.ts`, modify `shared/settings-schema.ts`, modify `tv-app/src/ui-controls.ts`, modify `mobile-ui/public/index.html`, modify `mobile-ui/src/main.ts`, modify `tests/shared/settings-schema.test.ts`, modify `tests/server/api-sync.test.ts`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: viết test kiểm tra mặc định `transitionDurationSec === 0.9`, `performanceMode === 'balanced'`, tương thích ngược cấu hình cũ thiếu `performanceMode`, đồng bộ `PUT /api/settings` + HTML `/config` có `#performanceMode` và nhãn hiển thị TV → chạy thấy fail → implement trong `types.ts`, `settings-schema.ts`, `ui-controls.ts`, `mobile-ui` → chạy xanh → commit
-- [ ] 1.2 Tối ưu biến thể ảnh nền mờ làm tối sẵn ≤128px với khoá cache blur-v2 trên Media Server — verify: `npx vitest run tests/server/cache-resizer.test.ts`
+- [x] 1.2 Tối ưu biến thể ảnh nền mờ làm tối sẵn ≤128px với khoá cache blur-v2 trên Media Server — verify: `npx vitest run tests/server/cache-resizer.test.ts`
   - Requirements: REQ-MEDIA-SERVER-012
   - Files: modify `server/src/resizer.ts`, modify `tests/server/cache-resizer.test.ts`
   - Steps: viết test kiểm tra `variant='blur'` xuất ảnh cạnh lớn nhất `≤128px`, độ sáng ảnh đã làm tối rõ rệt so với ảnh gốc (đo bằng `ffmpeg`), lưu khoá cache `:blur-v2` riêng và bỏ qua an toàn ảnh hỏng → chạy thấy fail → cập nhật `BLUR_MAX_PX = 128`, khoá `:blur-v2` và bộ lọc `colorchannelmixer` trong `server/src/resizer.ts` → chạy xanh → commit

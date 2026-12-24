@@ -314,7 +314,7 @@ describe('DiskLruCache and ImageResizer', () => {
     }
   });
 
-  it('supports 960px/1280px tile resolutions and <=160px pre-blurred backdrop variant cached separately', async () => {
+  it('supports 960px/1280px tile resolutions and <=128px pre-darkened blur-v2 backdrop variant cached separately', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'lg-blur-'));
     try {
       const { mkdir } = await import('node:fs/promises');
@@ -324,7 +324,7 @@ describe('DiskLruCache and ImageResizer', () => {
       await mkdir(cacheDir, { recursive: true });
 
       const bigJpg = join(srcDir, 'big.jpg');
-      await makeTestJpeg(bigJpg, 2400, 1600, 'teal');
+      await makeTestJpeg(bigJpg, 2400, 1600, 'white');
 
       const cache = new DiskLruCache(cacheDir, 50 * 1024 * 1024);
       await cache.init();
@@ -339,9 +339,24 @@ describe('DiskLruCache and ImageResizer', () => {
       const pBlur = await resizer.getOrCreate('tile', bigJpg, 960, 1, 'high', 'blur');
       const blurMeta = await parseImageMetadata(pBlur);
       expect(blurMeta).not.toBeNull();
-      expect(Math.max(blurMeta!.width, blurMeta!.height)).toBeLessThanOrEqual(160);
+      expect(Math.max(blurMeta!.width, blurMeta!.height)).toBeLessThanOrEqual(128);
       expect(pBlur).not.toBe(p960);
       expect(resizer.isCached('tile', 960, 1, 'blur')).toBe(true);
+
+      // Verify blur-v2 backdrop is pre-darkened compared to the bright white original
+      const meanGray = async (imgPath: string): Promise<number> => {
+        const { stdout } = await execFileAsync(
+          'ffmpeg',
+          ['-hide_banner', '-loglevel', 'error', '-i', imgPath, '-f', 'rawvideo', '-pix_fmt', 'gray', 'pipe:1'],
+          { encoding: 'buffer', maxBuffer: 8 * 1024 * 1024 }
+        );
+        let sum = 0;
+        for (let i = 0; i < stdout.length; i++) sum += stdout[i];
+        return sum / stdout.length;
+      };
+      const origMean = await meanGray(p960);
+      const blurMean = await meanGray(pBlur);
+      expect(blurMean).toBeLessThan(origMean * 0.65);
 
       const badJpg = join(srcDir, 'bad.jpg');
       await writeFile(badJpg, Buffer.from('corrupt'));
