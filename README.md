@@ -24,31 +24,43 @@ npm run package:ipk
 
 ## 2. Chạy Companion Server trên Raspberry Pi 2
 
-### Gắn USB ở chế độ chỉ đọc (khuyến nghị)
+### Cách A — Cài tự động từ A→Z (tự động mount & detect USB, khuyên dùng)
+
+Chỉ cần clone repo và chạy **1 script duy nhất** trên Raspberry Pi 2:
 
 ```bash
-sudo mkdir -p /mnt/usb-photos
-sudo mount -o ro /dev/sda1 /mnt/usb-photos
+git clone https://github.com/kiendd/LG-Photo-Slideshow.git /opt/lg-slideshow
+cd /opt/lg-slideshow
+sudo bash deploy/install-pi.sh
 ```
 
-### Cách A — Chạy trực tiếp bằng Node.js + `systemd`
+Script sẽ tự:
+- Cài `nodejs`, `npm`, `libvips-tools`, `ffmpeg`, `exfatprogs`, `ntfs-3g`.
+- Cài rule `udev` + `systemd` để hễ cắm bất kỳ ổ USB nào (FAT32 / exFAT / NTFS / ext4) sẽ tự mount **chỉ đọc (`ro`)** vào `/media/lg-slideshow/<thiết-bị>`. *(Nếu Pi chạy bản Desktop đã tự mount vào `/media/<user>/...` thì giữ nguyên, không mount trùng.)*
+- Build và bật dịch vụ nền `lg-slideshow.service` với **`USB_ROOT=auto`** — tự dò ổ USB chứa ảnh và tự chuyển khi rút/cắm USB khác mà không cần gõ lệnh `mount` hay khởi động lại server.
 
-1. Cài công cụ xử lý ảnh siêu nhẹ trên Raspberry Pi OS:
-   ```bash
-   sudo apt update && sudo apt install -y libvips-tools ffmpeg
-   ```
-2. Chép `package.json`, `package-lock.json` và `dist/` lên `/opt/lg-slideshow/`, chạy `npm ci --omit=dev`.
-3. Chép [lg-slideshow.service](deploy/lg-slideshow.service) vào `/etc/systemd/system/lg-slideshow.service` và khởi chạy:
-   ```bash
-   sudo systemctl daemon-reload
-   sudo systemctl enable --now lg-slideshow
-   sudo journalctl -u lg-slideshow -n 20
-   ```
-   Trong log sẽ hiện rõ địa chỉ LAN, ví dụ:
-   - TV URL: `http://192.168.1.10:3456`
-   - Config: `http://192.168.1.10:3456/config`
+> **Mẹo cho Pi 2 (1GB RAM):** nếu build chậm, bạn có thể chạy `npm run build` trên máy Mac rồi chép thư mục `dist/` sang `/opt/lg-slideshow/` trước khi chạy `sudo bash deploy/install-pi.sh`.
 
-### Cách B — Chạy bằng Docker (`linux/arm/v7`)
+Xem địa chỉ IP LAN và log bất cứ lúc nào:
+```bash
+sudo journalctl -u lg-slideshow -n 20 --no-pager
+```
+
+### Cách B — Chạy thủ công / tuỳ chọn đường dẫn USB
+
+Mặc định `USB_ROOT=auto` tự tìm ổ USB trong `/media/lg-slideshow`, `/media`, `/run/media`, `/mnt` (trên macOS là `/Volumes`):
+
+```bash
+node dist/server/index.js
+```
+
+Hoặc chỉ định một thư mục ảnh cố định:
+
+```bash
+USB_ROOT=/đường/dẫn/thư/mục/ảnh node dist/server/index.js
+```
+
+### Cách C — Chạy bằng Docker (`linux/arm/v7`)
 
 ```bash
 docker build -f deploy/Dockerfile -t lg-slideshow:arm .
@@ -56,6 +68,7 @@ docker run -d --name lg-slideshow --restart unless-stopped \
   -p 3456:3456 \
   -v /mnt/usb-photos:/usb:ro \
   -v /var/lib/lg-slideshow:/data \
+  -e USB_ROOT=/usb \
   lg-slideshow:arm
 ```
 

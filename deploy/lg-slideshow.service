@@ -6,7 +6,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=/opt/lg-slideshow
-Environment=USB_ROOT=/mnt/usb-photos
+Environment=USB_ROOT=auto
 Environment=DATA_DIR=/var/lib/lg-slideshow
 Environment=PORT=3456
 Environment=CACHE_MAX_MB=512

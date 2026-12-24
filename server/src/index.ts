@@ -8,7 +8,9 @@ import { SettingsStore } from './settings-store.js';
 import { UsbWatcher } from './watcher.js';
 
 async function main(): Promise<void> {
-  const usbRoot = resolve(process.env.USB_ROOT ?? './photos');
+  const rawUsbRoot = (process.env.USB_ROOT ?? 'auto').trim();
+  const usbRoot =
+    !rawUsbRoot || rawUsbRoot.toLowerCase() === 'auto' ? 'auto' : resolve(rawUsbRoot);
   const dataDir = resolve(process.env.DATA_DIR ?? './data');
   const port = Number(process.env.PORT ?? 3456);
   const cacheMaxMb = Number(process.env.CACHE_MAX_MB ?? 512);
@@ -48,9 +50,15 @@ async function main(): Promise<void> {
 
   server.listen(port, '0.0.0.0', () => {
     const ips = getLanIpv4Addresses();
+    const currentStatus = watcher.getStatus();
     console.log('==============================================');
     console.log('  LG Slideshow Companion Server is running');
-    console.log(`  USB_ROOT : ${usbRoot}`);
+    if (usbRoot === 'auto') {
+      const detected = currentStatus.state === 'ready' ? currentStatus.usbRoot : 'waiting for USB...';
+      console.log(`  USB_ROOT : auto (${detected})`);
+    } else {
+      console.log(`  USB_ROOT : ${usbRoot}`);
+    }
     console.log(`  DATA_DIR : ${dataDir}`);
     console.log(`  Cache    : max ${cacheMaxMb} MB (concurrency=${maxConcurrency})`);
     for (const ip of ips) {

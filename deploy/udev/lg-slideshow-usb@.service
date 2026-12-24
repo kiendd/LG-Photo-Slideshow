@@ -1,0 +1,10 @@
+[Unit]
+Description=Read-only USB auto-mount for LG Slideshow (%i)
+BindsTo=dev-%i.device
+After=dev-%i.device
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/lg-slideshow-usb-mount.sh mount %i
+ExecStop=/usr/local/bin/lg-slideshow-usb-mount.sh unmount %i

@@ -3,10 +3,12 @@ import { type FSWatcher, watch } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import type { FolderInfo, PhotoItem, SourceStatus } from '../../shared/types.js';
 import { scanUsbDirectory } from './scanner.js';
+import { detectUsbPhotoRoot } from './usb-detect.js';
 
 export interface UsbWatcherOptions {
   pollIntervalMs?: number;
   debounceMs?: number;
+  searchRoots?: string[];
   onWarn?: (message: string) => void;
 }
 
@@ -18,11 +20,14 @@ export interface LibrarySnapshot {
 }
 
 export class UsbWatcher extends EventEmitter {
-  private readonly usbRoot: string;
+  private readonly configuredRoot: string;
+  private readonly isAutoMode: boolean;
+  private readonly searchRoots?: string[];
   private readonly pollIntervalMs: number;
   private readonly debounceMs: number;
   private readonly onWarn: (message: string) => void;
 
+  private activeRoot: string | null = null;
   private status: SourceStatus;
   private snapshot: LibrarySnapshot;
   private fingerprint = '';
@@ -35,7 +40,9 @@ export class UsbWatcher extends EventEmitter {
 
   constructor(usbRoot: string, options: UsbWatcherOptions = {}) {
     super();
-    this.usbRoot = usbRoot;
+    this.configuredRoot = usbRoot;
+    this.isAutoMode = usbRoot.trim().toLowerCase() === 'auto';
+    this.searchRoots = options.searchRoots;
     this.pollIntervalMs = options.pollIntervalMs ?? 3000;
     this.debounceMs = options.debounceMs ?? 500;
     this.onWarn = options.onWarn ?? ((msg: string) => console.warn(msg));
@@ -149,16 +156,16 @@ export class UsbWatcher extends EventEmitter {
     }
   }
 
-  private updateStatus(next: Omit<SourceStatus, 'usbRoot' | 'updatedAt'>): void {
+  private updateStatus(next: Omit<SourceStatus, 'updatedAt'>): void {
     const changed =
       this.status.state !== next.state ||
+      this.status.usbRoot !== next.usbRoot ||
       this.status.photoCount !== next.photoCount ||
       this.status.folderCount !== next.folderCount ||
       this.status.skippedCount !== next.skippedCount ||
       this.status.message !== next.message;
 
     this.status = {
-      usbRoot: this.usbRoot,
       ...next,
       updatedAt: new Date().toISOString()
     };
@@ -185,15 +192,20 @@ export class UsbWatcher extends EventEmitter {
     this.scanning = true;
 
     try {
-      let rootExists = false;
-      try {
-        const s = await stat(this.usbRoot);
-        rootExists = s.isDirectory();
-      } catch {
-        rootExists = false;
+      let targetRoot: string | null = this.configuredRoot;
+      if (this.isAutoMode) {
+        targetRoot = await detectUsbPhotoRoot(this.searchRoots);
+      } else {
+        try {
+          const s = await stat(this.configuredRoot);
+          if (!s.isDirectory()) targetRoot = null;
+        } catch {
+          targetRoot = null;
+        }
       }
 
-      if (!rootExists) {
+      if (!targetRoot) {
+        this.activeRoot = null;
         this.closeAllWatchers();
         const hadPhotos = this.snapshot.photos.length > 0 || this.snapshot.folders.length > 0;
         this.snapshot = {
@@ -205,10 +217,13 @@ export class UsbWatcher extends EventEmitter {
         this.fingerprint = '';
         this.updateStatus({
           state: 'disconnected',
+          usbRoot: this.configuredRoot,
           photoCount: 0,
           folderCount: 0,
           skippedCount: 0,
-          message: 'USB source disconnected'
+          message: this.isAutoMode
+            ? 'Chưa tìm thấy ổ USB chứa ảnh'
+            : 'USB source disconnected'
         });
         if (hadPhotos) {
           this.emit('library', this.getSnapshot());
@@ -216,14 +231,20 @@ export class UsbWatcher extends EventEmitter {
         return;
       }
 
-      const result = await scanUsbDirectory(this.usbRoot, {
+      const rootChanged = this.activeRoot !== targetRoot;
+      if (rootChanged) {
+        this.activeRoot = targetRoot;
+        this.closeAllWatchers();
+      }
+
+      const result = await scanUsbDirectory(targetRoot, {
         includeSubfolders: true,
         onWarn: this.onWarn
       });
       if (this.stopped) return;
 
       this.syncWatchers(result.dirPaths);
-      const nextFingerprint = this.computeFingerprint(result.allPhotos, result.folders);
+      const nextFingerprint = `${targetRoot}#${this.computeFingerprint(result.allPhotos, result.folders)}`;
       const libraryChanged = nextFingerprint !== this.fingerprint;
 
       if (libraryChanged) {
@@ -238,6 +259,7 @@ export class UsbWatcher extends EventEmitter {
 
       this.updateStatus({
         state: 'ready',
+        usbRoot: targetRoot,
         photoCount: result.allPhotos.length,
         folderCount: result.folders.length,
         skippedCount: result.skippedCount,
@@ -251,6 +273,7 @@ export class UsbWatcher extends EventEmitter {
       if (!this.stopped) {
         this.updateStatus({
           state: 'error',
+          usbRoot: this.activeRoot ?? this.configuredRoot,
           photoCount: this.snapshot.photos.length,
           folderCount: this.snapshot.folders.length,
           skippedCount: this.snapshot.skippedCount,
