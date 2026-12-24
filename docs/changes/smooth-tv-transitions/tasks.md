@@ -17,7 +17,7 @@ change: smooth-tv-transitions
 
 ## 2. Double-buffering giải mã trước, tách pha Ken Burns & đóng gói TV App
 
-- [ ] 2.1 Xây dựng pre-decode tầng ẩn, tách pha Ken Burns/chuyển cảnh, hủy nhanh khi bấm liên tiếp và chế độ Siêu mượt — verify: `npx vitest run tests/tv/collage-playlist.test.ts`
+- [x] 2.1 Xây dựng pre-decode tầng ẩn, tách pha Ken Burns/chuyển cảnh, hủy nhanh khi bấm liên tiếp và chế độ Siêu mượt — verify: `npx vitest run tests/tv/collage-playlist.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-016, REQ-TV-SLIDESHOW-017, REQ-TV-SLIDESHOW-018, REQ-TV-SLIDESHOW-019
   - Files: modify `tv-app/src/transitions.ts`, modify `tv-app/public/styles.css`, modify `tests/tv/collage-playlist.test.ts`
   - Steps: viết test kiểm tra `buildFrameRenderSpec` ở `ultra-smooth` tắt Ken Burns và ép `fade`/`cut`, `SlideRenderer.prepareNext()` tái sử dụng DOM đã gọi `decode()`, lớp `.kb-active` bị gỡ khi chuyển cảnh và chỉ bật sau khi chuyển cảnh xong, và tuỳ chọn `immediate: true` hủy chuyển cảnh đang chạy không xếp hàng → chạy thấy fail → implement trong `transitions.ts` và `styles.css` (nền mờ đục `opacity: 1`, không `filter: blur(`) → chạy xanh → commit

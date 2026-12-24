@@ -104,6 +104,7 @@ describe('playlist ordering and collage engine', () => {
 });
 
 import {
+  SlideRenderer,
   TRANSPARENT_PIXEL,
   buildFrameRenderSpec,
   gapSizeToPx,
@@ -212,5 +213,218 @@ describe('transitions and frame render spec', () => {
     );
     expect(spec.cellMaxResolution).toBe(1280);
     expect(spec.cells[0].src).toBe('/api/image/pano?max=1280');
+  });
+
+  it('forces fade/cut and disables Ken Burns when performanceMode is ultra-smooth', () => {
+    const frame = {
+      layout: 'single' as const,
+      photos: [makePhoto('a', 'landscape')]
+    };
+    const slideSpec = buildFrameRenderSpec(
+      frame,
+      {
+        ...DEFAULT_SETTINGS,
+        performanceMode: 'ultra-smooth',
+        transitionType: 'slide',
+        kenBurns: true
+      },
+      (id, max) => `/api/image/${id}?max=${max}`
+    );
+    expect(slideSpec.transition).toBe('fade');
+    expect(slideSpec.kenBurns).toBe(false);
+
+    const cutSpec = buildFrameRenderSpec(
+      frame,
+      {
+        ...DEFAULT_SETTINGS,
+        performanceMode: 'ultra-smooth',
+        transitionType: 'cut',
+        kenBurns: true
+      },
+      (id, max) => `/api/image/${id}?max=${max}`
+    );
+    expect(cutSpec.transition).toBe('cut');
+    expect(cutSpec.kenBurns).toBe(false);
+  });
+
+  it('pre-decodes prepared stage nodes, separates kb-active phase, and cancels cleanly on immediate render', async () => {
+    const decodeCalls: string[] = [];
+    const timers = new Map<number, () => void>();
+    const rafs = new Map<number, () => void>();
+    let nextTimerId = 1;
+    let nextRafId = 1;
+
+    interface FakeNode {
+      tagName: string;
+      className: string;
+      src: string;
+      alt: string;
+      complete: boolean;
+      innerHTML: string;
+      offsetWidth: number;
+      style: Record<string, string>;
+      children: FakeNode[];
+      onload: (() => void) | null;
+      onerror: (() => void) | null;
+      listeners: Map<string, Array<() => void>>;
+      setAttribute: (k: string, v: string) => void;
+      removeAttribute: (k: string) => void;
+      addEventListener: (ev: string, fn: () => void) => void;
+      removeEventListener: (ev: string, fn: () => void) => void;
+      appendChild: (child: FakeNode) => FakeNode;
+      querySelectorAll: (sel: string) => FakeNode[];
+      decode: () => Promise<void>;
+    }
+
+    const createFakeNode = (tag: string): FakeNode => {
+      const node: FakeNode = {
+        tagName: tag.toUpperCase(),
+        className: '',
+        src: '',
+        alt: '',
+        complete: true,
+        innerHTML: '',
+        offsetWidth: 0,
+        style: {},
+        children: [],
+        onload: null,
+        onerror: null,
+        listeners: new Map(),
+        setAttribute: () => {},
+        removeAttribute: (k) => {
+          if (k === 'src') node.src = '';
+        },
+        addEventListener: (ev, fn) => {
+          const arr = node.listeners.get(ev) ?? [];
+          arr.push(fn);
+          node.listeners.set(ev, arr);
+        },
+        removeEventListener: (ev, fn) => {
+          const arr = node.listeners.get(ev) ?? [];
+          node.listeners.set(
+            ev,
+            arr.filter((f) => f !== fn)
+          );
+        },
+        appendChild: (child) => {
+          node.children.push(child);
+          return child;
+        },
+        querySelectorAll: (sel) => {
+          const found: FakeNode[] = [];
+          const walk = (n: FakeNode) => {
+            for (const c of n.children) {
+              if (sel === 'img' && c.tagName === 'IMG') found.push(c);
+              walk(c);
+            }
+          };
+          walk(node);
+          return found;
+        },
+        decode: async () => {
+          decodeCalls.push(node.src);
+        }
+      };
+      return node;
+    };
+
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    const prevWin = (globalThis as { window?: unknown }).window;
+    (globalThis as { document?: unknown }).document = { createElement: createFakeNode };
+    (globalThis as { window?: unknown }).window = {
+      setTimeout: (fn: () => void) => {
+        const id = nextTimerId++;
+        timers.set(id, fn);
+        return id;
+      },
+      clearTimeout: (id: number) => {
+        timers.delete(id);
+      },
+      requestAnimationFrame: (fn: () => void) => {
+        const id = nextRafId++;
+        rafs.set(id, fn);
+        return id;
+      },
+      cancelAnimationFrame: (id: number) => {
+        rafs.delete(id);
+      }
+    };
+
+    const flushRafs = () => {
+      const fns = Array.from(rafs.values());
+      rafs.clear();
+      for (const fn of fns) fn();
+    };
+    const flushTimers = () => {
+      const fns = Array.from(timers.values());
+      timers.clear();
+      for (const fn of fns) fn();
+    };
+
+    try {
+      const stageA = createFakeNode('div');
+      const stageB = createFakeNode('div');
+      const renderer = new SlideRenderer(
+        stageA as unknown as HTMLElement,
+        stageB as unknown as HTMLElement
+      );
+
+      const spec1 = buildFrameRenderSpec(
+        { layout: 'single', photos: [makePhoto('f1', 'landscape')] },
+        { ...DEFAULT_SETTINGS, fitMode: 'fit-black', transitionType: 'fade', transitionDurationSec: 0.9, kenBurns: true },
+        (id) => `/img/${id}`
+      );
+      const spec2 = buildFrameRenderSpec(
+        { layout: 'single', photos: [makePhoto('f2', 'landscape')] },
+        { ...DEFAULT_SETTINGS, fitMode: 'fit-black', transitionType: 'fade', transitionDurationSec: 0.9, kenBurns: true },
+        (id) => `/img/${id}`
+      );
+
+      // Prepare next frame on hidden stageB and decode once
+      await renderer.prepareNext(spec2, 'k2');
+      expect(stageB.className).toBe('stage-layer prepared');
+      expect(decodeCalls).toEqual(['/img/f2']);
+      const preparedImg = stageB.querySelectorAll('img')[0];
+
+      // Render prepared frame: must reuse DOM node and NOT call decode() again
+      let completed = false;
+      await renderer.render(spec2, {
+        key: 'k2',
+        onTransitionComplete: () => {
+          completed = true;
+        }
+      });
+      expect(decodeCalls).toEqual(['/img/f2']);
+      expect(stageB.querySelectorAll('img')[0]).toBe(preparedImg);
+      // Outgoing stage loses kb-active immediately during transition
+      expect(stageA.className).not.toContain('kb-active');
+      expect(stageB.className).not.toContain('kb-active');
+      expect(renderer.isTransitioning()).toBe(true);
+      expect(completed).toBe(false);
+
+      // Complete double-rAF + transition end timer
+      flushRafs();
+      flushRafs();
+      flushTimers();
+      expect(completed).toBe(true);
+      expect(renderer.isTransitioning()).toBe(false);
+      expect(stageB.className).toBe('stage-layer active kb-active');
+
+      // Immediate rapid-skip cancels cleanly and lands on kb-active without waiting
+      let skipDone = false;
+      await renderer.render(spec1, {
+        key: 'k1',
+        immediate: true,
+        onTransitionComplete: () => {
+          skipDone = true;
+        }
+      });
+      expect(skipDone).toBe(true);
+      expect(renderer.isTransitioning()).toBe(false);
+      expect(stageA.className).toBe('stage-layer active kb-active');
+    } finally {
+      (globalThis as { document?: unknown }).document = prevDoc;
+      (globalThis as { window?: unknown }).window = prevWin;
+    }
   });
 });

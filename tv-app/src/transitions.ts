@@ -87,7 +87,12 @@ export function buildFrameRenderSpec(
   rng: () => number = Math.random,
   overrideMaxRes?: ImageResolution
 ): FrameRenderSpec {
-  const transition = resolveTransition(settings.transitionType, rng);
+  const isUltraSmooth = settings.performanceMode === 'ultra-smooth';
+  const transition = isUltraSmooth
+    ? settings.transitionType === 'cut'
+      ? 'cut'
+      : 'fade'
+    : resolveTransition(settings.transitionType, rng);
   const transitionDurationMs =
     transition === 'cut'
       ? 0
@@ -104,7 +109,7 @@ export function buildFrameRenderSpec(
     cellMaxResolution,
     transition,
     transitionDurationMs,
-    kenBurns: settings.kenBurns,
+    kenBurns: isUltraSmooth ? false : settings.kenBurns,
     kenBurnsDurationSec: Math.max(4, settings.slideDurationSec + 2),
     cells: frame.photos.map((photo, index) => ({
       id: photo.id,
@@ -119,22 +124,43 @@ export function buildFrameRenderSpec(
   };
 }
 
-function loadImage(src: string, timeoutMs = 20000): Promise<void> {
+function waitForImageDecoded(img: HTMLImageElement, timeoutMs = 20000): Promise<void> {
   return new Promise((resolve) => {
-    const img = new Image();
     let settled = false;
     const finish = () => {
       if (settled) return;
       settled = true;
       window.clearTimeout(timer);
-      releaseImageElement(img);
+      img.onload = null;
+      img.onerror = null;
       resolve();
     };
     const timer = window.setTimeout(finish, timeoutMs);
-    img.onload = finish;
-    img.onerror = finish;
-    img.src = src;
+
+    const runDecode = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().then(finish, finish);
+      } else {
+        finish();
+      }
+    };
+
+    if (img.complete) {
+      runDecode();
+    } else {
+      img.onload = runDecode;
+      img.onerror = finish;
+    }
   });
+}
+
+function waitForStageImagesDecoded(stageEl: HTMLElement, timeoutMs = 20000): Promise<void> {
+  const imgs = stageEl.querySelectorAll('img');
+  const tasks: Array<Promise<void>> = [];
+  for (let i = 0; i < imgs.length; i++) {
+    tasks.push(waitForImageDecoded(imgs[i], timeoutMs));
+  }
+  return Promise.all(tasks).then(() => undefined);
 }
 
 function clearStageImages(stageEl: HTMLElement): void {
@@ -184,36 +210,68 @@ function populateStage(stageEl: HTMLElement, spec: FrameRenderSpec): void {
   stageEl.appendChild(grid);
 }
 
+export interface RenderOptions {
+  key?: string;
+  immediate?: boolean;
+  onTransitionComplete?: () => void;
+}
+
 export class SlideRenderer {
   private readonly stages: [HTMLElement, HTMLElement];
   private activeIdx = 0;
   private transitionTimer: number | null = null;
   private pendingRaf1: number | null = null;
   private pendingRaf2: number | null = null;
+  private endCleanup: (() => void) | null = null;
   private renderSeq = 0;
-  private preloaded: HTMLImageElement[] = [];
+  private prepareSeq = 0;
+  private transitioning = false;
+  private preparedKey: string | null = null;
+  private preparedStageIdx: number | null = null;
+  private preparedPromise: Promise<void> | null = null;
 
   constructor(stageA: HTMLElement, stageB: HTMLElement) {
     this.stages = [stageA, stageB];
-    stageA.className = 'stage-layer active';
+    stageA.className = 'stage-layer active kb-active';
     stageB.className = 'stage-layer';
   }
 
-  releasePreloaded(): void {
-    for (let i = 0; i < this.preloaded.length; i++) {
-      releaseImageElement(this.preloaded[i]);
-    }
-    this.preloaded = [];
+  isTransitioning(): boolean {
+    return this.transitioning;
   }
 
-  preload(urls: string[]): void {
-    this.releasePreloaded();
-    const capped = urls.slice(0, 8);
-    this.preloaded = capped.map((url) => {
-      const img = new Image();
-      img.src = url;
-      return img;
+  isPrepared(key: string): boolean {
+    const nextIdx = this.activeIdx === 0 ? 1 : 0;
+    return this.preparedKey === key && this.preparedStageIdx === nextIdx;
+  }
+
+  clearPrepared(): void {
+    this.prepareSeq += 1;
+    this.preparedKey = null;
+    this.preparedStageIdx = null;
+    this.preparedPromise = null;
+  }
+
+  async prepareNext(spec: FrameRenderSpec, key: string): Promise<void> {
+    if (this.transitioning) return;
+    const targetIdx = this.activeIdx === 0 ? 1 : 0;
+    if (this.preparedKey === key && this.preparedStageIdx === targetIdx && this.preparedPromise) {
+      return this.preparedPromise;
+    }
+
+    const pSeq = (this.prepareSeq += 1);
+    const targetStage = this.stages[targetIdx];
+    targetStage.style.transition = 'none';
+    targetStage.className = 'stage-layer prepared';
+    populateStage(targetStage, spec);
+
+    this.preparedKey = key;
+    this.preparedStageIdx = targetIdx;
+    const promise = waitForStageImagesDecoded(targetStage).then(() => {
+      if (pSeq !== this.prepareSeq) return;
     });
+    this.preparedPromise = promise;
+    return promise;
   }
 
   private cancelPendingRafs(): void {
@@ -227,40 +285,64 @@ export class SlideRenderer {
     }
   }
 
-  async render(spec: FrameRenderSpec): Promise<boolean> {
-    const seq = (this.renderSeq += 1);
-    this.cancelPendingRafs();
-
-    const urlsToLoad: string[] = [];
-    for (const c of spec.cells) {
-      urlsToLoad.push(c.src);
-      if (c.blurSrc) urlsToLoad.push(c.blurSrc);
-    }
-
-    await Promise.all(urlsToLoad.map((url) => loadImage(url)));
-    if (seq !== this.renderSeq) {
-      return false;
-    }
-
+  private cancelActiveTransition(): void {
     if (this.transitionTimer !== null) {
       window.clearTimeout(this.transitionTimer);
       this.transitionTimer = null;
     }
+    if (this.endCleanup) {
+      this.endCleanup();
+      this.endCleanup = null;
+    }
+    this.transitioning = false;
+  }
+
+  async render(spec: FrameRenderSpec, options: RenderOptions = {}): Promise<boolean> {
+    const seq = (this.renderSeq += 1);
+    this.cancelPendingRafs();
 
     const nextIdx = this.activeIdx === 0 ? 1 : 0;
     const currentStage = this.stages[this.activeIdx];
     const nextStage = this.stages[nextIdx];
 
-    this.releasePreloaded();
-    populateStage(nextStage, spec);
+    const reusePrepared = Boolean(
+      options.key &&
+        this.preparedKey === options.key &&
+        this.preparedStageIdx === nextIdx
+    );
 
-    if (spec.transition === 'cut' || spec.transitionDurationMs <= 0) {
+    if (reusePrepared) {
+      const pending = this.preparedPromise;
+      this.clearPrepared();
+      if (pending) {
+        await pending;
+      }
+      if (seq !== this.renderSeq) return false;
+    } else {
+      this.clearPrepared();
+      this.cancelActiveTransition();
+      nextStage.style.transition = 'none';
+      nextStage.className = 'stage-layer prepared';
+      populateStage(nextStage, spec);
+      await waitForStageImagesDecoded(nextStage);
+      if (seq !== this.renderSeq) return false;
+    }
+
+    this.cancelActiveTransition();
+
+    const finishInstant = () => {
       nextStage.style.transition = 'none';
       currentStage.style.transition = 'none';
-      nextStage.className = 'stage-layer active';
+      nextStage.className = 'stage-layer active kb-active';
       currentStage.className = 'stage-layer';
       clearStageImages(currentStage);
       this.activeIdx = nextIdx;
+      this.transitioning = false;
+      if (options.onTransitionComplete) options.onTransitionComplete();
+    };
+
+    if (options.immediate || spec.transition === 'cut' || spec.transitionDurationMs <= 0) {
+      finishInstant();
       return true;
     }
 
@@ -268,6 +350,8 @@ export class SlideRenderer {
     const tName = spec.transition;
     const easing = tName === 'fade' ? 'ease-in-out' : 'cubic-bezier(0.22, 1, 0.36, 1)';
 
+    // Phase separation: pause Ken Burns on outgoing & incoming stages during transition
+    this.transitioning = true;
     nextStage.style.transition = 'none';
     currentStage.style.transition = 'none';
     nextStage.className = `stage-layer is-transitioning enter-${tName}`;
@@ -275,6 +359,20 @@ export class SlideRenderer {
     void nextStage.offsetWidth;
 
     this.activeIdx = nextIdx;
+
+    let finalized = false;
+    const finalizeTransition = () => {
+      if (finalized) return;
+      finalized = true;
+      this.cancelActiveTransition();
+      if (seq !== this.renderSeq) return;
+      nextStage.style.transition = 'none';
+      nextStage.className = 'stage-layer active kb-active';
+      currentStage.style.transition = 'none';
+      currentStage.className = 'stage-layer';
+      clearStageImages(currentStage);
+      if (options.onTransitionComplete) options.onTransitionComplete();
+    };
 
     this.pendingRaf1 = window.requestAnimationFrame(() => {
       this.pendingRaf1 = null;
@@ -287,18 +385,20 @@ export class SlideRenderer {
         nextStage.style.transition = `transform ${timing}, opacity ${timing}`;
         currentStage.style.transition = `transform ${timing}, opacity ${timing}`;
 
+        if (typeof nextStage.addEventListener === 'function') {
+          const onEnd = () => finalizeTransition();
+          nextStage.addEventListener('transitionend', onEnd);
+          this.endCleanup = () => {
+            if (typeof nextStage.removeEventListener === 'function') {
+              nextStage.removeEventListener('transitionend', onEnd);
+            }
+          };
+        }
+
         nextStage.className = 'stage-layer is-transitioning active';
         currentStage.className = `stage-layer is-transitioning exit-${tName}`;
 
-        this.transitionTimer = window.setTimeout(() => {
-          this.transitionTimer = null;
-          if (seq !== this.renderSeq) return;
-          nextStage.style.transition = 'none';
-          nextStage.className = 'stage-layer active';
-          currentStage.style.transition = 'none';
-          currentStage.className = 'stage-layer';
-          clearStageImages(currentStage);
-        }, ms + 80);
+        this.transitionTimer = window.setTimeout(finalizeTransition, ms + 80);
       });
     });
 

@@ -46,6 +46,12 @@ body {
   background-color: #000000;
 }
 
+.stage-layer.prepared {
+  opacity: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
 .stage-layer.is-transitioning {
   will-change: transform, opacity;
 }
@@ -154,16 +160,15 @@ body {
   background-color: #000000;
 }
 
-/* Pre-blurred backdrop from server (<=160px) — zero real-time CSS blur on TV GPU */
+/* Pre-darkened opaque backdrop from server (<=128px) — zero alpha-blend or CSS blur on TV GPU */
 .cell-bg-blur {
   position: absolute;
-  top: -6%;
-  left: -6%;
-  width: 112%;
-  height: 112%;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  opacity: 0.45;
-  transform: scale(1.06) translateZ(0);
+  opacity: 1;
   pointer-events: none;
 }
 
@@ -208,12 +213,20 @@ body {
   animation-name: kenBurnsA;
   animation-timing-function: ease-in-out;
   animation-fill-mode: forwards;
+  animation-play-state: paused;
 }
 
 .cell-fg.ken-burns-b {
   animation-name: kenBurnsB;
   animation-timing-function: ease-in-out;
   animation-fill-mode: forwards;
+  animation-play-state: paused;
+}
+
+/* Phase separation: Ken Burns only runs after transition completes */
+.stage-layer.kb-active .cell-fg.ken-burns-a,
+.stage-layer.kb-active .cell-fg.ken-burns-b {
+  animation-play-state: running;
 }
 
 /* Pause background motion immediately while any TV menu/modal is open */
