@@ -13,7 +13,7 @@ change: tv-memory-and-responsiveness
 
 ## 2. TV Memory Management, Menu Auto-Pause & 2D Remote Navigation
 
-- [ ] 2.1 Áp dụng độ phân giải theo ô ghép, ảnh nền mờ từ server, bỏ CSS blur thời gian thực và giải phóng chủ động bitmap — verify: `npx vitest run tests/tv/collage-playlist.test.ts`
+- [x] 2.1 Áp dụng độ phân giải theo ô ghép, ảnh nền mờ từ server, bỏ CSS blur thời gian thực và giải phóng chủ động bitmap — verify: `npx vitest run tests/tv/collage-playlist.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-010, REQ-TV-SLIDESHOW-011
   - Files: modify `tv-app/src/api.ts`, modify `tv-app/src/transitions.ts`, modify `tv-app/public/styles.css`, modify `tests/tv/collage-playlist.test.ts`
   - Steps: viết test cho `resolveCellMaxResolution` (`960`/`1280`/`1920`/`3840`), `blurSrc` ở chế độ `fit-blur` và giải phóng bitmap qua 1×1 GIF khi xoá khung/preload → chạy thấy fail → implement trong `api.ts`, `transitions.ts`, `styles.css` (bỏ `filter: blur`, bỏ `will-change` tĩnh) → chạy xanh → commit

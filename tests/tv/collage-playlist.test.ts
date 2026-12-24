@@ -104,8 +104,11 @@ describe('playlist ordering and collage engine', () => {
 });
 
 import {
+  TRANSPARENT_PIXEL,
   buildFrameRenderSpec,
   gapSizeToPx,
+  releaseImageElement,
+  resolveCellMaxResolution,
   resolveTransition
 } from '../../tv-app/src/transitions.js';
 import { DEFAULT_SETTINGS } from '../../shared/settings-schema.js';
@@ -139,7 +142,10 @@ describe('transitions and frame render spec', () => {
         transitionDurationSec: 1.5,
         kenBurns: true
       },
-      (id, max) => `http://tv/api/image/${id}?max=${max}`
+      (id, max, variant) =>
+        variant === 'blur'
+          ? `http://tv/api/image/${id}?max=${max}&variant=blur`
+          : `http://tv/api/image/${id}?max=${max}`
     );
 
     expect(spec.layoutClass).toBe('layout-pair');
@@ -148,17 +154,48 @@ describe('transitions and frame render spec', () => {
     expect(spec.transition).toBe('slide');
     expect(spec.transitionDurationMs).toBe(1500);
     expect(spec.kenBurns).toBe(true);
+    expect(spec.cellMaxResolution).toBe(1280);
     expect(spec.cells.map((c) => c.src)).toEqual([
-      'http://tv/api/image/a?max=1920',
-      'http://tv/api/image/b?max=1920'
+      'http://tv/api/image/a?max=1280',
+      'http://tv/api/image/b?max=1280'
+    ]);
+    expect(spec.cells.map((c) => c.blurSrc)).toEqual([
+      'http://tv/api/image/a?max=1280&variant=blur',
+      'http://tv/api/image/b?max=1280&variant=blur'
     ]);
 
     const cutSpec = buildFrameRenderSpec(
       frame,
-      { ...DEFAULT_SETTINGS, transitionType: 'cut', transitionDurationSec: 1.5, kenBurns: false },
-      (id, max) => `/api/image/${id}?max=${max}`
+      { ...DEFAULT_SETTINGS, fitMode: 'fit-black', transitionType: 'cut', transitionDurationSec: 1.5, kenBurns: false },
+      (id, max, variant) =>
+        variant === 'blur' ? `/api/image/${id}?max=${max}&variant=blur` : `/api/image/${id}?max=${max}`
     );
     expect(cutSpec.transitionDurationMs).toBe(0);
     expect(cutSpec.kenBurns).toBe(false);
+    expect(cutSpec.cells[0].blurSrc).toBeUndefined();
+  });
+
+  it('selects tile-appropriate image resolutions and releases bitmaps with 1x1 transparent pixel', () => {
+    expect(resolveCellMaxResolution('single', 3840)).toBe(3840);
+    expect(resolveCellMaxResolution('single', 1920)).toBe(1920);
+    expect(resolveCellMaxResolution('pair', 1920)).toBe(1280);
+    expect(resolveCellMaxResolution('pair', 3840)).toBe(1280);
+    expect(resolveCellMaxResolution('trio', 1920)).toBe(960);
+    expect(resolveCellMaxResolution('trio-cols', 3840)).toBe(960);
+    expect(resolveCellMaxResolution('grid4', 3840)).toBe(960);
+
+    const fakeImg = {
+      src: 'http://tv/api/image/big',
+      onload: () => {},
+      onerror: () => {},
+      removeAttribute: (name: string) => {
+        if (name === 'src') fakeImg.src = '';
+      }
+    };
+    releaseImageElement(fakeImg as unknown as HTMLImageElement);
+    expect(fakeImg.onload).toBeNull();
+    expect(fakeImg.onerror).toBeNull();
+    expect(fakeImg.src).toBe('');
+    expect(TRANSPARENT_PIXEL.startsWith('data:image/gif;base64,')).toBe(true);
   });
 });

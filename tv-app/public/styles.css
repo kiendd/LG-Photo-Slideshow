@@ -43,8 +43,11 @@ body {
   left: 0;
   opacity: 0;
   pointer-events: none;
-  will-change: transform, opacity;
   background-color: #000000;
+}
+
+.stage-layer.is-transitioning {
+  will-change: transform, opacity;
 }
 
 .stage-layer.active {
@@ -151,15 +154,16 @@ body {
   background-color: #000000;
 }
 
+/* Pre-blurred backdrop from server (<=160px) — zero real-time CSS blur on TV GPU */
 .cell-bg-blur {
   position: absolute;
-  top: -10%;
-  left: -10%;
-  width: 120%;
-  height: 120%;
+  top: -6%;
+  left: -6%;
+  width: 112%;
+  height: 112%;
   object-fit: cover;
-  filter: blur(24px) brightness(0.65);
-  transform: translateZ(0);
+  opacity: 0.45;
+  transform: scale(1.06) translateZ(0);
   pointer-events: none;
 }
 

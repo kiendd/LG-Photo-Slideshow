@@ -1,6 +1,7 @@
 import type {
   FolderInfo,
-  MaxResolution,
+  ImageResolution,
+  ImageVariant,
   PhotoItem,
   Settings,
   SourceStatus
@@ -171,9 +172,16 @@ export class TvApiClient {
     return (await res.json()) as Settings;
   }
 
-  getImageUrl(photoId: string, maxResolution: MaxResolution, priority?: 'high' | 'low'): string {
-    const suffix = priority === 'low' ? '&priority=low' : '';
-    return `${this.requireBase()}/api/image/${encodeURIComponent(photoId)}?max=${maxResolution}${suffix}`;
+  getImageUrl(
+    photoId: string,
+    maxResolution: ImageResolution,
+    priority?: 'high' | 'low',
+    variant?: ImageVariant
+  ): string {
+    const params: string[] = [`max=${maxResolution}`];
+    if (priority === 'low') params.push('priority=low');
+    if (variant === 'blur') params.push('variant=blur');
+    return `${this.requireBase()}/api/image/${encodeURIComponent(photoId)}?${params.join('&')}`;
   }
 
   getQrUrl(): string {
