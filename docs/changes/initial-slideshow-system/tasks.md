@@ -59,7 +59,7 @@ change: initial-slideshow-system
   - Requirements: REQ-TV-SLIDESHOW-001, REQ-TV-SLIDESHOW-007
   - Files: create `tv-app/src/remote.ts`, create `tv-app/src/ui-setup.ts`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: viết test ánh xạ mã phím webOS (`37–40`, `13`, `461` Back, `415`/`19` Play-Pause, `457` Info) theo từng trạng thái màn hình (đang chiếu, mở menu, đang thiết lập IP) → chạy thấy fail → implement `tv-app/src/remote.ts` và `tv-app/src/ui-setup.ts` → chạy xanh → commit
-- [ ] 4.2 Xây dựng thanh điều khiển nhanh, bảng Cài đặt trên TV, hộp thoại QR và xác nhận thoát — verify: `npx vitest run tests/tv/remote-overlay.test.ts`
+- [x] 4.2 Xây dựng thanh điều khiển nhanh, bảng Cài đặt trên TV, hộp thoại QR và xác nhận thoát — verify: `npx vitest run tests/tv/remote-overlay.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-007, REQ-SETTINGS-SYNC-002, REQ-SETTINGS-SYNC-003
   - Files: create `tv-app/src/ui-controls.ts`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: viết test cho thanh điều khiển nhanh (tạm dừng/tiếp tục, chuyển nhanh bố cục, mở cài đặt, mở QR), cập nhật đầy đủ cấu hình qua Remote overlay và hành vi bấm `Back` (đóng overlay hoặc mở xác nhận thoát) → chạy thấy fail → implement `tv-app/src/ui-controls.ts` → chạy xanh → commit

@@ -1,0 +1,435 @@
+import type {
+  FitMode,
+  FolderInfo,
+  GapSize,
+  LayoutMode,
+  MaxResolution,
+  Settings,
+  SortOrder,
+  TransitionType
+} from '../../shared/types.js';
+import { focusFirst } from './remote.js';
+
+export const LAYOUT_ORDER: LayoutMode[] = ['smart-auto', 'single', 'pair', 'trio', 'grid4', 'mix'];
+const FIT_ORDER: FitMode[] = ['fit-blur', 'fit-black', 'fill'];
+const GAP_ORDER: GapSize[] = ['none', 'thin', 'medium'];
+const TRANSITION_ORDER: TransitionType[] = ['fade', 'slide', 'push', 'cross-zoom', 'cut', 'random'];
+const SORT_ORDER: SortOrder[] = ['random', 'name-asc', 'name-desc', 'date-desc', 'date-asc'];
+const SLIDE_DURATIONS: number[] = [5, 10, 15, 30, 60];
+const TRANSITION_DURATIONS: number[] = [0.5, 0.8, 1.0, 1.5, 2.0];
+const MAX_RES_ORDER: MaxResolution[] = [1920, 3840];
+
+const LABELS: Record<string, string> = {
+  'smart-auto': 'Smart Auto',
+  single: '1 ảnh',
+  pair: '2 ảnh song song',
+  trio: '3 ảnh (1+2)',
+  grid4: 'Lưới 4 ảnh (2×2)',
+  mix: 'Mix ngẫu nhiên',
+  'fit-blur': 'Fit nền mờ',
+  'fit-black': 'Fit nền đen',
+  fill: 'Fill (cắt vừa)',
+  none: 'Không viền',
+  thin: 'Mảnh',
+  medium: 'Vừa',
+  fade: 'Fade',
+  slide: 'Slide',
+  push: 'Push',
+  'cross-zoom': 'Cross-Zoom',
+  cut: 'Cut',
+  random: 'Ngẫu nhiên',
+  'name-asc': 'Tên (A→Z)',
+  'name-desc': 'Tên (Z→A)',
+  'date-asc': 'Ngày chụp (cũ→mới)',
+  'date-desc': 'Ngày chụp (mới→cũ)'
+};
+
+export function cycleOptionValue<T>(options: T[], current: T): T {
+  const idx = options.indexOf(current);
+  if (idx === -1) return options[0];
+  return options[(idx + 1) % options.length];
+}
+
+export function cycleNextLayout(current: LayoutMode): LayoutMode {
+  return cycleOptionValue(LAYOUT_ORDER, current);
+}
+
+export function toggleFolderSelection(selected: string[], folderPath: string): string[] {
+  if (selected.indexOf(folderPath) >= 0) {
+    return selected.filter((f) => f !== folderPath);
+  }
+  return [...selected, folderPath];
+}
+
+export function formatSettingDisplay(key: string, value: unknown): string {
+  if (key === 'maxResolution') {
+    return value === 3840 ? '4K (3840px)' : '1080p (1920px)';
+  }
+  if (key === 'slideDurationSec') {
+    return `${String(value)} giây`;
+  }
+  if (key === 'transitionDurationSec') {
+    return `${String(value)}s`;
+  }
+  if (typeof value === 'boolean') {
+    return value ? 'Bật' : 'Tắt';
+  }
+  return LABELS[String(value)] ?? String(value);
+}
+
+export interface TvControlsElements {
+  quickBar: HTMLElement;
+  settingsOverlay: HTMLElement;
+  qrModal: HTMLElement;
+  exitModal: HTMLElement;
+}
+
+export interface TvControlsCallbacks {
+  getSettings: () => Settings;
+  getFolders: () => FolderInfo[];
+  isPaused: () => boolean;
+  getQrImageUrl: () => string;
+  getConfigUrl: () => string;
+  onTogglePause: () => void;
+  onUpdateSettings: (patch: Partial<Settings>) => void;
+  onOpenSettings: () => void;
+  onOpenQr: () => void;
+  onOpenServerSetup: () => void;
+  onCloseAll: () => void;
+  onExitApp: () => void;
+}
+
+export class TvControlsUi {
+  private readonly els: TvControlsElements;
+  private readonly cb: TvControlsCallbacks;
+  private settingsOpen = false;
+
+  constructor(els: TvControlsElements, cb: TvControlsCallbacks) {
+    this.els = els;
+    this.cb = cb;
+  }
+
+  hideAll(): void {
+    this.settingsOpen = false;
+    this.els.quickBar.classList.add('hidden');
+    this.els.settingsOverlay.classList.add('hidden');
+    this.els.qrModal.classList.add('hidden');
+    this.els.exitModal.classList.add('hidden');
+  }
+
+  showQuickBar(): void {
+    this.hideAll();
+    const s = this.cb.getSettings();
+    const bar = this.els.quickBar;
+    bar.innerHTML = '';
+
+    const items: Array<{ label: string; primary?: boolean; onClick: () => void }> = [
+      {
+        label: this.cb.isPaused() ? '▶ Tiếp tục' : '❚❚ Tạm dừng',
+        primary: true,
+        onClick: () => {
+          this.cb.onTogglePause();
+          this.showQuickBar();
+        }
+      },
+      {
+        label: `Bố cục: ${formatSettingDisplay('layoutMode', s.layoutMode)}`,
+        onClick: () => {
+          this.cb.onUpdateSettings({ layoutMode: cycleNextLayout(s.layoutMode) });
+          this.showQuickBar();
+        }
+      },
+      { label: 'Cài đặt', onClick: () => this.cb.onOpenSettings() },
+      { label: 'Mã QR', onClick: () => this.cb.onOpenQr() },
+      { label: 'Đổi Server', onClick: () => this.cb.onOpenServerSetup() },
+      { label: 'Đóng', onClick: () => this.cb.onCloseAll() }
+    ];
+
+    for (const item of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = item.primary ? 'tv-btn primary' : 'tv-btn';
+      btn.textContent = item.label;
+      btn.setAttribute('data-focusable', 'true');
+      btn.onclick = item.onClick;
+      bar.appendChild(btn);
+    }
+
+    bar.classList.remove('hidden');
+    focusFirst(bar);
+  }
+
+  isSettingsOpen(): boolean {
+    return this.settingsOpen;
+  }
+
+  showSettingsOverlay(): void {
+    this.hideAll();
+    this.settingsOpen = true;
+    this.renderSettingsContents(false);
+    this.els.settingsOverlay.classList.remove('hidden');
+    focusFirst(this.els.settingsOverlay);
+  }
+
+  refreshSettingsIfOpen(): void {
+    if (this.settingsOpen) {
+      const activeIdx = this.getFocusedIndex(this.els.settingsOverlay);
+      this.renderSettingsContents(true);
+      this.focusByIndex(this.els.settingsOverlay, activeIdx);
+    }
+  }
+
+  private getFocusedIndex(container: HTMLElement): number {
+    const items = Array.prototype.slice.call(
+      container.querySelectorAll('[data-focusable="true"]')
+    ) as HTMLElement[];
+    return items.indexOf(document.activeElement as HTMLElement);
+  }
+
+  private focusByIndex(container: HTMLElement, idx: number): void {
+    const items = Array.prototype.slice.call(
+      container.querySelectorAll('[data-focusable="true"]')
+    ) as HTMLElement[];
+    if (items.length === 0) return;
+    const safeIdx = idx >= 0 && idx < items.length ? idx : 0;
+    items[safeIdx].focus();
+  }
+
+  private renderSettingsContents(preserveFocus: boolean): void {
+    const container = this.els.settingsOverlay;
+    const s = this.cb.getSettings();
+    const folders = this.cb.getFolders();
+
+    container.innerHTML = '';
+    const card = document.createElement('div');
+    card.className = 'modal-card';
+
+    const title = document.createElement('h2');
+    title.textContent = 'Cài đặt trình chiếu';
+    card.appendChild(title);
+
+    const sub = document.createElement('p');
+    sub.className = 'modal-subtitle';
+    sub.textContent = 'Nhấn OK để đổi giá trị, thay đổi được lưu và đồng bộ ngay lập tức.';
+    card.appendChild(sub);
+
+    const grid = document.createElement('div');
+    grid.className = 'settings-grid';
+
+    const addRow = (label: string, valueText: string, onActivate: () => void) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'setting-item';
+      btn.setAttribute('data-focusable', 'true');
+
+      const lbl = document.createElement('span');
+      lbl.className = 'setting-label';
+      lbl.textContent = label;
+
+      const val = document.createElement('span');
+      val.className = 'setting-value';
+      val.textContent = valueText;
+
+      btn.appendChild(lbl);
+      btn.appendChild(val);
+      btn.onclick = () => {
+        onActivate();
+        this.refreshSettingsIfOpen();
+      };
+      grid.appendChild(btn);
+    };
+
+    addRow('Quét thư mục con', formatSettingDisplay('includeSubfolders', s.includeSubfolders), () =>
+      this.cb.onUpdateSettings({ includeSubfolders: !s.includeSubfolders })
+    );
+    addRow('Thời gian mỗi khung', formatSettingDisplay('slideDurationSec', s.slideDurationSec), () =>
+      this.cb.onUpdateSettings({
+        slideDurationSec: cycleOptionValue(SLIDE_DURATIONS, s.slideDurationSec)
+      })
+    );
+    addRow('Thứ tự phát', formatSettingDisplay('sortOrder', s.sortOrder), () =>
+      this.cb.onUpdateSettings({ sortOrder: cycleOptionValue(SORT_ORDER, s.sortOrder) })
+    );
+    addRow('Bố cục ghép ảnh', formatSettingDisplay('layoutMode', s.layoutMode), () =>
+      this.cb.onUpdateSettings({ layoutMode: cycleNextLayout(s.layoutMode) })
+    );
+    addRow('Xử lý viền khung', formatSettingDisplay('fitMode', s.fitMode), () =>
+      this.cb.onUpdateSettings({ fitMode: cycleOptionValue(FIT_ORDER, s.fitMode) })
+    );
+    addRow('Khoảng cách viền', formatSettingDisplay('gapSize', s.gapSize), () =>
+      this.cb.onUpdateSettings({ gapSize: cycleOptionValue(GAP_ORDER, s.gapSize) })
+    );
+    addRow('Hiệu ứng chuyển cảnh', formatSettingDisplay('transitionType', s.transitionType), () =>
+      this.cb.onUpdateSettings({
+        transitionType: cycleOptionValue(TRANSITION_ORDER, s.transitionType)
+      })
+    );
+    addRow(
+      'Tốc độ chuyển cảnh',
+      formatSettingDisplay('transitionDurationSec', s.transitionDurationSec),
+      () =>
+        this.cb.onUpdateSettings({
+          transitionDurationSec: cycleOptionValue(TRANSITION_DURATIONS, s.transitionDurationSec)
+        })
+    );
+    addRow('Hiệu ứng Ken Burns', formatSettingDisplay('kenBurns', s.kenBurns), () =>
+      this.cb.onUpdateSettings({ kenBurns: !s.kenBurns })
+    );
+    addRow('Độ phân giải tối đa', formatSettingDisplay('maxResolution', s.maxResolution), () =>
+      this.cb.onUpdateSettings({ maxResolution: cycleOptionValue(MAX_RES_ORDER, s.maxResolution) })
+    );
+    addRow('Hiện đồng hồ', formatSettingDisplay('showClock', s.overlay.showClock), () =>
+      this.cb.onUpdateSettings({
+        overlay: { ...s.overlay, showClock: !s.overlay.showClock }
+      })
+    );
+    addRow('Hiện ngày chụp', formatSettingDisplay('showDate', s.overlay.showDate), () =>
+      this.cb.onUpdateSettings({
+        overlay: { ...s.overlay, showDate: !s.overlay.showDate }
+      })
+    );
+    addRow('Hiện tên album', formatSettingDisplay('showAlbum', s.overlay.showAlbum), () =>
+      this.cb.onUpdateSettings({
+        overlay: { ...s.overlay, showAlbum: !s.overlay.showAlbum }
+      })
+    );
+
+    card.appendChild(grid);
+
+    // Folder selector
+    if (folders.length > 0) {
+      const fTitle = document.createElement('p');
+      fTitle.className = 'modal-subtitle';
+      fTitle.style.marginTop = '22px';
+      fTitle.style.marginBottom = '8px';
+      fTitle.textContent = 'Thư mục nguồn (không chọn = chiếu tất cả):';
+      card.appendChild(fTitle);
+
+      const fList = document.createElement('div');
+      fList.className = 'folder-list';
+
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.className = s.folders.length === 0 ? 'folder-chip selected' : 'folder-chip';
+      allBtn.textContent = s.folders.length === 0 ? '✓ Tất cả thư mục' : 'Tất cả thư mục';
+      allBtn.setAttribute('data-focusable', 'true');
+      allBtn.onclick = () => {
+        this.cb.onUpdateSettings({ folders: [] });
+        this.refreshSettingsIfOpen();
+      };
+      fList.appendChild(allBtn);
+
+      for (const f of folders) {
+        const selected = s.folders.indexOf(f.path) >= 0;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = selected ? 'folder-chip selected' : 'folder-chip';
+        chip.textContent = `${selected ? '✓ ' : ''}${f.path} (${f.totalPhotoCount})`;
+        chip.setAttribute('data-focusable', 'true');
+        chip.onclick = () => {
+          this.cb.onUpdateSettings({ folders: toggleFolderSelection(s.folders, f.path) });
+          this.refreshSettingsIfOpen();
+        };
+        fList.appendChild(chip);
+      }
+      card.appendChild(fList);
+    }
+
+    const btnRow = document.createElement('div');
+    btnRow.className = 'btn-row';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'tv-btn primary';
+    closeBtn.textContent = 'Đóng';
+    closeBtn.setAttribute('data-focusable', 'true');
+    closeBtn.onclick = () => this.cb.onCloseAll();
+    btnRow.appendChild(closeBtn);
+    card.appendChild(btnRow);
+
+    container.appendChild(card);
+    if (!preserveFocus) {
+      focusFirst(container);
+    }
+  }
+
+  showQrModal(): void {
+    this.hideAll();
+    const container = this.els.qrModal;
+    container.innerHTML = '';
+
+    const card = document.createElement('div');
+    card.className = 'modal-card qr-box';
+
+    const title = document.createElement('h2');
+    title.textContent = 'Cấu hình bằng điện thoại';
+    card.appendChild(title);
+
+    const sub = document.createElement('p');
+    sub.className = 'modal-subtitle';
+    sub.textContent = 'Quét mã QR bằng điện thoại cùng mạng Wi-Fi / LAN để chọn thư mục và chỉnh nhanh.';
+    card.appendChild(sub);
+
+    const img = document.createElement('img');
+    img.src = `${this.cb.getQrImageUrl()}?t=${Date.now()}`;
+    img.alt = 'QR code cấu hình';
+    card.appendChild(img);
+
+    const urlText = document.createElement('div');
+    urlText.className = 'qr-url';
+    urlText.textContent = this.cb.getConfigUrl();
+    card.appendChild(urlText);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'tv-btn primary';
+    closeBtn.textContent = 'Đóng';
+    closeBtn.setAttribute('data-focusable', 'true');
+    closeBtn.onclick = () => this.cb.onCloseAll();
+    card.appendChild(closeBtn);
+
+    container.appendChild(card);
+    container.classList.remove('hidden');
+    focusFirst(container);
+  }
+
+  showExitModal(): void {
+    this.hideAll();
+    const container = this.els.exitModal;
+    container.innerHTML = '';
+
+    const card = document.createElement('div');
+    card.className = 'modal-card';
+    card.style.maxWidth = '580px';
+    card.style.textAlign = 'center';
+
+    const title = document.createElement('h2');
+    title.textContent = 'Thoát LG Slideshow?';
+    card.appendChild(title);
+
+    const row = document.createElement('div');
+    row.className = 'btn-row';
+    row.style.justifyContent = 'center';
+
+    const stayBtn = document.createElement('button');
+    stayBtn.type = 'button';
+    stayBtn.className = 'tv-btn primary';
+    stayBtn.textContent = 'Ở lại';
+    stayBtn.setAttribute('data-focusable', 'true');
+    stayBtn.onclick = () => this.cb.onCloseAll();
+
+    const exitBtn = document.createElement('button');
+    exitBtn.type = 'button';
+    exitBtn.className = 'tv-btn';
+    exitBtn.textContent = 'Thoát';
+    exitBtn.setAttribute('data-focusable', 'true');
+    exitBtn.onclick = () => this.cb.onExitApp();
+
+    row.appendChild(stayBtn);
+    row.appendChild(exitBtn);
+    card.appendChild(row);
+
+    container.appendChild(card);
+    container.classList.remove('hidden');
+    focusFirst(container);
+  }
+}

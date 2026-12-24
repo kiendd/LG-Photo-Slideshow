@@ -168,3 +168,24 @@ describe('remote controller', () => {
     expect(mapKeyToAction({ keyCode: 37, key: 'ArrowLeft' }, 'setup')).toBe('none');
   });
 });
+
+import {
+  cycleNextLayout,
+  cycleOptionValue,
+  formatSettingDisplay,
+  toggleFolderSelection
+} from '../../tv-app/src/ui-controls.js';
+
+describe('tv controls helpers', () => {
+  it('cycles layout modes, option lists, and toggles folder selections cleanly', () => {
+    expect(cycleNextLayout('smart-auto')).toBe('single');
+    expect(cycleNextLayout('mix')).toBe('smart-auto');
+    expect(cycleOptionValue([5, 10, 15, 30], 10)).toBe(15);
+    expect(cycleOptionValue([5, 10, 15, 30], 30)).toBe(5);
+    expect(toggleFolderSelection([], 'Trip')).toEqual(['Trip']);
+    expect(toggleFolderSelection(['Trip'], 'Trip')).toEqual([]);
+    expect(toggleFolderSelection(['Trip'], 'Family')).toEqual(['Trip', 'Family']);
+    expect(formatSettingDisplay('fitMode', 'fit-blur')).toBe('Fit nền mờ');
+    expect(formatSettingDisplay('maxResolution', 1920)).toBe('1080p (1920px)');
+  });
+});
