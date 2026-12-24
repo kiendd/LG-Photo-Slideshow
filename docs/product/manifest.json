@@ -57,9 +57,9 @@
       {
         "slug": "initial-slideshow-system",
         "title": "Hệ thống trình chiếu ảnh LG webOS qua Raspberry Pi 2",
-        "status": "in-progress",
+        "status": "implemented",
         "tasks_total": 15,
-        "tasks_done": 4,
+        "tasks_done": 15,
         "domains": [
           "media-server",
           "tv-slideshow",

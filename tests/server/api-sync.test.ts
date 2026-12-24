@@ -32,7 +32,7 @@ function createMockSseResponse(): ServerResponse & { chunks: string[]; ended: bo
     },
     end() {
       this.ended = true;
-      this.emit('close');
+      emitter.emit('close');
       return this;
     },
     flushHeaders() {

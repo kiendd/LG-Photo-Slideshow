@@ -1,7 +1,7 @@
 ---
 id: initial-slideshow-system
 title: Hệ thống trình chiếu ảnh LG webOS qua Raspberry Pi 2
-status: in-progress
+status: implemented
 classification: architectural
 created: 2026-12-24
 domains: [media-server, tv-slideshow, settings-sync]

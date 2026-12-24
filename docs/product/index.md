@@ -17,7 +17,7 @@ Sinh lúc: 2026-12-24
 
 | Slug | Tiêu đề | Trạng thái | Task | Miền |
 |---|---|---|---|---|
-| `initial-slideshow-system` | Hệ thống trình chiếu ảnh LG webOS qua Raspberry Pi 2 | in-progress | 4/15 | media-server, tv-slideshow, settings-sync |
+| `initial-slideshow-system` | Hệ thống trình chiếu ảnh LG webOS qua Raspberry Pi 2 | implemented | 15/15 | media-server, tv-slideshow, settings-sync |
 
 ## Thay đổi đã lưu trữ
 
