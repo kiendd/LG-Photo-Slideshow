@@ -102,3 +102,63 @@ describe('playlist ordering and collage engine', () => {
     expect(history.current()).toEqual(second);
   });
 });
+
+import {
+  buildFrameRenderSpec,
+  gapSizeToPx,
+  resolveTransition
+} from '../../tv-app/src/transitions.js';
+import { DEFAULT_SETTINGS } from '../../shared/settings-schema.js';
+
+describe('transitions and frame render spec', () => {
+  it('resolves all 6 transition types, clamps durations, and maps gap sizes', () => {
+    expect(resolveTransition('fade')).toBe('fade');
+    expect(resolveTransition('slide')).toBe('slide');
+    expect(resolveTransition('push')).toBe('push');
+    expect(resolveTransition('cross-zoom')).toBe('cross-zoom');
+    expect(resolveTransition('cut')).toBe('cut');
+    expect(['fade', 'slide', 'push', 'cross-zoom']).toContain(resolveTransition('random', () => 0.2));
+
+    expect(gapSizeToPx('none')).toBe(0);
+    expect(gapSizeToPx('thin')).toBe(6);
+    expect(gapSizeToPx('medium')).toBe(14);
+  });
+
+  it('builds render specs with independent Ken Burns, fitMode, and gap', () => {
+    const frame = {
+      layout: 'pair' as const,
+      photos: [makePhoto('a', 'portrait'), makePhoto('b', 'portrait')]
+    };
+    const spec = buildFrameRenderSpec(
+      frame,
+      {
+        ...DEFAULT_SETTINGS,
+        fitMode: 'fit-blur',
+        gapSize: 'medium',
+        transitionType: 'slide',
+        transitionDurationSec: 1.5,
+        kenBurns: true
+      },
+      (id, max) => `http://tv/api/image/${id}?max=${max}`
+    );
+
+    expect(spec.layoutClass).toBe('layout-pair');
+    expect(spec.fitMode).toBe('fit-blur');
+    expect(spec.gapPx).toBe(14);
+    expect(spec.transition).toBe('slide');
+    expect(spec.transitionDurationMs).toBe(1500);
+    expect(spec.kenBurns).toBe(true);
+    expect(spec.cells.map((c) => c.src)).toEqual([
+      'http://tv/api/image/a?max=1920',
+      'http://tv/api/image/b?max=1920'
+    ]);
+
+    const cutSpec = buildFrameRenderSpec(
+      frame,
+      { ...DEFAULT_SETTINGS, transitionType: 'cut', transitionDurationSec: 1.5, kenBurns: false },
+      (id, max) => `/api/image/${id}?max=${max}`
+    );
+    expect(cutSpec.transitionDurationMs).toBe(0);
+    expect(cutSpec.kenBurns).toBe(false);
+  });
+});

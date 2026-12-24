@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LG Slideshow</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app">
+    <div id="stage">
+      <div id="stage-a" class="stage-layer active"></div>
+      <div id="stage-b" class="stage-layer"></div>
+    </div>
+
+    <div id="empty-state" class="empty-state hidden">
+      <div class="empty-card">
+        <h1 id="empty-title">Đang chờ ảnh từ USB</h1>
+        <p id="empty-message">Hãy cắm ổ USB có ảnh vào Raspberry Pi 2 hoặc mở cài đặt để chọn thư mục.</p>
+      </div>
+    </div>
+
+    <div id="info-overlay" class="info-overlay hidden"></div>
+    <div id="status-toast" class="status-toast hidden"></div>
+
+    <div id="setup-screen" class="fullscreen-modal hidden"></div>
+    <div id="quick-bar" class="quick-bar hidden"></div>
+    <div id="settings-overlay" class="fullscreen-modal hidden"></div>
+    <div id="qr-modal" class="fullscreen-modal hidden"></div>
+    <div id="exit-modal" class="fullscreen-modal hidden"></div>
+  </div>
+  <script src="./app.js"></script>
+</body>
+</html>

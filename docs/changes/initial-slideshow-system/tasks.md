@@ -48,7 +48,7 @@ change: initial-slideshow-system
   - Requirements: REQ-TV-SLIDESHOW-003, REQ-TV-SLIDESHOW-006
   - Files: create `tv-app/src/playlist.ts`, create `tv-app/src/collage.ts`, create `tests/tv/collage-playlist.test.ts`
   - Steps: viết test kiểm tra sắp xếp theo tên/ngày chụp/ngẫu nhiên kèm lặp vô hạn, Smart Auto (ảnh ngang 1 khung, nhóm 2–3 ảnh dọc cạnh nhau), các bố cục `single`/`pair`/`trio`/`grid4`/`mix`, và lịch sử `FrameHistory` bấm lùi khôi phục chính xác tổ hợp ảnh trước đó → chạy thấy fail → implement `tv-app/src/playlist.ts` và `tv-app/src/collage.ts` → chạy xanh → commit
-- [ ] 3.3 Xây dựng bộ trình chiếu hai lớp đệm tương thích Chromium 68 với 6 hiệu ứng, Ken Burns và xử lý viền — verify: `npx vitest run tests/tv/collage-playlist.test.ts`
+- [x] 3.3 Xây dựng bộ trình chiếu hai lớp đệm tương thích Chromium 68 với 6 hiệu ứng, Ken Burns và xử lý viền — verify: `npx vitest run tests/tv/collage-playlist.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-002, REQ-TV-SLIDESHOW-003, REQ-TV-SLIDESHOW-004, REQ-TV-SLIDESHOW-005
   - Files: create `tv-app/src/transitions.ts`, create `tv-app/public/index.html`, create `tv-app/public/styles.css`, modify `tests/tv/collage-playlist.test.ts`
   - Steps: thêm test kiểm tra ánh xạ chế độ chuyển cảnh (`fade`, `slide`, `push`, `cross-zoom`, `cut`, `random`), thời lượng `0.5–2s`, bật/tắt độc lập Ken Burns, chế độ viền (`fit-blur`, `fit-black`, `fill`) và kích thước `grid-gap` → chạy thấy fail → implement `tv-app/src/transitions.ts`, `tv-app/public/index.html` và `tv-app/public/styles.css` (chỉ dùng CSS Grid `grid-gap`, `filter: blur()`, `transform`/`opacity`) → chạy xanh → commit
