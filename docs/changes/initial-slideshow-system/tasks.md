@@ -10,7 +10,7 @@ change: initial-slideshow-system
   - Requirements: REQ-SETTINGS-SYNC-001
   - Files: create `package.json`, create `tsconfig.json`, create `shared/types.ts`, create `shared/settings-schema.ts`, create `tests/shared/settings-schema.test.ts`
   - Steps: khởi tạo `package.json` và `tsconfig.json` → viết test kiểm tra giá trị mặc định và chuẩn hoá giá trị biên (thời lượng slide, tốc độ chuyển cảnh `0.5–2s`, bố cục, xử lý viền, hiệu ứng, độ phân giải `1920|3840`) → chạy thấy fail → implement `shared/types.ts` và `shared/settings-schema.ts` → chạy xanh → commit
-- [ ] 1.2 Xây dựng bộ đọc kích thước và siêu dữ liệu EXIF nhị phân không phụ thuộc — verify: `npx vitest run tests/server/exif.test.ts`
+- [x] 1.2 Xây dựng bộ đọc kích thước và siêu dữ liệu EXIF nhị phân không phụ thuộc — verify: `npx vitest run tests/server/exif.test.ts`
   - Requirements: REQ-MEDIA-SERVER-002, REQ-MEDIA-SERVER-005
   - Files: create `server/src/exif.ts`, create `tests/server/exif.test.ts`
   - Steps: viết test với ảnh mẫu JPG (có cờ EXIF Orientation 1/3/6/8 và `DateTimeOriginal`), PNG, WebP và buffer hỏng → chạy thấy fail → implement parser đọc tối đa `64KB` đầu tệp trong `server/src/exif.ts` trả về width/height sau xoay, hướng `portrait`/`landscape` và ngày chụp → chạy xanh → commit
