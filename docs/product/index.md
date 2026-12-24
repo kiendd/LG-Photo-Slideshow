@@ -17,6 +17,7 @@ Sinh lúc: 2026-12-24
 
 | Slug | Tiêu đề | Trạng thái | Task | Miền |
 |---|---|---|---|---|
+| `compact-split-overlay` | Tách riêng đồng hồ và dòng thông tin ảnh sát hai góc dưới màn hình TV | planned | 0/1 | tv-slideshow |
 | `initial-slideshow-system` | Hệ thống trình chiếu ảnh LG webOS qua Raspberry Pi 2 | implemented | 15/15 | media-server, tv-slideshow, settings-sync |
 | `server-layout-planner` | Lập kế hoạch bố cục ghép ảnh thông minh trên Media Server | implemented | 3/3 | media-server, tv-slideshow |
 | `smooth-tv-transitions` | Khắc phục giật lag khi chuyển cảnh và tối ưu độ mượt slideshow trên TV LG | implemented | 4/4 | tv-slideshow, media-server, settings-sync |

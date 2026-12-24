@@ -55,6 +55,16 @@
   "changes": {
     "active": [
       {
+        "slug": "compact-split-overlay",
+        "title": "Tách riêng đồng hồ và dòng thông tin ảnh sát hai góc dưới màn hình TV",
+        "status": "planned",
+        "tasks_total": 1,
+        "tasks_done": 0,
+        "domains": [
+          "tv-slideshow"
+        ]
+      },
+      {
         "slug": "initial-slideshow-system",
         "title": "Hệ thống trình chiếu ảnh LG webOS qua Raspberry Pi 2",
         "status": "implemented",
