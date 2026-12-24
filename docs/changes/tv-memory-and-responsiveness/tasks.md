@@ -21,7 +21,7 @@ change: tv-memory-and-responsiveness
   - Requirements: REQ-TV-SLIDESHOW-012, REQ-TV-SLIDESHOW-013
   - Files: modify `tv-app/src/remote.ts`, modify `tv-app/src/overlay.ts`, modify `tv-app/src/main.ts`, modify `tv-app/public/styles.css`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: viết test cho điều hướng 2 chiều `moveFocus2D` (hàng/cột), bảo toàn node DOM của `InfoOverlayController` khi cập nhật giây, và tách trạng thái `menuPaused` vs `manualPaused` → chạy thấy fail → implement trong `remote.ts`, `overlay.ts`, `main.ts`, `styles.css` → chạy xanh → commit
-- [ ] 2.3 Xác minh tương thích Chromium 68 (không còn CSS blur nặng) và đóng gói `.ipk` mới — verify: `npm run build && npm run package:ipk && npx vitest run tests/packaging/ipk-chrome68.test.ts`
+- [x] 2.3 Xác minh tương thích Chromium 68 (không còn CSS blur nặng) và đóng gói `.ipk` mới — verify: `npm run build && npm run package:ipk && npx vitest run tests/packaging/ipk-chrome68.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-010, REQ-TV-SLIDESHOW-011
   - Files: modify `tests/packaging/ipk-chrome68.test.ts`
   - Steps: thêm kiểm tra `dist/tv-app/styles.css` không chứa `filter: blur(` và build/đóng gói `.ipk` hợp lệ → chạy xác nhận xanh toàn bộ suite → commit

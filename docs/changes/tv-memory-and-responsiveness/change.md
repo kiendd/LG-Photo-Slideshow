@@ -1,7 +1,7 @@
 ---
 id: tv-memory-and-responsiveness
 title: Tối ưu quản lý bộ nhớ và độ nhạy điều khiển trên TV LG webOS
-status: in-progress
+status: implemented
 classification: architectural
 created: 2026-12-24
 domains: [media-server, tv-slideshow]

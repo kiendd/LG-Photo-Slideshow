@@ -67,8 +67,9 @@ describe('Chromium 68 build and webOS .ipk packaging', () => {
     expect(js).not.toContain('?.');
     expect(js).not.toContain('??');
 
-    // Chromium 68 CSS restrictions
+    // Chromium 68 CSS restrictions & zero real-time blur on TV GPU
     expect(css).not.toMatch(/backdrop-filter\s*:/i);
+    expect(css).not.toMatch(/filter\s*:\s*blur\(/i);
     expect(css).not.toMatch(/aspect-ratio\s*:/i);
     expect(css).not.toMatch(/(?<!grid-)gap\s*:/i);
     expect(css).toContain('grid-gap:');
