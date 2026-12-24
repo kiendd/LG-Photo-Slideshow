@@ -6,7 +6,7 @@ change: initial-slideshow-system
 
 ## 1. Shared Schema & USB Media Core
 
-- [ ] 1.1 Khởi tạo dự án TypeScript/Vitest và schema cấu hình dùng chung — verify: `npx vitest run tests/shared/settings-schema.test.ts`
+- [x] 1.1 Khởi tạo dự án TypeScript/Vitest và schema cấu hình dùng chung — verify: `npx vitest run tests/shared/settings-schema.test.ts`
   - Requirements: REQ-SETTINGS-SYNC-001
   - Files: create `package.json`, create `tsconfig.json`, create `shared/types.ts`, create `shared/settings-schema.ts`, create `tests/shared/settings-schema.test.ts`
   - Steps: khởi tạo `package.json` và `tsconfig.json` → viết test kiểm tra giá trị mặc định và chuẩn hoá giá trị biên (thời lượng slide, tốc độ chuyển cảnh `0.5–2s`, bố cục, xử lý viền, hiệu ứng, độ phân giải `1920|3840`) → chạy thấy fail → implement `shared/types.ts` và `shared/settings-schema.ts` → chạy xanh → commit

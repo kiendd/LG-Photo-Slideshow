@@ -1,0 +1,176 @@
+import type {
+  FitMode,
+  GapSize,
+  LayoutMode,
+  MaxResolution,
+  OverlaySettings,
+  Settings,
+  SortOrder,
+  TransitionType
+} from './types.js';
+
+const LAYOUT_MODES: ReadonlySet<LayoutMode> = new Set([
+  'smart-auto',
+  'single',
+  'pair',
+  'trio',
+  'grid4',
+  'mix'
+]);
+
+const FIT_MODES: ReadonlySet<FitMode> = new Set(['fit-blur', 'fit-black', 'fill']);
+
+const GAP_SIZES: ReadonlySet<GapSize> = new Set(['none', 'thin', 'medium']);
+
+const TRANSITION_TYPES: ReadonlySet<TransitionType> = new Set([
+  'fade',
+  'slide',
+  'push',
+  'cross-zoom',
+  'cut',
+  'random'
+]);
+
+const SORT_ORDERS: ReadonlySet<SortOrder> = new Set([
+  'name-asc',
+  'name-desc',
+  'date-asc',
+  'date-desc',
+  'random'
+]);
+
+const MAX_RESOLUTIONS: ReadonlySet<MaxResolution> = new Set([1920, 3840]);
+
+export const DEFAULT_SETTINGS: Settings = {
+  folders: [],
+  includeSubfolders: true,
+  slideDurationSec: 10,
+  sortOrder: 'random',
+  layoutMode: 'smart-auto',
+  fitMode: 'fit-blur',
+  gapSize: 'thin',
+  transitionType: 'fade',
+  transitionDurationSec: 1.0,
+  kenBurns: false,
+  overlay: {
+    showClock: true,
+    showDate: true,
+    showAlbum: true
+  },
+  maxResolution: 1920
+};
+
+function cloneSettings(source: Settings): Settings {
+  return {
+    ...source,
+    folders: [...source.folders],
+    overlay: { ...source.overlay }
+  };
+}
+
+function clamp(value: number, min: number, max: number): number {
+  if (value < min) return min;
+  if (value > max) return max;
+  return value;
+}
+
+function sanitizeFolderPath(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const normalized = raw.replace(/\\/g, '/').trim().replace(/^\/+|\/+$/g, '');
+  if (!normalized) return null;
+  const segments = normalized.split('/');
+  if (segments.some((seg) => seg === '' || seg === '.' || seg === '..')) {
+    return null;
+  }
+  return segments.join('/');
+}
+
+function normalizeFolders(raw: unknown, fallback: string[]): string[] {
+  if (!Array.isArray(raw)) return [...fallback];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    const cleaned = sanitizeFolderPath(item);
+    if (cleaned && !seen.has(cleaned)) {
+      seen.add(cleaned);
+      out.push(cleaned);
+    }
+  }
+  return out;
+}
+
+function normalizeOverlay(raw: unknown, fallback: OverlaySettings): OverlaySettings {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return { ...fallback };
+  }
+  const obj = raw as Record<string, unknown>;
+  return {
+    showClock: typeof obj.showClock === 'boolean' ? obj.showClock : fallback.showClock,
+    showDate: typeof obj.showDate === 'boolean' ? obj.showDate : fallback.showDate,
+    showAlbum: typeof obj.showAlbum === 'boolean' ? obj.showAlbum : fallback.showAlbum
+  };
+}
+
+export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTINGS): Settings {
+  const fallback = cloneSettings(base);
+  if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+    return fallback;
+  }
+  const raw = input as Record<string, unknown>;
+
+  const slideDurationSec =
+    typeof raw.slideDurationSec === 'number' && Number.isFinite(raw.slideDurationSec)
+      ? clamp(Math.round(raw.slideDurationSec), 3, 3600)
+      : fallback.slideDurationSec;
+
+  const transitionDurationSec =
+    typeof raw.transitionDurationSec === 'number' && Number.isFinite(raw.transitionDurationSec)
+      ? Math.round(clamp(raw.transitionDurationSec, 0.5, 2.0) * 100) / 100
+      : fallback.transitionDurationSec;
+
+  const layoutMode =
+    typeof raw.layoutMode === 'string' && LAYOUT_MODES.has(raw.layoutMode as LayoutMode)
+      ? (raw.layoutMode as LayoutMode)
+      : fallback.layoutMode;
+
+  const fitMode =
+    typeof raw.fitMode === 'string' && FIT_MODES.has(raw.fitMode as FitMode)
+      ? (raw.fitMode as FitMode)
+      : fallback.fitMode;
+
+  const gapSize =
+    typeof raw.gapSize === 'string' && GAP_SIZES.has(raw.gapSize as GapSize)
+      ? (raw.gapSize as GapSize)
+      : fallback.gapSize;
+
+  const transitionType =
+    typeof raw.transitionType === 'string' && TRANSITION_TYPES.has(raw.transitionType as TransitionType)
+      ? (raw.transitionType as TransitionType)
+      : fallback.transitionType;
+
+  const sortOrder =
+    typeof raw.sortOrder === 'string' && SORT_ORDERS.has(raw.sortOrder as SortOrder)
+      ? (raw.sortOrder as SortOrder)
+      : fallback.sortOrder;
+
+  const maxResolution =
+    typeof raw.maxResolution === 'number' && MAX_RESOLUTIONS.has(raw.maxResolution as MaxResolution)
+      ? (raw.maxResolution as MaxResolution)
+      : fallback.maxResolution;
+
+  return {
+    folders: normalizeFolders(raw.folders, fallback.folders),
+    includeSubfolders:
+      typeof raw.includeSubfolders === 'boolean' ? raw.includeSubfolders : fallback.includeSubfolders,
+    slideDurationSec,
+    sortOrder,
+    layoutMode,
+    fitMode,
+    gapSize,
+    transitionType,
+    transitionDurationSec,
+    kenBurns: typeof raw.kenBurns === 'boolean' ? raw.kenBurns : fallback.kenBurns,
+    overlay: normalizeOverlay(raw.overlay, fallback.overlay),
+    maxResolution
+  };
+}
