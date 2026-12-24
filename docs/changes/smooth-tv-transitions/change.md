@@ -1,7 +1,7 @@
 ---
 id: smooth-tv-transitions
 title: Khắc phục giật lag khi chuyển cảnh và tối ưu độ mượt slideshow trên TV LG
-status: in-progress
+status: implemented
 classification: architectural
 created: 2026-12-24
 domains: [tv-slideshow, media-server, settings-sync]

@@ -19,7 +19,7 @@ Sinh lúc: 2026-12-24
 |---|---|---|---|---|
 | `initial-slideshow-system` | Hệ thống trình chiếu ảnh LG webOS qua Raspberry Pi 2 | implemented | 15/15 | media-server, tv-slideshow, settings-sync |
 | `server-layout-planner` | Lập kế hoạch bố cục ghép ảnh thông minh trên Media Server | implemented | 3/3 | media-server, tv-slideshow |
-| `smooth-tv-transitions` | Khắc phục giật lag khi chuyển cảnh và tối ưu độ mượt slideshow trên TV LG | planned | 0/4 | tv-slideshow, media-server, settings-sync |
+| `smooth-tv-transitions` | Khắc phục giật lag khi chuyển cảnh và tối ưu độ mượt slideshow trên TV LG | implemented | 4/4 | tv-slideshow, media-server, settings-sync |
 | `tv-memory-and-responsiveness` | Tối ưu quản lý bộ nhớ và độ nhạy điều khiển trên TV LG webOS | implemented | 4/4 | media-server, tv-slideshow |
 | `tv-ux-duration-location` | Nút mở Cài đặt trực quan, thời gian khung ngẫu nhiên và hiển thị địa điểm/ngày giờ chụp | planned | 0/3 | media-server, tv-slideshow, settings-sync |
 

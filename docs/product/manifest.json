@@ -80,9 +80,9 @@
       {
         "slug": "smooth-tv-transitions",
         "title": "Khắc phục giật lag khi chuyển cảnh và tối ưu độ mượt slideshow trên TV LG",
-        "status": "planned",
+        "status": "implemented",
         "tasks_total": 4,
-        "tasks_done": 0,
+        "tasks_done": 4,
         "domains": [
           "tv-slideshow",
           "media-server",
