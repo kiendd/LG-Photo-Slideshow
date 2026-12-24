@@ -438,6 +438,29 @@ body {
   margin-left: 16px;
 }
 
+/* Floating launcher buttons for Magic Remote pointer/touch */
+.floating-controls {
+  position: fixed;
+  top: 28px;
+  right: 36px;
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  transition: opacity 240ms ease;
+}
+
+.floating-controls button + button {
+  margin-left: 12px;
+}
+
+.floating-btn {
+  padding: 12px 22px;
+  font-size: 20px;
+  border-radius: 999px;
+  background-color: rgba(17, 24, 39, 0.88);
+  border-color: rgba(96, 165, 250, 0.55);
+}
+
 /* Focusable controls for D-pad & Magic Remote */
 .tv-btn {
   appearance: none;

@@ -1,4 +1,8 @@
-import { DEFAULT_SETTINGS, normalizeSettings } from '../../shared/settings-schema.js';
+import {
+  DEFAULT_SETTINGS,
+  normalizeSettings,
+  resolveSlideDurationSec
+} from '../../shared/settings-schema.js';
 import type {
   FolderInfo,
   PhotoItem,
@@ -63,6 +67,10 @@ class SlideshowApp {
   private readonly keepAwake = new KeepAwakeController();
   private readonly history = new FrameHistory(200);
   private readonly appEl = getEl('app');
+  private readonly stageEl = getEl('stage');
+  private readonly floatingControlsEl = getEl('floating-controls');
+  private readonly floatingSettingsBtn = getEl('btn-floating-settings');
+  private readonly floatingMenuBtn = getEl('btn-floating-menu');
   private readonly emptyState = getEl('empty-state');
   private readonly emptyTitle = getEl('empty-title');
   private readonly emptyMessage = getEl('empty-message');
@@ -81,8 +89,11 @@ class SlideshowApp {
   private readonly pauseState = new PauseCoordinator();
   private slideTimer: number | null = null;
   private slideDeadlineMs: number | null = null;
+  private currentFrameDurationSec = 10;
   private currentSlideTotalMs = 0;
   private remainingMsWhenPaused: number | null = null;
+  private floatingHideTimer: number | null = null;
+  private startupHintShown = false;
   private frameSeq = 0;
   private renderInFlight = false;
   private disconnectEvents: (() => void) | null = null;
@@ -155,6 +166,35 @@ class SlideshowApp {
   init(): void {
     this.overlay.start();
     window.addEventListener('keydown', (e) => this.handleKeyDown(e));
+    window.addEventListener('mousemove', () => {
+      if (this.uiMode === 'playing') {
+        this.revealFloatingControls();
+      }
+    });
+    this.stageEl.addEventListener('click', () => {
+      if (this.uiMode !== 'playing') return;
+      this.hideFloatingControls();
+      this.enterMenuPause();
+      this.uiMode = 'menu';
+      this.lastKnownModal = getEl('quick-bar');
+      this.controlsUi.showQuickBar();
+    });
+    this.floatingSettingsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.hideFloatingControls();
+      this.enterMenuPause();
+      this.uiMode = 'menu';
+      this.lastKnownModal = getEl('settings-overlay');
+      this.controlsUi.showSettingsOverlay();
+    });
+    this.floatingMenuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.hideFloatingControls();
+      this.enterMenuPause();
+      this.uiMode = 'menu';
+      this.lastKnownModal = getEl('quick-bar');
+      this.controlsUi.showQuickBar();
+    });
 
     const initialUrl = detectDefaultServerUrl(window.localStorage, window.location);
     if (!initialUrl) {
@@ -379,8 +419,12 @@ class SlideshowApp {
     }
 
     const key = buildFrameKey(frame, this.settings);
-    const spec = buildFrameRenderSpec(frame, this.settings, (id, max, variant) =>
-      this.api.getImageUrl(id, max, 'high', variant)
+    const frameDurationSec = resolveSlideDurationSec(this.settings);
+    this.currentFrameDurationSec = frameDurationSec;
+    const spec = buildFrameRenderSpec(
+      frame,
+      { ...this.settings, slideDurationSec: frameDurationSec },
+      (id, max, variant) => this.api.getImageUrl(id, max, 'high', variant)
     );
 
     const alreadyPrepared = this.renderer.isPrepared(key);
@@ -399,6 +443,10 @@ class SlideshowApp {
       this.renderInFlight = false;
       this.overlay.setTransitioning(false);
       this.overlay.update(frame, this.settings.overlay);
+      if (!this.startupHintShown) {
+        this.startupHintShown = true;
+        this.overlay.showToast('Bấm OK hoặc chạm màn hình để mở Cài đặt', 'info', false);
+      }
       if (startCountdown) {
         this.scheduleNextTick();
       }
@@ -521,7 +569,27 @@ class SlideshowApp {
     this.overlay.setCountdown(Math.ceil(remain / 1000), true);
   }
 
+  private revealFloatingControls(): void {
+    this.floatingControlsEl.classList.remove('hidden');
+    if (this.floatingHideTimer !== null) {
+      window.clearTimeout(this.floatingHideTimer);
+    }
+    this.floatingHideTimer = window.setTimeout(() => {
+      this.floatingHideTimer = null;
+      this.floatingControlsEl.classList.add('hidden');
+    }, 4500);
+  }
+
+  private hideFloatingControls(): void {
+    if (this.floatingHideTimer !== null) {
+      window.clearTimeout(this.floatingHideTimer);
+      this.floatingHideTimer = null;
+    }
+    this.floatingControlsEl.classList.add('hidden');
+  }
+
   private enterMenuPause(): void {
+    this.hideFloatingControls();
     const wasPaused = this.pauseState.isPaused();
     this.pauseState.enterMenu();
     this.appEl.classList.add('menu-open');
@@ -571,7 +639,7 @@ class SlideshowApp {
       return;
     }
 
-    const totalMs = Math.max(3, this.settings.slideDurationSec) * 1000;
+    const totalMs = Math.max(3, this.currentFrameDurationSec || this.settings.slideDurationSec) * 1000;
     const waitMs =
       overrideDurationMs !== undefined ? Math.max(250, Math.min(totalMs, overrideDurationMs)) : totalMs;
     const startRatio = totalMs > 0 ? Math.max(0, Math.min(1, 1 - waitMs / totalMs)) : 0;

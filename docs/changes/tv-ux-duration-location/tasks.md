@@ -17,7 +17,7 @@ change: tv-ux-duration-location
 
 ## 2. Lối vào Cài đặt trực quan, bộ đếm ngẫu nhiên từng khung & lớp phủ ngày giờ/địa điểm
 
-- [ ] 2.1 Thêm nút nổi mở Cài đặt cho Magic Remote + gợi ý khởi động, dùng thời gian ngẫu nhiên từng khung và hiển thị ngày giờ + địa điểm trên lớp phủ góc — verify: `npm run build && npm run package:ipk && npm run typecheck && npx vitest run`
+- [x] 2.1 Thêm nút nổi mở Cài đặt cho Magic Remote + gợi ý khởi động, dùng thời gian ngẫu nhiên từng khung và hiển thị ngày giờ + địa điểm trên lớp phủ góc — verify: `npm run build && npm run package:ipk && npm run typecheck && npx vitest run`
   - Requirements: REQ-TV-SLIDESHOW-020, REQ-TV-SLIDESHOW-021, REQ-TV-SLIDESHOW-022
   - Files: modify `tv-app/public/index.html`, modify `tv-app/public/styles.css`, modify `tv-app/src/overlay.ts`, modify `tv-app/src/main.ts`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: viết test kiểm tra `formatOverlayData` hiển thị `DD/MM/YYYY HH:mm`, gộp địa điểm không trùng lặp trên khung ghép nhiều ảnh và tôn trọng cờ `showLocation` → chạy thấy fail → implement trong `overlay.ts`, `index.html`, `styles.css`, `main.ts` (hiện `#floating-controls` khi di chuột/chạm, nhấp `#stage` mở thanh điều khiển, gợi ý ngắn lúc mới vào, dùng `resolveSlideDurationSec` mỗi khung) → chạy xanh toàn bộ test, `npm run build`, `npm run package:ipk` và `npm run typecheck` → commit

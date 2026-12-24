@@ -25,11 +25,15 @@ function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
 }
 
-function formatPhotoDate(iso?: string): string | null {
+function formatPhotoDateTime(iso?: string): string | null {
   if (!iso) return null;
-  const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
   if (!match) return null;
-  return `${match[3]}/${match[2]}/${match[1]}`;
+  const datePart = `${match[3]}/${match[2]}/${match[1]}`;
+  if (match[4] && match[5]) {
+    return `${datePart} ${match[4]}:${match[5]}`;
+  }
+  return datePart;
 }
 
 export interface OverlayCountdown {
@@ -47,10 +51,28 @@ export function formatOverlayData(
 
   const parts: string[] = [];
   if (frame && frame.photos.length > 0) {
-    const primary = frame.photos[0];
     if (settings.showDate) {
-      const formatted = formatPhotoDate(primary.takenAt);
-      if (formatted) parts.push(formatted);
+      const dates: string[] = [];
+      for (const p of frame.photos) {
+        const formatted = formatPhotoDateTime(p.takenAt);
+        if (formatted && dates.indexOf(formatted) === -1) {
+          dates.push(formatted);
+        }
+      }
+      if (dates.length > 0) {
+        parts.push(dates.join(' • '));
+      }
+    }
+    if (settings.showLocation) {
+      const locations: string[] = [];
+      for (const p of frame.photos) {
+        if (p.location && locations.indexOf(p.location) === -1) {
+          locations.push(p.location);
+        }
+      }
+      if (locations.length > 0) {
+        parts.push(`📍 ${locations.join(' • ')}`);
+      }
     }
     if (settings.showAlbum) {
       const albums: string[] = [];

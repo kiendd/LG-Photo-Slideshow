@@ -288,8 +288,32 @@ describe('info overlay and keep-awake', () => {
     );
     expect(full.visible).toBe(true);
     expect(full.clockText).toBe('09:05');
-    expect(full.metaText).toContain('15/08/2024');
+    expect(full.metaText).toContain('15/08/2024 14:30');
     expect(full.metaText).toContain('DaLat');
+
+    // Collage frame with multiple photos deduplicates locations and respects showLocation
+    const collageFrame = {
+      layout: 'pair' as const,
+      photos: [
+        { ...frame.photos[0], id: 'p1', location: 'Đà Lạt, Lâm Đồng' },
+        { ...frame.photos[0], id: 'p2', location: 'Đà Lạt, Lâm Đồng' },
+        { ...frame.photos[0], id: 'p3', location: 'Hội An, Quảng Nam' }
+      ]
+    };
+    const withLoc = formatOverlayData(
+      collageFrame,
+      { showClock: false, showDate: false, showAlbum: false, showLocation: true },
+      now
+    );
+    expect(withLoc.visible).toBe(true);
+    expect(withLoc.metaText).toBe('📍 Đà Lạt, Lâm Đồng • Hội An, Quảng Nam');
+
+    const noLoc = formatOverlayData(
+      collageFrame,
+      { showClock: false, showDate: false, showAlbum: false, showLocation: false },
+      now
+    );
+    expect(noLoc.visible).toBe(false);
 
     const withCountdown = formatOverlayData(
       frame,
