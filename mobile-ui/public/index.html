@@ -28,8 +28,29 @@
     <section class="card">
       <h2>Trình chiếu</h2>
       <div class="field">
+        <label for="slideDurationMode">Chế độ thời gian mỗi khung</label>
+        <select id="slideDurationMode">
+          <option value="fixed">Cố định</option>
+          <option value="random">Ngẫu nhiên theo khoảng (VD: 10–30s)</option>
+        </select>
+      </div>
+      <div class="field" id="fixed-duration-field">
         <label for="slideDurationSec">Thời gian mỗi khung (giây)</label>
         <input type="number" id="slideDurationSec" min="3" max="3600" step="1" />
+      </div>
+      <div class="field hidden" id="random-duration-fields">
+        <label>Khoảng ngẫu nhiên (giây)</label>
+        <div class="range-row">
+          <input type="number" id="slideDurationMinSec" min="3" max="3600" step="1" aria-label="Tối thiểu" />
+          <span class="range-sep">–</span>
+          <input type="number" id="slideDurationMaxSec" min="3" max="3600" step="1" aria-label="Tối đa" />
+        </div>
+        <div class="preset-row">
+          <button type="button" class="preset-btn" data-min="5" data-max="15">5–15s</button>
+          <button type="button" class="preset-btn" data-min="10" data-max="30">10–30s</button>
+          <button type="button" class="preset-btn" data-min="15" data-max="45">15–45s</button>
+          <button type="button" class="preset-btn" data-min="20" data-max="60">20–60s</button>
+        </div>
       </div>
       <div class="field">
         <label for="sortOrder">Thứ tự phát</label>
@@ -124,6 +145,10 @@
       <label class="toggle-row">
         <span>Hiện tên album / thư mục</span>
         <input type="checkbox" id="showAlbum" />
+      </label>
+      <label class="toggle-row">
+        <span>Hiện địa điểm chụp (GPS)</span>
+        <input type="checkbox" id="showLocation" />
       </label>
     </section>
 

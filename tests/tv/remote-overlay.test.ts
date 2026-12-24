@@ -245,6 +245,8 @@ describe('tv controls helpers', () => {
     expect(formatSettingDisplay('maxResolution', 1920)).toBe('1080p (1920px)');
     expect(formatSettingDisplay('performanceMode', 'balanced')).toBe('Cân bằng');
     expect(formatSettingDisplay('performanceMode', 'ultra-smooth')).toBe('Siêu mượt');
+    expect(formatSettingDisplay('slideDurationMode', 'fixed')).toBe('Cố định');
+    expect(formatSettingDisplay('slideDurationMode', 'random')).toBe('Ngẫu nhiên');
   });
 });
 
@@ -279,7 +281,11 @@ describe('info overlay and keep-awake', () => {
     };
 
     const now = new Date('2026-12-24T09:05:00');
-    const full = formatOverlayData(frame, { showClock: true, showDate: true, showAlbum: true }, now);
+    const full = formatOverlayData(
+      frame,
+      { showClock: true, showDate: true, showAlbum: true, showLocation: true },
+      now
+    );
     expect(full.visible).toBe(true);
     expect(full.clockText).toBe('09:05');
     expect(full.metaText).toContain('15/08/2024');
@@ -287,7 +293,7 @@ describe('info overlay and keep-awake', () => {
 
     const withCountdown = formatOverlayData(
       frame,
-      { showClock: true, showDate: true, showAlbum: true },
+      { showClock: true, showDate: true, showAlbum: true, showLocation: true },
       now,
       { remainingSec: 7, paused: false }
     );
@@ -295,7 +301,7 @@ describe('info overlay and keep-awake', () => {
 
     const withPaused = formatOverlayData(
       frame,
-      { showClock: false, showDate: false, showAlbum: false },
+      { showClock: false, showDate: false, showAlbum: false, showLocation: false },
       now,
       { remainingSec: 7, paused: true }
     );
@@ -304,7 +310,7 @@ describe('info overlay and keep-awake', () => {
 
     const hidden = formatOverlayData(
       frame,
-      { showClock: false, showDate: false, showAlbum: false },
+      { showClock: false, showDate: false, showAlbum: false, showLocation: false },
       now
     );
     expect(hidden.visible).toBe(false);

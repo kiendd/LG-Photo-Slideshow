@@ -7,6 +7,7 @@ import type {
   MaxResolution,
   PerformanceMode,
   Settings,
+  SlideDurationMode,
   SortOrder,
   SourceStatus,
   TransitionType
@@ -25,7 +26,12 @@ const statusBadge = byId<HTMLSpanElement>('status-badge');
 const syncNote = byId<HTMLParagraphElement>('sync-note');
 const foldersList = byId<HTMLDivElement>('folders-list');
 const includeSubfoldersEl = byId<HTMLInputElement>('includeSubfolders');
+const slideDurationModeEl = byId<HTMLSelectElement>('slideDurationMode');
+const fixedDurationField = byId<HTMLDivElement>('fixed-duration-field');
+const randomDurationFields = byId<HTMLDivElement>('random-duration-fields');
 const slideDurationEl = byId<HTMLInputElement>('slideDurationSec');
+const slideDurationMinEl = byId<HTMLInputElement>('slideDurationMinSec');
+const slideDurationMaxEl = byId<HTMLInputElement>('slideDurationMaxSec');
 const sortOrderEl = byId<HTMLSelectElement>('sortOrder');
 const maxResolutionEl = byId<HTMLSelectElement>('maxResolution');
 const layoutModeEl = byId<HTMLSelectElement>('layoutMode');
@@ -39,6 +45,7 @@ const performanceModeEl = byId<HTMLSelectElement>('performanceMode');
 const showClockEl = byId<HTMLInputElement>('showClock');
 const showDateEl = byId<HTMLInputElement>('showDate');
 const showAlbumEl = byId<HTMLInputElement>('showAlbum');
+const showLocationEl = byId<HTMLInputElement>('showLocation');
 
 function renderStatus(status: SourceStatus): void {
   if (status.state === 'ready') {
@@ -115,7 +122,13 @@ function renderFolders(): void {
 
 function renderForm(): void {
   includeSubfoldersEl.checked = settings.includeSubfolders;
+  slideDurationModeEl.value = settings.slideDurationMode;
+  const isRandom = settings.slideDurationMode === 'random';
+  fixedDurationField.classList.toggle('hidden', isRandom);
+  randomDurationFields.classList.toggle('hidden', !isRandom);
   slideDurationEl.value = String(settings.slideDurationSec);
+  slideDurationMinEl.value = String(settings.slideDurationMinSec);
+  slideDurationMaxEl.value = String(settings.slideDurationMaxSec);
   sortOrderEl.value = settings.sortOrder;
   maxResolutionEl.value = String(settings.maxResolution);
   layoutModeEl.value = settings.layoutMode;
@@ -129,6 +142,7 @@ function renderForm(): void {
   showClockEl.checked = settings.overlay.showClock;
   showDateEl.checked = settings.overlay.showDate;
   showAlbumEl.checked = settings.overlay.showAlbum;
+  showLocationEl.checked = settings.overlay.showLocation;
   renderFolders();
 }
 
@@ -166,9 +180,31 @@ function bindEvents(): void {
   includeSubfoldersEl.onchange = () => {
     void savePatch({ includeSubfolders: includeSubfoldersEl.checked });
   };
+  slideDurationModeEl.onchange = () => {
+    void savePatch({ slideDurationMode: slideDurationModeEl.value as SlideDurationMode });
+  };
   slideDurationEl.onchange = () => {
     void savePatch({ slideDurationSec: Number(slideDurationEl.value) });
   };
+  const saveRange = () => {
+    void savePatch({
+      slideDurationMinSec: Number(slideDurationMinEl.value),
+      slideDurationMaxSec: Number(slideDurationMaxEl.value)
+    });
+  };
+  slideDurationMinEl.onchange = saveRange;
+  slideDurationMaxEl.onchange = saveRange;
+  const presetBtns = document.querySelectorAll('.preset-btn');
+  for (let i = 0; i < presetBtns.length; i++) {
+    const btn = presetBtns[i] as HTMLButtonElement;
+    btn.onclick = () => {
+      void savePatch({
+        slideDurationMode: 'random',
+        slideDurationMinSec: Number(btn.dataset.min ?? 10),
+        slideDurationMaxSec: Number(btn.dataset.max ?? 30)
+      });
+    };
+  }
   sortOrderEl.onchange = () => {
     void savePatch({ sortOrder: sortOrderEl.value as SortOrder });
   };
@@ -204,13 +240,15 @@ function bindEvents(): void {
       overlay: {
         showClock: showClockEl.checked,
         showDate: showDateEl.checked,
-        showAlbum: showAlbumEl.checked
+        showAlbum: showAlbumEl.checked,
+        showLocation: showLocationEl.checked
       }
     });
   };
   showClockEl.onchange = saveOverlay;
   showDateEl.onchange = saveOverlay;
   showAlbumEl.onchange = saveOverlay;
+  showLocationEl.onchange = saveOverlay;
 }
 
 function subscribeSse(): void {

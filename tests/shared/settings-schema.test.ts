@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, normalizeSettings } from '../../shared/settings-schema.js';
+import {
+  DEFAULT_SETTINGS,
+  normalizeSettings,
+  resolveSlideDurationSec
+} from '../../shared/settings-schema.js';
 
 describe('settings schema', () => {
   it('returns default settings when given empty or invalid input', () => {
@@ -78,17 +82,22 @@ describe('settings schema', () => {
   it('merges partial overlay settings against base settings without mutating defaults', () => {
     const merged = normalizeSettings(
       { overlay: { showClock: true, showAlbum: false } },
-      { ...DEFAULT_SETTINGS, overlay: { showClock: false, showDate: true, showAlbum: true } }
+      {
+        ...DEFAULT_SETTINGS,
+        overlay: { showClock: false, showDate: true, showAlbum: true, showLocation: true }
+      }
     );
     expect(merged.overlay).toEqual({
       showClock: true,
       showDate: true,
-      showAlbum: false
+      showAlbum: false,
+      showLocation: true
     });
     expect(DEFAULT_SETTINGS.overlay).toEqual({
       showClock: true,
       showDate: true,
-      showAlbum: true
+      showAlbum: true,
+      showLocation: true
     });
   });
 
@@ -110,5 +119,44 @@ describe('settings schema', () => {
     const legacy = normalizeSettings({ slideDurationSec: 12, layoutMode: 'pair' });
     expect(legacy.slideDurationSec).toBe(12);
     expect(legacy.performanceMode).toBe('balanced');
+    expect(legacy.slideDurationMode).toBe('fixed');
+    expect(legacy.slideDurationMinSec).toBe(10);
+    expect(legacy.slideDurationMaxSec).toBe(30);
+    expect(legacy.overlay.showLocation).toBe(true);
+  });
+
+  it('normalizes random duration range with min<=max swap and resolves per-frame durations', () => {
+    const swapped = normalizeSettings({
+      slideDurationMode: 'random',
+      slideDurationMinSec: 40,
+      slideDurationMaxSec: 12
+    });
+    expect(swapped.slideDurationMode).toBe('random');
+    expect(swapped.slideDurationMinSec).toBe(12);
+    expect(swapped.slideDurationMaxSec).toBe(40);
+
+    const clamped = normalizeSettings({
+      slideDurationMode: 'random',
+      slideDurationMinSec: 1,
+      slideDurationMaxSec: 9999
+    });
+    expect(clamped.slideDurationMinSec).toBe(3);
+    expect(clamped.slideDurationMaxSec).toBe(3600);
+
+    expect(
+      resolveSlideDurationSec({ ...DEFAULT_SETTINGS, slideDurationMode: 'fixed', slideDurationSec: 17 })
+    ).toBe(17);
+
+    const randomBase = {
+      ...DEFAULT_SETTINGS,
+      slideDurationMode: 'random' as const,
+      slideDurationMinSec: 10,
+      slideDurationMaxSec: 30
+    };
+    expect(resolveSlideDurationSec(randomBase, () => 0)).toBe(10);
+    expect(resolveSlideDurationSec(randomBase, () => 0.9999)).toBe(30);
+    const mid = resolveSlideDurationSec(randomBase, () => 0.5);
+    expect(mid).toBeGreaterThanOrEqual(10);
+    expect(mid).toBeLessThanOrEqual(30);
   });
 });

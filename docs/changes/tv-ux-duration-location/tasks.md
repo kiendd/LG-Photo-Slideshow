@@ -6,7 +6,7 @@ change: tv-ux-duration-location
 
 ## 1. Schema thời gian ngẫu nhiên, EXIF GPS & Hybrid Geocoder
 
-- [ ] 1.1 Bổ sung chế độ thời gian cố định/ngẫu nhiên (min–max), tuỳ chọn hiện địa điểm và đồng bộ UI TV + /config — verify: `npx vitest run tests/shared/settings-schema.test.ts tests/server/api-sync.test.ts tests/tv/remote-overlay.test.ts`
+- [x] 1.1 Bổ sung chế độ thời gian cố định/ngẫu nhiên (min–max), tuỳ chọn hiện địa điểm và đồng bộ UI TV + /config — verify: `npx vitest run tests/shared/settings-schema.test.ts tests/server/api-sync.test.ts tests/tv/remote-overlay.test.ts`
   - Requirements: REQ-SETTINGS-SYNC-006, REQ-TV-SLIDESHOW-021
   - Files: modify `shared/types.ts`, modify `shared/settings-schema.ts`, modify `tv-app/src/ui-controls.ts`, modify `mobile-ui/public/index.html`, modify `mobile-ui/src/main.ts`, modify `tests/shared/settings-schema.test.ts`, modify `tests/server/api-sync.test.ts`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: viết test kiểm tra chuẩn hoá `slideDurationMode`, hoán đổi `min > max`, `resolveSlideDurationSec`, tương thích ngược cấu hình cũ, đồng bộ `/api/settings` + HTML `/config` và nhãn TV → chạy thấy fail → implement trong `types.ts`, `settings-schema.ts`, `ui-controls.ts`, `mobile-ui` → chạy xanh → commit

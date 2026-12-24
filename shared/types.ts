@@ -8,6 +8,13 @@ export type TransitionType = 'fade' | 'slide' | 'push' | 'cross-zoom' | 'cut' | 
 
 export type PerformanceMode = 'balanced' | 'ultra-smooth';
 
+export type SlideDurationMode = 'fixed' | 'random';
+
+export interface GpsCoords {
+  lat: number;
+  lon: number;
+}
+
 export type SortOrder = 'name-asc' | 'name-desc' | 'date-asc' | 'date-desc' | 'random';
 
 export type MaxResolution = 1920 | 3840;
@@ -22,12 +29,16 @@ export interface OverlaySettings {
   showClock: boolean;
   showDate: boolean;
   showAlbum: boolean;
+  showLocation: boolean;
 }
 
 export interface Settings {
   folders: string[];
   includeSubfolders: boolean;
   slideDurationSec: number;
+  slideDurationMode: SlideDurationMode;
+  slideDurationMinSec: number;
+  slideDurationMaxSec: number;
   sortOrder: SortOrder;
   layoutMode: LayoutMode;
   fitMode: FitMode;
@@ -51,6 +62,8 @@ export interface PhotoItem {
   orientation: PhotoOrientation;
   exifOrientation: number;
   takenAt?: string;
+  gps?: GpsCoords;
+  location?: string;
   mtimeMs: number;
   sizeBytes: number;
 }

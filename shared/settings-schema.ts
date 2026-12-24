@@ -6,6 +6,7 @@ import type {
   OverlaySettings,
   PerformanceMode,
   Settings,
+  SlideDurationMode,
   SortOrder,
   TransitionType
 } from './types.js';
@@ -44,10 +45,15 @@ const MAX_RESOLUTIONS: ReadonlySet<MaxResolution> = new Set([1920, 3840]);
 
 const PERFORMANCE_MODES: ReadonlySet<PerformanceMode> = new Set(['balanced', 'ultra-smooth']);
 
+const SLIDE_DURATION_MODES: ReadonlySet<SlideDurationMode> = new Set(['fixed', 'random']);
+
 export const DEFAULT_SETTINGS: Settings = {
   folders: [],
   includeSubfolders: true,
   slideDurationSec: 10,
+  slideDurationMode: 'fixed',
+  slideDurationMinSec: 10,
+  slideDurationMaxSec: 30,
   sortOrder: 'random',
   layoutMode: 'smart-auto',
   fitMode: 'fit-blur',
@@ -59,7 +65,8 @@ export const DEFAULT_SETTINGS: Settings = {
   overlay: {
     showClock: true,
     showDate: true,
-    showAlbum: true
+    showAlbum: true,
+    showLocation: true
   },
   maxResolution: 1920
 };
@@ -111,8 +118,26 @@ function normalizeOverlay(raw: unknown, fallback: OverlaySettings): OverlaySetti
   return {
     showClock: typeof obj.showClock === 'boolean' ? obj.showClock : fallback.showClock,
     showDate: typeof obj.showDate === 'boolean' ? obj.showDate : fallback.showDate,
-    showAlbum: typeof obj.showAlbum === 'boolean' ? obj.showAlbum : fallback.showAlbum
+    showAlbum: typeof obj.showAlbum === 'boolean' ? obj.showAlbum : fallback.showAlbum,
+    showLocation: typeof obj.showLocation === 'boolean' ? obj.showLocation : fallback.showLocation
   };
+}
+
+export function resolveSlideDurationSec(
+  settings: Pick<
+    Settings,
+    'slideDurationMode' | 'slideDurationSec' | 'slideDurationMinSec' | 'slideDurationMaxSec'
+  >,
+  rng: () => number = Math.random
+): number {
+  if (settings.slideDurationMode !== 'random') {
+    return clamp(Math.round(settings.slideDurationSec), 3, 3600);
+  }
+  const lo = clamp(Math.round(Math.min(settings.slideDurationMinSec, settings.slideDurationMaxSec)), 3, 3600);
+  const hi = clamp(Math.round(Math.max(settings.slideDurationMinSec, settings.slideDurationMaxSec)), 3, 3600);
+  if (hi <= lo) return lo;
+  const r = Math.max(0, Math.min(0.9999999, rng()));
+  return lo + Math.floor(r * (hi - lo + 1));
 }
 
 export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTINGS): Settings {
@@ -126,6 +151,23 @@ export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTI
     typeof raw.slideDurationSec === 'number' && Number.isFinite(raw.slideDurationSec)
       ? clamp(Math.round(raw.slideDurationSec), 3, 3600)
       : fallback.slideDurationSec;
+
+  const slideDurationMode =
+    typeof raw.slideDurationMode === 'string' &&
+    SLIDE_DURATION_MODES.has(raw.slideDurationMode as SlideDurationMode)
+      ? (raw.slideDurationMode as SlideDurationMode)
+      : fallback.slideDurationMode;
+
+  const rawMin =
+    typeof raw.slideDurationMinSec === 'number' && Number.isFinite(raw.slideDurationMinSec)
+      ? clamp(Math.round(raw.slideDurationMinSec), 3, 3600)
+      : fallback.slideDurationMinSec;
+  const rawMax =
+    typeof raw.slideDurationMaxSec === 'number' && Number.isFinite(raw.slideDurationMaxSec)
+      ? clamp(Math.round(raw.slideDurationMaxSec), 3, 3600)
+      : fallback.slideDurationMaxSec;
+  const slideDurationMinSec = Math.min(rawMin, rawMax);
+  const slideDurationMaxSec = Math.max(rawMin, rawMax);
 
   const transitionDurationSec =
     typeof raw.transitionDurationSec === 'number' && Number.isFinite(raw.transitionDurationSec)
@@ -173,6 +215,9 @@ export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTI
     includeSubfolders:
       typeof raw.includeSubfolders === 'boolean' ? raw.includeSubfolders : fallback.includeSubfolders,
     slideDurationSec,
+    slideDurationMode,
+    slideDurationMinSec,
+    slideDurationMaxSec,
     sortOrder,
     layoutMode,
     fitMode,

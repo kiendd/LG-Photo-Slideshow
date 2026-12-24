@@ -141,7 +141,12 @@ export class InfoOverlayController {
   private pendingShift = false;
   private ultraSmooth = false;
   private currentFrame: SlideFrame | null = null;
-  private currentSettings: OverlaySettings = { showClock: true, showDate: true, showAlbum: true };
+  private currentSettings: OverlaySettings = {
+    showClock: true,
+    showDate: true,
+    showAlbum: true,
+    showLocation: true
+  };
   private countdown: OverlayCountdown | null = null;
   private deadlineMs: number | null = null;
   private shiftStep = 0;

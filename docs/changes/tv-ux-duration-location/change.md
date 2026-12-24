@@ -1,7 +1,7 @@
 ---
 id: tv-ux-duration-location
 title: Nút mở Cài đặt trực quan, thời gian khung ngẫu nhiên và hiển thị địa điểm/ngày giờ chụp
-status: planned
+status: in-progress
 classification: architectural
 created: 2026-12-24
 domains: [media-server, tv-slideshow, settings-sync]

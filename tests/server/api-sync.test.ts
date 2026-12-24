@@ -60,7 +60,12 @@ describe('settings store and sse', () => {
       });
 
       expect(updated.folders).toEqual(['Family/2025']);
-      expect(updated.overlay).toEqual({ showClock: false, showDate: true, showAlbum: true });
+      expect(updated.overlay).toEqual({
+        showClock: false,
+        showDate: true,
+        showAlbum: true,
+        showLocation: true
+      });
 
       const store2 = new SettingsStore(dataDir);
       const reloaded = await store2.load();
@@ -225,6 +230,33 @@ describe('companion HTTP server integration', () => {
       expect(mobileHtml).toContain('LG Slideshow');
       expect(mobileHtml).toContain('/config/app.js');
       expect(mobileHtml).toContain('id="performanceMode"');
+      expect(mobileHtml).toContain('id="slideDurationMode"');
+      expect(mobileHtml).toContain('id="slideDurationMinSec"');
+      expect(mobileHtml).toContain('id="slideDurationMaxSec"');
+      expect(mobileHtml).toContain('id="showLocation"');
+
+      // PUT /api/settings persists random duration range and showLocation
+      const durPut = await fetch(`${baseUrl}/api/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slideDurationMode: 'random',
+          slideDurationMinSec: 25,
+          slideDurationMaxSec: 10,
+          overlay: { showLocation: false }
+        })
+      });
+      expect(durPut.status).toBe(200);
+      const durSaved = (await durPut.json()) as {
+        slideDurationMode: string;
+        slideDurationMinSec: number;
+        slideDurationMaxSec: number;
+        overlay: { showLocation: boolean };
+      };
+      expect(durSaved.slideDurationMode).toBe('random');
+      expect(durSaved.slideDurationMinSec).toBe(10);
+      expect(durSaved.slideDurationMaxSec).toBe(25);
+      expect(durSaved.overlay.showLocation).toBe(false);
 
       // PUT /api/settings persists and broadcasts performanceMode over SSE
       const perfSsePromise = new Promise<string>((resolve, reject) => {

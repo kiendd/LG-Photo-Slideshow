@@ -152,3 +152,40 @@ input[type="range"] {
   color: #6b7280;
   margin-top: 12px;
 }
+
+.hidden {
+  display: none !important;
+}
+
+.range-row {
+  display: flex;
+  align-items: center;
+}
+
+.range-row input[type="number"] {
+  flex: 1;
+}
+
+.range-sep {
+  margin: 0 10px;
+  color: #9ca3af;
+  font-weight: 700;
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.preset-btn {
+  border: 1px solid #374151;
+  background-color: #1f2937;
+  color: #dbeafe;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+  margin-right: 8px;
+  margin-top: 4px;
+  cursor: pointer;
+}

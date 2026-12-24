@@ -6,6 +6,7 @@ import type {
   MaxResolution,
   PerformanceMode,
   Settings,
+  SlideDurationMode,
   SortOrder,
   TransitionType
 } from '../../shared/types.js';
@@ -16,8 +17,16 @@ const FIT_ORDER: FitMode[] = ['fit-blur', 'fit-black', 'fill'];
 const GAP_ORDER: GapSize[] = ['none', 'thin', 'medium'];
 const TRANSITION_ORDER: TransitionType[] = ['fade', 'slide', 'push', 'cross-zoom', 'cut', 'random'];
 const PERFORMANCE_ORDER: PerformanceMode[] = ['balanced', 'ultra-smooth'];
+const DURATION_MODES: SlideDurationMode[] = ['fixed', 'random'];
 const SORT_ORDER: SortOrder[] = ['random', 'name-asc', 'name-desc', 'date-desc', 'date-asc'];
-const SLIDE_DURATIONS: number[] = [5, 10, 15, 30, 60];
+const SLIDE_DURATIONS: number[] = [5, 10, 15, 20, 30, 45, 60];
+const RANDOM_PRESETS: Array<[number, number]> = [
+  [5, 15],
+  [10, 30],
+  [15, 45],
+  [20, 60]
+];
+const RANGE_STEPS: number[] = [5, 10, 15, 20, 25, 30, 45, 60, 90, 120];
 const TRANSITION_DURATIONS: number[] = [0.5, 0.9, 1.2, 1.5, 2.0];
 const MAX_RES_ORDER: MaxResolution[] = [1920, 3840];
 
@@ -45,8 +54,22 @@ const LABELS: Record<string, string> = {
   'date-asc': 'Ngày chụp (cũ→mới)',
   'date-desc': 'Ngày chụp (mới→cũ)',
   balanced: 'Cân bằng',
-  'ultra-smooth': 'Siêu mượt'
+  'ultra-smooth': 'Siêu mượt',
+  fixed: 'Cố định'
 };
+
+function cyclePreset(
+  presets: Array<[number, number]>,
+  minSec: number,
+  maxSec: number
+): [number, number] {
+  for (let i = 0; i < presets.length; i++) {
+    if (presets[i][0] === minSec && presets[i][1] === maxSec) {
+      return presets[(i + 1) % presets.length];
+    }
+  }
+  return presets[1] ?? presets[0];
+}
 
 export function cycleOptionValue<T>(options: T[], current: T): T {
   const idx = options.indexOf(current);
@@ -74,6 +97,9 @@ export function formatSettingDisplay(key: string, value: unknown): string {
   }
   if (key === 'transitionDurationSec') {
     return `${String(value)}s`;
+  }
+  if (key === 'slideDurationMode') {
+    return value === 'random' ? 'Ngẫu nhiên' : 'Cố định';
   }
   if (typeof value === 'boolean') {
     return value ? 'Bật' : 'Tắt';
@@ -246,11 +272,51 @@ export class TvControlsUi {
     addRow('Quét thư mục con', formatSettingDisplay('includeSubfolders', s.includeSubfolders), () =>
       this.cb.onUpdateSettings({ includeSubfolders: !s.includeSubfolders })
     );
-    addRow('Thời gian mỗi khung', formatSettingDisplay('slideDurationSec', s.slideDurationSec), () =>
-      this.cb.onUpdateSettings({
-        slideDurationSec: cycleOptionValue(SLIDE_DURATIONS, s.slideDurationSec)
-      })
+    addRow(
+      'Chế độ thời gian',
+      formatSettingDisplay('slideDurationMode', s.slideDurationMode),
+      () =>
+        this.cb.onUpdateSettings({
+          slideDurationMode: cycleOptionValue(DURATION_MODES, s.slideDurationMode)
+        })
     );
+    if (s.slideDurationMode === 'random') {
+      addRow(
+        'Khoảng ngẫu nhiên',
+        `${s.slideDurationMinSec}–${s.slideDurationMaxSec}s`,
+        () => {
+          const [nextMin, nextMax] = cyclePreset(
+            RANDOM_PRESETS,
+            s.slideDurationMinSec,
+            s.slideDurationMaxSec
+          );
+          this.cb.onUpdateSettings({
+            slideDurationMinSec: nextMin,
+            slideDurationMaxSec: nextMax
+          });
+        }
+      );
+      addRow('Tối thiểu (ngẫu nhiên)', `${s.slideDurationMinSec}s`, () => {
+        const nextMin = cycleOptionValue(RANGE_STEPS, s.slideDurationMinSec);
+        this.cb.onUpdateSettings({
+          slideDurationMinSec: nextMin,
+          slideDurationMaxSec: Math.max(nextMin, s.slideDurationMaxSec)
+        });
+      });
+      addRow('Tối đa (ngẫu nhiên)', `${s.slideDurationMaxSec}s`, () => {
+        const nextMax = cycleOptionValue(RANGE_STEPS, s.slideDurationMaxSec);
+        this.cb.onUpdateSettings({
+          slideDurationMinSec: Math.min(s.slideDurationMinSec, nextMax),
+          slideDurationMaxSec: nextMax
+        });
+      });
+    } else {
+      addRow('Thời gian mỗi khung', formatSettingDisplay('slideDurationSec', s.slideDurationSec), () =>
+        this.cb.onUpdateSettings({
+          slideDurationSec: cycleOptionValue(SLIDE_DURATIONS, s.slideDurationSec)
+        })
+      );
+    }
     addRow('Thứ tự phát', formatSettingDisplay('sortOrder', s.sortOrder), () =>
       this.cb.onUpdateSettings({ sortOrder: cycleOptionValue(SORT_ORDER, s.sortOrder) })
     );
@@ -300,6 +366,11 @@ export class TvControlsUi {
     addRow('Hiện tên album', formatSettingDisplay('showAlbum', s.overlay.showAlbum), () =>
       this.cb.onUpdateSettings({
         overlay: { ...s.overlay, showAlbum: !s.overlay.showAlbum }
+      })
+    );
+    addRow('Hiện địa điểm chụp', formatSettingDisplay('showLocation', s.overlay.showLocation), () =>
+      this.cb.onUpdateSettings({
+        overlay: { ...s.overlay, showLocation: !s.overlay.showLocation }
       })
     );
 
