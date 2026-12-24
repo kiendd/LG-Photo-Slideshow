@@ -14,7 +14,7 @@ change: initial-slideshow-system
   - Requirements: REQ-MEDIA-SERVER-002, REQ-MEDIA-SERVER-005
   - Files: create `server/src/exif.ts`, create `tests/server/exif.test.ts`
   - Steps: viết test với ảnh mẫu JPG (có cờ EXIF Orientation 1/3/6/8 và `DateTimeOriginal`), PNG, WebP và buffer hỏng → chạy thấy fail → implement parser đọc tối đa `64KB` đầu tệp trong `server/src/exif.ts` trả về width/height sau xoay, hướng `portrait`/`landscape` và ngày chụp → chạy xanh → commit
-- [ ] 1.3 Xây dựng bộ quét thư mục USB chỉ đọc và bỏ qua ảnh hỏng — verify: `npx vitest run tests/server/scanner.test.ts`
+- [x] 1.3 Xây dựng bộ quét thư mục USB chỉ đọc và bỏ qua ảnh hỏng — verify: `npx vitest run tests/server/scanner.test.ts`
   - Requirements: REQ-MEDIA-SERVER-001, REQ-MEDIA-SERVER-005
   - Files: create `server/src/scanner.ts`, create `tests/server/scanner.test.ts`
   - Steps: viết test trên thư mục tạm chứa `JPG/JPEG/PNG/WebP`, tệp `MP4/TXT`, thư mục con và tệp `.jpg` hỏng (kiểm tra bật/tắt thư mục con và xác nhận không ghi thêm tệp nào vào thư mục nguồn) → chạy thấy fail → implement `server/src/scanner.ts` → chạy xanh → commit
