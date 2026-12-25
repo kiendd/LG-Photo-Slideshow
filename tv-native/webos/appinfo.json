@@ -1,0 +1,13 @@
+{
+  "id": "com.lgslideshow.app",
+  "version": "2.0.0",
+  "vendor": "LG Slideshow",
+  "type": "native",
+  "main": "lg-slideshow",
+  "title": "LG Slideshow",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "resolution": "1920x1080",
+  "bgColor": "#000000",
+  "iconColor": "#2563eb"
+}

@@ -58,6 +58,6 @@ if(BUILD_TV_APP)
   target_link_options(lg-slideshow PRIVATE
     -static-libstdc++
     -static-libgcc
-    "-Wl,-rpath,$ORIGIN/lib"
+    "-Wl,-rpath,\$ORIGIN/lib"
   )
 endif()
