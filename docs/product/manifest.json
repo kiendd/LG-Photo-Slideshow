@@ -79,9 +79,9 @@
       {
         "slug": "live-photo-transitions-music",
         "title": "Hỗ trợ ảnh động Apple Live Photo, mở rộng hiệu ứng chuyển cảnh và nhạc nền MP3",
-        "status": "planned",
+        "status": "implemented",
         "tasks_total": 8,
-        "tasks_done": 0,
+        "tasks_done": 8,
         "domains": [
           "media-server",
           "tv-slideshow",
