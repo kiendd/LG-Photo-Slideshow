@@ -89,6 +89,17 @@
         ]
       },
       {
+        "slug": "native-tv-settings-panel",
+        "title": "Bảng Cài đặt đầy đủ 4 thẻ ngay trên ứng dụng TV LG Native",
+        "status": "planned",
+        "tasks_total": 2,
+        "tasks_done": 0,
+        "domains": [
+          "tv-slideshow",
+          "settings-sync"
+        ]
+      },
+      {
         "slug": "native-webos-tv-app",
         "title": "Viết lại ứng dụng TV LG webOS dạng Native tăng độ mượt 60fps",
         "status": "implemented",
