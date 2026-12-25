@@ -248,6 +248,114 @@ void testUtf8AndOverlayAndKeypad() {
   assert(kp.value() == "192.168.2");
 }
 
+void testTransitionsMusicAndLslp() {
+  const auto& anim = lgs::animatedTransitions();
+  assert(anim.size() == 14);
+
+  const std::vector<std::string> wires = {
+      "fade", "fade-black", "slide", "slide-vertical", "push", "cross-zoom",
+      "wipe-horizontal", "wipe-diagonal", "curtain-split", "iris-circle",
+      "blinds", "flip-3d", "cube-3d", "blur-dissolve", "cut", "random"};
+  for (const auto& w : wires) {
+    auto s = lgs::parseSettingsJson(std::string(R"({"transitionType":")") + w + "\"}");
+    assert(lgs::transitionTypeToWire(s.transitionType) == w);
+    assert(!lgs::transitionTypeToLabel(s.transitionType).empty());
+  }
+
+  // Cycle visits all 16 modes back to start
+  lgs::TransitionType cur = lgs::TransitionType::Random;
+  for (int i = 0; i < 16; ++i) {
+    cur = lgs::cycleNextTransition(cur);
+  }
+  assert(cur == lgs::TransitionType::Random);
+
+  // Backward-compatible defaults + clamping for livePhotoEnabled and music
+  auto legacy = lgs::parseSettingsJson(R"({"slideDurationSec": 10})");
+  assert(legacy.livePhotoEnabled == true);
+  assert(legacy.music.enabled == true);
+  assert(legacy.music.volume == 40);
+  assert(legacy.music.order == lgs::MusicOrder::Random);
+
+  auto custom = lgs::parseSettingsJson(
+      R"({"livePhotoEnabled":false,"music":{"enabled":false,"volume":150,"order":"name-asc"}})");
+  assert(custom.livePhotoEnabled == false);
+  assert(custom.music.enabled == false);
+  assert(custom.music.volume == 100);
+  assert(custom.music.order == lgs::MusicOrder::NameAsc);
+  std::string patch = lgs::serializeSettingsPatch(custom);
+  assert(patch.find("\"livePhotoEnabled\":false") != std::string::npos);
+  assert(patch.find("\"volume\":100") != std::string::npos);
+
+  // Live Photo metadata inside /api/slides
+  auto slides = lgs::parseSlidesJson(R"({
+    "frames": [{
+      "layout": "single",
+      "cellMaxResolution": 1920,
+      "photos": [{
+        "id": "p1",
+        "filename": "IMG_1.JPG",
+        "livePhoto": { "relPath": "IMG_1.MOV", "durationSec": 2.4 }
+      }]
+    }]
+  })");
+  assert(slides.frames.size() == 1);
+  assert(slides.frames[0].photos[0].hasLivePhoto == true);
+  assert(approx(slides.frames[0].photos[0].liveDurationSec, 2.4f, 0.05f));
+
+  // parseMusicListJson
+  auto tracks = lgs::parseMusicListJson(R"({
+    "tracks": [
+      {"id":"m1","filename":"b.mp3","title":"Song B"},
+      {"id":"m2","filename":"a.mp3","title":"Song A"}
+    ]
+  })");
+  assert(tracks.size() == 2);
+  assert(tracks[0].id == "m1");
+  assert(tracks[1].title == "Song A");
+
+  // parseLslpPacket: valid packet with 2 frames
+  std::vector<uint8_t> pkt = {'L', 'S', 'L', 'P', 100, 0, 2, 0};
+  const uint8_t f1[] = {0xFF, 0xD8, 0x11, 0xFF, 0xD9};
+  const uint8_t f2[] = {0xFF, 0xD8, 0x22, 0x33, 0xFF, 0xD9};
+  auto appendFrame = [&](const uint8_t* ptr, uint32_t len) {
+    pkt.push_back(static_cast<uint8_t>(len & 0xFF));
+    pkt.push_back(static_cast<uint8_t>((len >> 8) & 0xFF));
+    pkt.push_back(static_cast<uint8_t>((len >> 16) & 0xFF));
+    pkt.push_back(static_cast<uint8_t>((len >> 24) & 0xFF));
+    pkt.insert(pkt.end(), ptr, ptr + len);
+  };
+  appendFrame(f1, sizeof(f1));
+  appendFrame(f2, sizeof(f2));
+
+  lgs::LslpPacket parsed;
+  assert(lgs::parseLslpPacket(pkt.data(), pkt.size(), parsed));
+  assert(approx(parsed.fps, 10.0f, 0.01f));
+  assert(parsed.frames.size() == 2);
+  assert(parsed.frames[0].size() == sizeof(f1));
+  assert(parsed.frames[1].size() == sizeof(f2));
+
+  // Invalid / truncated LSLP
+  assert(!lgs::parseLslpPacket(pkt.data(), pkt.size() - 2, parsed));
+  std::vector<uint8_t> badMagic = {'N', 'O', 'P', 'E', 100, 0, 1, 0};
+  assert(!lgs::parseLslpPacket(badMagic.data(), badMagic.size(), parsed));
+
+  // MusicQueue
+  lgs::MusicQueue q;
+  q.setOrder(lgs::MusicOrder::NameAsc);
+  q.setTracks(tracks);
+  assert(q.size() == 2);
+  assert(q.current().has_value());
+  assert(q.current()->id == "m2"); // a.mp3 before b.mp3
+  assert(q.next()->id == "m1");
+  assert(q.next()->id == "m2"); // wrap-around
+  assert(q.prev()->id == "m1");
+  q.markCurrentFailed();
+  assert(!q.allFailed());
+  q.next();
+  q.markCurrentFailed();
+  assert(q.allFailed());
+}
+
 }  // namespace
 
 int main() {
@@ -258,6 +366,7 @@ int main() {
   testConfigStoreAndUrl();
   testNetParsersAndQr();
   testUtf8AndOverlayAndKeypad();
+  testTransitionsMusicAndLslp();
   std::cout << "All slideshow_core tests passed!" << std::endl;
   return 0;
 }

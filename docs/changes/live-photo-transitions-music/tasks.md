@@ -32,7 +32,7 @@ change: live-photo-transitions-music
 
 ## 3. Ứng dụng TV Native C++17 (Live Photo, 14 Shader 60fps & Nhạc nền SDL2)
 
-- [ ] 3.1 Vendor `dr_mp3.h`, mở rộng `models` (16 hiệu ứng, `MusicSettings`, `MusicTrack`, giải mã gói khung `LSLP`), xây dựng lõi hàng đợi nhạc `audio_player` và kiểm thử host (`ctest`) — verify: `cmake -S tv-native -B tv-native/build-host -DBUILD_TV_APP=OFF && cmake --build tv-native/build-host && ctest --test-dir tv-native/build-host --output-on-failure`
+- [x] 3.1 Vendor `dr_mp3.h`, mở rộng `models` (16 hiệu ứng, `MusicSettings`, `MusicTrack`, giải mã gói khung `LSLP`), xây dựng lõi hàng đợi nhạc `audio_player` và kiểm thử host (`ctest`) — verify: `cmake -S tv-native -B tv-native/build-host -DBUILD_TV_APP=OFF && cmake --build tv-native/build-host && ctest --test-dir tv-native/build-host --output-on-failure`
   - Requirements: REQ-TV-SLIDESHOW-029, REQ-TV-SLIDESHOW-030, REQ-TV-SLIDESHOW-031, REQ-SETTINGS-SYNC-007
   - Files: create `tv-native/third_party/dr_mp3.h`, modify `tv-native/src/models.hpp`, modify `tv-native/src/models.cpp`, create `tv-native/src/audio_player.hpp`, create `tv-native/src/audio_player.cpp`, modify `tv-native/CMakeLists.txt`, modify `tv-native/tests/core_tests.cpp`
   - Steps: tải/vendor `dr_mp3.h` (public-domain single-header) → viết test trong `tv-native/tests/core_tests.cpp` cho 16 hiệu ứng chuyển cảnh (parse/wire/label/cycle), `MusicSettings` & `MusicTrack`, giải mã header + frame `LSLP` (hợp lệ và dữ liệu cụt/sai magic), và `MusicQueue` (shuffle lặp vòng, tuần tự, bỏ qua bài lỗi, lùi/tới bài) → chạy fail → cập nhật `models.{hpp,cpp}`, tạo `audio_player.{hpp,cpp}` (phần `MusicQueue` không cần SDL2; phần `AudioPlayer` bật khi `LGS_HAS_SDL2`), cập nhật `CMakeLists.txt` → chạy xanh `ctest` → commit

@@ -41,10 +41,12 @@ if(BUILD_TV_APP)
 
   add_executable(lg-slideshow
     src/main.cpp
+    src/audio_player.cpp
     src/image_loader.cpp
     src/gl_renderer.cpp
     src/text_renderer.cpp
   )
+  target_compile_definitions(lg-slideshow PRIVATE LGS_HAS_SDL2=1)
   target_include_directories(lg-slideshow PRIVATE src third_party ${SDL2_INCLUDE_DIR})
   target_link_libraries(lg-slideshow PRIVATE
     slideshow_core

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <optional>
@@ -11,8 +12,43 @@ namespace lgs {
 enum class SlideDurationMode { Fixed, Random };
 enum class FitMode { FitBlur, FitBlack, Fill };
 enum class GapSize { None, Thin, Medium };
-enum class TransitionType { Fade, Slide, Push, CrossZoom, Cut, Random };
+enum class TransitionType {
+  Fade,
+  FadeBlack,
+  Slide,
+  SlideVertical,
+  Push,
+  CrossZoom,
+  WipeHorizontal,
+  WipeDiagonal,
+  CurtainSplit,
+  IrisCircle,
+  Blinds,
+  Flip3D,
+  Cube3D,
+  BlurDissolve,
+  Cut,
+  Random
+};
 enum class PerformanceMode { Balanced, UltraSmooth };
+enum class MusicOrder { Random, NameAsc };
+
+struct MusicSettings {
+  bool enabled = true;
+  int volume = 40;
+  MusicOrder order = MusicOrder::Random;
+};
+
+struct MusicTrack {
+  std::string id;
+  std::string filename;
+  std::string title;
+};
+
+struct LslpPacket {
+  float fps = 10.0f;
+  std::vector<std::vector<uint8_t>> frames;
+};
 
 struct OverlaySettings {
   bool showClock = true;
@@ -34,6 +70,8 @@ struct Settings {
   float transitionDurationSec = 0.9f;
   bool kenBurns = true;
   PerformanceMode performanceMode = PerformanceMode::Balanced;
+  bool livePhotoEnabled = true;
+  MusicSettings music;
   int maxResolution = 1920;
   OverlaySettings overlay;
 };
@@ -46,6 +84,8 @@ struct PhotoItem {
   int height = 0;
   std::string takenAt;
   std::string location;
+  bool hasLivePhoto = false;
+  float liveDurationSec = 0.0f;
 };
 
 struct SourceStatus {
@@ -77,8 +117,11 @@ struct Rect {
 Settings parseSettingsJson(const std::string& jsonText);
 SlidesResponse parseSlidesJson(const std::string& jsonText);
 SourceStatus parseStatusJson(const std::string& jsonText);
+std::vector<MusicTrack> parseMusicListJson(const std::string& jsonText);
+bool parseLslpPacket(const uint8_t* data, size_t len, LslpPacket& out);
 std::string serializeSettingsPatch(const Settings& s);
 
+const std::vector<TransitionType>& animatedTransitions();
 int resolveSlideDurationSec(const Settings& s, const std::function<double()>& rng = nullptr);
 int gapSizeToPx(GapSize gap);
 std::string layoutModeToLabel(const std::string& mode);
@@ -87,6 +130,28 @@ std::string cycleNextLayout(const std::string& current);
 TransitionType cycleNextTransition(TransitionType current);
 std::string layoutModeToWire(const std::string& mode);
 std::string transitionTypeToWire(TransitionType type);
+
+class MusicQueue {
+ public:
+  void setOrder(MusicOrder order);
+  void setTracks(const std::vector<MusicTrack>& tracks);
+  std::optional<MusicTrack> current() const;
+  std::optional<MusicTrack> next();
+  std::optional<MusicTrack> prev();
+  void markCurrentFailed();
+  void resetErrorStreak();
+  bool allFailed() const;
+  bool empty() const { return queue_.empty(); }
+  size_t size() const { return queue_.size(); }
+
+ private:
+  void rebuildLocked(const std::string& keepTrackId);
+  MusicOrder order_ = MusicOrder::Random;
+  std::vector<MusicTrack> source_;
+  std::vector<MusicTrack> queue_;
+  int index_ = -1;
+  size_t errorStreak_ = 0;
+};
 
 std::vector<Rect> computeCellRects(const std::string& layout, float screenW, float screenH, float gapPx);
 

@@ -33,9 +33,19 @@ GapSize parseGapSize(const std::string& s) {
 
 TransitionType parseTransitionType(const std::string& s) {
   if (s == "fade") return TransitionType::Fade;
+  if (s == "fade-black") return TransitionType::FadeBlack;
   if (s == "slide") return TransitionType::Slide;
+  if (s == "slide-vertical") return TransitionType::SlideVertical;
   if (s == "push") return TransitionType::Push;
   if (s == "cross-zoom") return TransitionType::CrossZoom;
+  if (s == "wipe-horizontal") return TransitionType::WipeHorizontal;
+  if (s == "wipe-diagonal") return TransitionType::WipeDiagonal;
+  if (s == "curtain-split") return TransitionType::CurtainSplit;
+  if (s == "iris-circle") return TransitionType::IrisCircle;
+  if (s == "blinds") return TransitionType::Blinds;
+  if (s == "flip-3d") return TransitionType::Flip3D;
+  if (s == "cube-3d") return TransitionType::Cube3D;
+  if (s == "blur-dissolve") return TransitionType::BlurDissolve;
   if (s == "cut") return TransitionType::Cut;
   return TransitionType::Random;
 }
@@ -46,11 +56,21 @@ constexpr size_t kLayoutCycleCount = 6;
 const TransitionType kTransitionCycle[] = {
     TransitionType::Random,
     TransitionType::Fade,
+    TransitionType::FadeBlack,
     TransitionType::Slide,
+    TransitionType::SlideVertical,
     TransitionType::Push,
     TransitionType::CrossZoom,
+    TransitionType::WipeHorizontal,
+    TransitionType::WipeDiagonal,
+    TransitionType::CurtainSplit,
+    TransitionType::IrisCircle,
+    TransitionType::Blinds,
+    TransitionType::Flip3D,
+    TransitionType::Cube3D,
+    TransitionType::BlurDissolve,
     TransitionType::Cut};
-constexpr size_t kTransitionCycleCount = 6;
+constexpr size_t kTransitionCycleCount = 16;
 
 }  // namespace
 
@@ -108,6 +128,22 @@ Settings parseSettingsJson(const std::string& jsonText) {
     if (j.contains("maxResolution") && j["maxResolution"].is_number()) {
       int mr = j["maxResolution"].get<int>();
       s.maxResolution = (mr == 3840) ? 3840 : 1920;
+    }
+    if (j.contains("livePhotoEnabled") && j["livePhotoEnabled"].is_boolean()) {
+      s.livePhotoEnabled = j["livePhotoEnabled"].get<bool>();
+    }
+    if (j.contains("music") && j["music"].is_object()) {
+      const auto& m = j["music"];
+      if (m.contains("enabled") && m["enabled"].is_boolean()) {
+        s.music.enabled = m["enabled"].get<bool>();
+      }
+      if (m.contains("volume") && m["volume"].is_number()) {
+        s.music.volume = clampInt(m["volume"].get<int>(), 0, 100);
+      }
+      if (m.contains("order") && m["order"].is_string()) {
+        s.music.order = (m["order"].get<std::string>() == "name-asc") ? MusicOrder::NameAsc
+                                                                       : MusicOrder::Random;
+      }
     }
     if (j.contains("overlay") && j["overlay"].is_object()) {
       const auto& o = j["overlay"];
@@ -203,6 +239,13 @@ SlidesResponse parseSlidesJson(const std::string& jsonText) {
             if (pj.contains("location") && pj["location"].is_string()) {
               p.location = pj["location"].get<std::string>();
             }
+            if (pj.contains("livePhoto") && pj["livePhoto"].is_object()) {
+              p.hasLivePhoto = true;
+              const auto& lp = pj["livePhoto"];
+              if (lp.contains("durationSec") && lp["durationSec"].is_number()) {
+                p.liveDurationSec = lp["durationSec"].get<float>();
+              }
+            }
             f.photos.push_back(std::move(p));
           }
         }
@@ -216,12 +259,159 @@ SlidesResponse parseSlidesJson(const std::string& jsonText) {
   return out;
 }
 
+std::vector<MusicTrack> parseMusicListJson(const std::string& jsonText) {
+  std::vector<MusicTrack> tracks;
+  try {
+    auto j = json::parse(jsonText);
+    if (!j.is_object() || !j.contains("tracks") || !j["tracks"].is_array()) return tracks;
+    for (const auto& tj : j["tracks"]) {
+      if (!tj.is_object()) continue;
+      MusicTrack t;
+      if (tj.contains("id") && tj["id"].is_string()) t.id = tj["id"].get<std::string>();
+      if (tj.contains("filename") && tj["filename"].is_string()) {
+        t.filename = tj["filename"].get<std::string>();
+      }
+      if (tj.contains("title") && tj["title"].is_string()) t.title = tj["title"].get<std::string>();
+      if (!t.id.empty()) {
+        tracks.push_back(std::move(t));
+      }
+    }
+  } catch (...) {
+  }
+  return tracks;
+}
+
+bool parseLslpPacket(const uint8_t* data, size_t len, LslpPacket& out) {
+  out.frames.clear();
+  if (!data || len < 8) return false;
+  if (data[0] != 'L' || data[1] != 'S' || data[2] != 'L' || data[3] != 'P') return false;
+  uint16_t fps10 = static_cast<uint16_t>(data[4]) | (static_cast<uint16_t>(data[5]) << 8);
+  uint16_t count = static_cast<uint16_t>(data[6]) | (static_cast<uint16_t>(data[7]) << 8);
+  if (fps10 == 0 || count == 0) return false;
+
+  std::vector<std::vector<uint8_t>> frames;
+  frames.reserve(count);
+  size_t offset = 8;
+  for (uint16_t i = 0; i < count; ++i) {
+    if (offset + 4 > len) return false;
+    uint32_t fLen = static_cast<uint32_t>(data[offset]) |
+                    (static_cast<uint32_t>(data[offset + 1]) << 8) |
+                    (static_cast<uint32_t>(data[offset + 2]) << 16) |
+                    (static_cast<uint32_t>(data[offset + 3]) << 24);
+    offset += 4;
+    if (fLen == 0 || offset + fLen > len) return false;
+    frames.emplace_back(data + offset, data + offset + fLen);
+    offset += fLen;
+  }
+  if (offset != len) return false;
+  out.fps = static_cast<float>(fps10) / 10.0f;
+  out.frames = std::move(frames);
+  return true;
+}
+
+const std::vector<TransitionType>& animatedTransitions() {
+  static const std::vector<TransitionType> kAnimated = {
+      TransitionType::Fade,
+      TransitionType::FadeBlack,
+      TransitionType::Slide,
+      TransitionType::SlideVertical,
+      TransitionType::Push,
+      TransitionType::CrossZoom,
+      TransitionType::WipeHorizontal,
+      TransitionType::WipeDiagonal,
+      TransitionType::CurtainSplit,
+      TransitionType::IrisCircle,
+      TransitionType::Blinds,
+      TransitionType::Flip3D,
+      TransitionType::Cube3D,
+      TransitionType::BlurDissolve};
+  return kAnimated;
+}
+
 std::string serializeSettingsPatch(const Settings& s) {
   json j;
   j["layoutMode"] = s.layoutMode;
   j["transitionType"] = transitionTypeToWire(s.transitionType);
   j["kenBurns"] = s.kenBurns;
+  j["livePhotoEnabled"] = s.livePhotoEnabled;
+  j["music"] = {
+      {"enabled", s.music.enabled},
+      {"volume", clampInt(s.music.volume, 0, 100)},
+      {"order", s.music.order == MusicOrder::NameAsc ? "name-asc" : "random"}};
   return j.dump();
+}
+
+void MusicQueue::setOrder(MusicOrder order) {
+  if (order_ == order) return;
+  std::string keepId;
+  if (auto cur = current(); cur.has_value()) keepId = cur->id;
+  order_ = order;
+  rebuildLocked(keepId);
+}
+
+void MusicQueue::setTracks(const std::vector<MusicTrack>& tracks) {
+  std::string keepId;
+  if (auto cur = current(); cur.has_value()) keepId = cur->id;
+  source_ = tracks;
+  errorStreak_ = 0;
+  rebuildLocked(keepId);
+}
+
+void MusicQueue::rebuildLocked(const std::string& keepTrackId) {
+  queue_ = source_;
+  if (queue_.empty()) {
+    index_ = -1;
+    return;
+  }
+  if (order_ == MusicOrder::NameAsc) {
+    std::sort(queue_.begin(), queue_.end(), [](const MusicTrack& a, const MusicTrack& b) {
+      return a.filename < b.filename;
+    });
+  } else {
+    static thread_local std::mt19937 rng(std::random_device{}());
+    std::shuffle(queue_.begin(), queue_.end(), rng);
+  }
+  index_ = 0;
+  if (!keepTrackId.empty()) {
+    for (size_t i = 0; i < queue_.size(); ++i) {
+      if (queue_[i].id == keepTrackId) {
+        index_ = static_cast<int>(i);
+        break;
+      }
+    }
+  }
+}
+
+std::optional<MusicTrack> MusicQueue::current() const {
+  if (queue_.empty() || index_ < 0 || static_cast<size_t>(index_) >= queue_.size()) {
+    return std::nullopt;
+  }
+  return queue_[static_cast<size_t>(index_)];
+}
+
+std::optional<MusicTrack> MusicQueue::next() {
+  if (queue_.empty()) return std::nullopt;
+  index_ = (index_ + 1) % static_cast<int>(queue_.size());
+  return current();
+}
+
+std::optional<MusicTrack> MusicQueue::prev() {
+  if (queue_.empty()) return std::nullopt;
+  int n = static_cast<int>(queue_.size());
+  index_ = ((index_ - 1) % n + n) % n;
+  return current();
+}
+
+void MusicQueue::markCurrentFailed() {
+  errorStreak_ += 1;
+}
+
+void MusicQueue::resetErrorStreak() {
+  errorStreak_ = 0;
+}
+
+bool MusicQueue::allFailed() const {
+  return queue_.empty() || errorStreak_ >= queue_.size();
 }
 
 int resolveSlideDurationSec(const Settings& s, const std::function<double()>& rng) {
@@ -270,12 +460,32 @@ std::string transitionTypeToLabel(TransitionType type) {
   switch (type) {
     case TransitionType::Fade:
       return "Fade";
+    case TransitionType::FadeBlack:
+      return "Fade qua đen";
     case TransitionType::Slide:
       return "Slide";
+    case TransitionType::SlideVertical:
+      return "Trượt dọc";
     case TransitionType::Push:
       return "Push";
     case TransitionType::CrossZoom:
       return "Cross-Zoom";
+    case TransitionType::WipeHorizontal:
+      return "Quét ngang";
+    case TransitionType::WipeDiagonal:
+      return "Quét chéo";
+    case TransitionType::CurtainSplit:
+      return "Mở rèm hai bên";
+    case TransitionType::IrisCircle:
+      return "Vòng tròn Iris";
+    case TransitionType::Blinds:
+      return "Rèm sáo";
+    case TransitionType::Flip3D:
+      return "Lật thẻ 3D";
+    case TransitionType::Cube3D:
+      return "Xoay khối 3D";
+    case TransitionType::BlurDissolve:
+      return "Mờ chuyển tiếp";
     case TransitionType::Cut:
       return "Cut";
     case TransitionType::Random:
@@ -292,12 +502,32 @@ std::string transitionTypeToWire(TransitionType type) {
   switch (type) {
     case TransitionType::Fade:
       return "fade";
+    case TransitionType::FadeBlack:
+      return "fade-black";
     case TransitionType::Slide:
       return "slide";
+    case TransitionType::SlideVertical:
+      return "slide-vertical";
     case TransitionType::Push:
       return "push";
     case TransitionType::CrossZoom:
       return "cross-zoom";
+    case TransitionType::WipeHorizontal:
+      return "wipe-horizontal";
+    case TransitionType::WipeDiagonal:
+      return "wipe-diagonal";
+    case TransitionType::CurtainSplit:
+      return "curtain-split";
+    case TransitionType::IrisCircle:
+      return "iris-circle";
+    case TransitionType::Blinds:
+      return "blinds";
+    case TransitionType::Flip3D:
+      return "flip-3d";
+    case TransitionType::Cube3D:
+      return "cube-3d";
+    case TransitionType::BlurDissolve:
+      return "blur-dissolve";
     case TransitionType::Cut:
       return "cut";
     case TransitionType::Random:
