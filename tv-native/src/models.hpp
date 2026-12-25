@@ -104,4 +104,38 @@ class FrameHistory {
   int index_ = -1;
 };
 
+struct OverlayData {
+  bool visible = false;
+  std::string clockText;
+  std::string metaText;
+};
+
+struct PixelShiftPosition {
+  bool cornerRight = false;
+  int offsetX = 0;
+  int offsetY = 0;
+};
+
+std::vector<uint32_t> decodeUtf8(const std::string& utf8);
+OverlayData formatOverlayData(const PlannedFrame* frame,
+                              const OverlaySettings& settings,
+                              int hour,
+                              int minute,
+                              int remainingSec,
+                              bool paused,
+                              bool ultraSmooth);
+PixelShiftPosition getPixelShiftPosition(int step);
+
+class KeypadState {
+ public:
+  void setValue(const std::string& v);
+  void append(char ch);
+  void backspace();
+  void clear();
+  const std::string& value() const { return value_; }
+
+ private:
+  std::string value_;
+};
+
 }  // namespace lgs

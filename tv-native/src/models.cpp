@@ -401,4 +401,152 @@ void FrameHistory::clear() {
   index_ = -1;
 }
 
+std::vector<uint32_t> decodeUtf8(const std::string& utf8) {
+  std::vector<uint32_t> out;
+  size_t i = 0;
+  const size_t n = utf8.size();
+  while (i < n) {
+    unsigned char c = static_cast<unsigned char>(utf8[i]);
+    if (c < 0x80) {
+      out.push_back(c);
+      i += 1;
+    } else if ((c & 0xE0) == 0xC0 && i + 1 < n) {
+      uint32_t cp = ((c & 0x1F) << 6) | (static_cast<unsigned char>(utf8[i + 1]) & 0x3F);
+      out.push_back(cp);
+      i += 2;
+    } else if ((c & 0xF0) == 0xE0 && i + 2 < n) {
+      uint32_t cp = ((c & 0x0F) << 12) |
+                    ((static_cast<unsigned char>(utf8[i + 1]) & 0x3F) << 6) |
+                    (static_cast<unsigned char>(utf8[i + 2]) & 0x3F);
+      out.push_back(cp);
+      i += 3;
+    } else if ((c & 0xF8) == 0xF0 && i + 3 < n) {
+      uint32_t cp = ((c & 0x07) << 18) |
+                    ((static_cast<unsigned char>(utf8[i + 1]) & 0x3F) << 12) |
+                    ((static_cast<unsigned char>(utf8[i + 2]) & 0x3F) << 6) |
+                    (static_cast<unsigned char>(utf8[i + 3]) & 0x3F);
+      out.push_back(cp);
+      i += 4;
+    } else {
+      i += 1;
+    }
+  }
+  return out;
+}
+
+namespace {
+
+std::string pad2(int v) {
+  if (v < 0) v = 0;
+  return (v < 10 ? "0" : "") + std::to_string(v);
+}
+
+std::string formatIsoDateTime(const std::string& iso) {
+  // Expect YYYY-MM-DD or YYYY-MM-DDTHH:MM...
+  if (iso.size() < 10 || iso[4] != '-' || iso[7] != '-') return "";
+  std::string out = iso.substr(8, 2) + "/" + iso.substr(5, 2) + "/" + iso.substr(0, 4);
+  if (iso.size() >= 16 && (iso[10] == 'T' || iso[10] == ' ') && iso[13] == ':') {
+    out += " " + iso.substr(11, 5);
+  }
+  return out;
+}
+
+void pushUnique(std::vector<std::string>& list, const std::string& val) {
+  if (val.empty()) return;
+  if (std::find(list.begin(), list.end(), val) == list.end()) {
+    list.push_back(val);
+  }
+}
+
+std::string joinWith(const std::vector<std::string>& items, const std::string& sep) {
+  std::string out;
+  for (size_t i = 0; i < items.size(); ++i) {
+    if (i > 0) out += sep;
+    out += items[i];
+  }
+  return out;
+}
+
+const PixelShiftPosition kShiftPositions[] = {
+    {false, 0, 0},
+    {false, 5, -4},
+    {true, 0, 0},
+    {true, -5, -4},
+    {false, 3, -6},
+    {true, -3, -6},
+};
+
+}  // namespace
+
+OverlayData formatOverlayData(const PlannedFrame* frame,
+                              const OverlaySettings& settings,
+                              int hour,
+                              int minute,
+                              int remainingSec,
+                              bool paused,
+                              bool ultraSmooth) {
+  OverlayData out;
+  if (settings.showClock) {
+    out.clockText = pad2(hour) + ":" + pad2(minute);
+  }
+
+  std::vector<std::string> parts;
+  if (frame && !frame->photos.empty()) {
+    if (settings.showDate) {
+      std::vector<std::string> dates;
+      for (const auto& p : frame->photos) {
+        pushUnique(dates, formatIsoDateTime(p.takenAt));
+      }
+      if (!dates.empty()) parts.push_back(joinWith(dates, " • "));
+    }
+    if (settings.showLocation) {
+      std::vector<std::string> locs;
+      for (const auto& p : frame->photos) {
+        pushUnique(locs, p.location);
+      }
+      if (!locs.empty()) parts.push_back(joinWith(locs, " • "));
+    }
+    if (settings.showAlbum) {
+      std::vector<std::string> albums;
+      for (const auto& p : frame->photos) {
+        pushUnique(albums, p.album);
+      }
+      if (!albums.empty()) parts.push_back(joinWith(albums, " • "));
+    }
+  }
+
+  if (paused) {
+    parts.push_back("Tạm dừng");
+  } else if (!ultraSmooth && remainingSec > 0) {
+    parts.push_back("Còn " + std::to_string(remainingSec) + "s");
+  }
+
+  out.metaText = joinWith(parts, "  |  ");
+  out.visible = !out.clockText.empty() || !out.metaText.empty();
+  return out;
+}
+
+PixelShiftPosition getPixelShiftPosition(int step) {
+  constexpr int kCount = 6;
+  int idx = ((step % kCount) + kCount) % kCount;
+  return kShiftPositions[idx];
+}
+
+void KeypadState::setValue(const std::string& v) {
+  value_ = v;
+}
+
+void KeypadState::append(char ch) {
+  if (value_.size() >= 64) return;
+  value_.push_back(ch);
+}
+
+void KeypadState::backspace() {
+  if (!value_.empty()) value_.pop_back();
+}
+
+void KeypadState::clear() {
+  value_.clear();
+}
+
 }  // namespace lgs

@@ -1,0 +1,781 @@
+#include <SDL.h>
+#include <GLES2/gl2.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <mutex>
+#include <random>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "config_store.hpp"
+#include "gl_renderer.hpp"
+#include "image_loader.hpp"
+#include "models.hpp"
+#include "net.hpp"
+#include "text_renderer.hpp"
+
+namespace {
+
+using namespace lgs;
+
+enum class AppMode { Setup, Playing, QuickBar, QrModal, ExitConfirm };
+
+std::string buildFrameKey(const PlannedFrame& f, const Settings& s) {
+  std::string key = f.layout + "|" + std::to_string(f.cellMaxResolution) + "|" +
+                    std::to_string(static_cast<int>(s.fitMode)) + "|";
+  for (const auto& p : f.photos) {
+    key += p.id + ",";
+  }
+  return key;
+}
+
+TransitionType pickTransition(TransitionType configured) {
+  if (configured != TransitionType::Random) return configured;
+  static const TransitionType kPool[] = {
+      TransitionType::Fade,
+      TransitionType::Slide,
+      TransitionType::Push,
+      TransitionType::CrossZoom,
+  };
+  static thread_local std::mt19937 rng(std::random_device{}());
+  std::uniform_int_distribution<int> dist(0, 3);
+  return kPool[dist(rng)];
+}
+
+bool hitTest(const Rect& r, float mx, float my) {
+  return mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;
+}
+
+std::string resolveFontPath(const char* argv0) {
+  std::vector<std::string> candidates;
+  if (argv0) {
+    std::string p(argv0);
+    auto slash = p.rfind('/');
+    if (slash != std::string::npos) {
+      candidates.push_back(p.substr(0, slash) + "/assets/font.ttf");
+    }
+  }
+  candidates.push_back("./assets/font.ttf");
+  candidates.push_back("assets/font.ttf");
+  for (const auto& c : candidates) {
+    FILE* f = std::fopen(c.c_str(), "rb");
+    if (f) {
+      std::fclose(f);
+      return c;
+    }
+  }
+  return "assets/font.ttf";
+}
+
+bool isBackKey(const SDL_Keysym& ks) {
+  int sym = static_cast<int>(ks.sym);
+  int sc = static_cast<int>(ks.scancode);
+  return sym == SDLK_AC_BACK || sym == SDLK_ESCAPE || sym == SDLK_BACKSPACE ||
+         sym == 461 || sc == 461;
+}
+
+bool isPlayPauseKey(const SDL_Keysym& ks) {
+  return ks.sym == SDLK_SPACE || ks.sym == SDLK_AUDIOPLAY || ks.sym == SDLK_PAUSE;
+}
+
+}  // namespace
+
+int main(int argc, char* argv[]) {
+  // Ignore webOS JSON launch payload in argv[1]
+  (void)argc;
+#ifdef __linux__
+  if (!std::getenv("SDL_VIDEODRIVER")) {
+    SDL_setenv("SDL_VIDEODRIVER", "wayland", 0);
+  }
+#endif
+  SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
+
+  if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
+    std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
+    return 1;
+  }
+
+  SDL_DisableScreenSaver();
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+  SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+
+  int winW = 1920;
+  int winH = 1080;
+  SDL_DisplayMode dm{};
+  if (SDL_GetCurrentDisplayMode(0, &dm) == 0 && dm.w > 0 && dm.h > 0) {
+    winW = dm.w;
+    winH = dm.h;
+  }
+
+  SDL_Window* window = SDL_CreateWindow(
+      "LG Slideshow",
+      SDL_WINDOWPOS_UNDEFINED,
+      SDL_WINDOWPOS_UNDEFINED,
+      winW,
+      winH,
+      SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_SHOWN);
+  if (!window) {
+    std::fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
+    SDL_Quit();
+    return 1;
+  }
+
+  SDL_GLContext glCtx = SDL_GL_CreateContext(window);
+  if (!glCtx) {
+    std::fprintf(stderr, "SDL_GL_CreateContext failed: %s\n", SDL_GetError());
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    return 1;
+  }
+  SDL_GL_SetSwapInterval(1);  // VSync 60fps
+
+  int drawW = winW;
+  int drawH = winH;
+  SDL_GL_GetDrawableSize(window, &drawW, &drawH);
+
+  GlRenderer renderer;
+  if (!renderer.init(drawW, drawH)) {
+    std::fprintf(stderr, "GlRenderer init failed\n");
+    SDL_GL_DeleteContext(glCtx);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    return 1;
+  }
+
+  TextRenderer text;
+  if (!text.init(resolveFontPath(argc > 0 ? argv[0] : nullptr), 34.0f)) {
+    std::fprintf(stderr, "Warning: could not load Vietnamese font\n");
+  }
+
+  ConfigStore configStore(defaultConfigFilePath());
+  std::string serverUrl = configStore.loadServerUrl();
+
+  Settings settings;
+  std::vector<PlannedFrame> frames;
+  int frameIndex = -1;
+  FrameHistory history(200);
+  PlannedFrame currentFrame;
+  bool hasCurrentFrame = false;
+  std::string pendingFrameKey;
+  PlannedFrame pendingFrame;
+  bool hasPendingFrame = false;
+  bool pendingImmediate = false;
+  float pendingWaitSec = 0.0f;
+
+  SourceStatus sourceStatus;
+  std::string toastMsg;
+  bool toastWarning = false;
+  float toastRemainSec = 0.0f;
+  bool toastSticky = false;
+  bool startupHintShown = false;
+
+  bool manualPaused = false;
+  bool overlayForceHidden = false;
+  float slideElapsedSec = 0.0f;
+  float currentFrameDurationSec = 10.0f;
+  int shiftStep = 0;
+  float shiftElapsedSec = 0.0f;
+  float floatingRemainSec = 0.0f;
+  int floatingHover = -1;
+  float spinnerAngle = 0.0f;
+
+  AppMode mode = AppMode::Playing;
+  int quickBarFocus = 0;
+  int exitFocus = 0;
+  int keypadFocus = 15;
+  KeypadState keypad;
+  std::string setupStatus = "Nhập IP:port của Raspberry Pi hoặc bấm Dò LAN";
+  std::atomic<bool> discovering{false};
+  std::mutex discoveryMutex;
+  std::string discoveredUrl;
+  bool discoveryFinished = false;
+  std::thread discoveryThread;
+
+  GLuint qrTex = 0;
+  std::string qrUrl;
+
+  ImageLoader loader;
+  loader.start();
+
+  SseClient sse;
+  std::mutex sseMutex;
+  std::vector<std::pair<std::string, std::string>> sseEvents;
+  std::atomic<bool> sseConnected{false};
+  std::atomic<bool> needReloadSlides{false};
+  std::atomic<bool> needReloadAll{false};
+  std::atomic<bool> needReshuffle{false};
+  std::mutex dataMutex;
+  SlidesResponse fetchedSlides;
+  bool hasFetchedSlides = false;
+  Settings fetchedSettings;
+  bool hasFetchedSettings = false;
+  std::atomic<bool> fetching{false};
+  std::thread fetchThread;
+
+  auto showToast = [&](const std::string& msg, bool warning, bool sticky, float sec = 4.5f) {
+    toastMsg = msg;
+    toastWarning = warning;
+    toastSticky = sticky;
+    toastRemainSec = sticky ? 99999.0f : sec;
+  };
+
+  auto clearToast = [&]() {
+    toastMsg.clear();
+    toastSticky = false;
+    toastRemainSec = 0.0f;
+  };
+
+  auto startDiscovery = [&]() {
+    if (discovering) return;
+    if (discoveryThread.joinable()) discoveryThread.join();
+    discovering = true;
+    {
+      std::lock_guard<std::mutex> lock(discoveryMutex);
+      discoveredUrl.clear();
+      discoveryFinished = false;
+    }
+    discoveryThread = std::thread([&]() {
+      std::string found = discoverLanServer(2500, 41234);
+      std::lock_guard<std::mutex> lock(discoveryMutex);
+      discoveredUrl = found;
+      discoveryFinished = true;
+      discovering = false;
+    });
+  };
+
+  auto kickFetchAll = [&](bool reshuffleOnly) {
+    if (serverUrl.empty() || fetching) return;
+    if (fetchThread.joinable()) fetchThread.join();
+    fetching = true;
+    const std::string base = serverUrl;
+    fetchThread = std::thread([&, base, reshuffleOnly]() {
+      if (!reshuffleOnly) {
+        auto sResp = httpGet(base + "/api/settings", 5000);
+        if (sResp.ok()) {
+          std::string body(sResp.body.begin(), sResp.body.end());
+          auto parsed = parseSettingsJson(body);
+          std::lock_guard<std::mutex> lock(dataMutex);
+          fetchedSettings = parsed;
+          hasFetchedSettings = true;
+        }
+      }
+      const std::string q = reshuffleOnly ? "?reshuffle=1" : "";
+      auto slResp = httpGet(base + "/api/slides" + q, 8000);
+      if (slResp.ok()) {
+        std::string body(slResp.body.begin(), slResp.body.end());
+        auto parsed = parseSlidesJson(body);
+        std::lock_guard<std::mutex> lock(dataMutex);
+        fetchedSlides = std::move(parsed);
+        hasFetchedSlides = true;
+      }
+      fetching = false;
+    });
+  };
+
+  auto connectSession = [&](const std::string& url) {
+    serverUrl = url;
+    configStore.saveServerUrl(url);
+    if (qrTex) {
+      glDeleteTextures(1, &qrTex);
+      qrTex = 0;
+    }
+    qrUrl = serverUrl + "/config";
+    qrTex = TextRenderer::buildQrTexture(qrUrl, 8);
+    mode = AppMode::Playing;
+    clearToast();
+    loader.clearQueue();
+    sse.start(
+        serverUrl + "/api/events",
+        [&](const std::string& ev, const std::string& data) {
+          std::lock_guard<std::mutex> lock(sseMutex);
+          sseEvents.emplace_back(ev, data);
+        },
+        [&](bool connected) {
+          sseConnected = connected;
+          if (connected) {
+            needReloadAll = true;
+          }
+        });
+    kickFetchAll(false);
+  };
+
+  auto queueFrameToShow = [&](const PlannedFrame& f, bool immediate) {
+    std::string key = buildFrameKey(f, settings);
+    pendingFrame = f;
+    pendingFrameKey = key;
+    hasPendingFrame = true;
+    pendingImmediate = immediate;
+    pendingWaitSec = 0.0f;
+    loader.requestFrame(key, serverUrl, f, settings.fitMode, true);
+  };
+
+  auto preloadNext = [&]() {
+    if (frames.empty() || serverUrl.empty()) return;
+    int nextIdx = (frameIndex + 1) % static_cast<int>(frames.size());
+    const auto& next = frames[static_cast<size_t>(nextIdx)];
+    std::string key = buildFrameKey(next, settings);
+    loader.requestFrame(key, serverUrl, next, settings.fitMode, false);
+  };
+
+  auto showNext = [&](bool fromRemote) {
+    if (frames.empty()) return;
+    bool immediate = fromRemote && (renderer.isTransitioning() || hasPendingFrame);
+    auto fromHist = history.forward();
+    if (fromHist.has_value()) {
+      queueFrameToShow(*fromHist, immediate);
+      return;
+    }
+    int nextIdx = frameIndex + 1;
+    if (nextIdx >= static_cast<int>(frames.size())) {
+      if (settings.sortOrder == "random") {
+        needReshuffle = true;
+      }
+      frameIndex = 0;
+    } else {
+      frameIndex = nextIdx;
+    }
+    const auto& next = frames[static_cast<size_t>(frameIndex)];
+    history.push(next);
+    queueFrameToShow(next, immediate);
+  };
+
+  auto showPrev = [&](bool fromRemote) {
+    auto prev = history.back();
+    if (!prev.has_value()) return;
+    bool immediate = fromRemote && (renderer.isTransitioning() || hasPendingFrame);
+    queueFrameToShow(*prev, immediate);
+  };
+
+  auto persistSettingsAsync = [&](const Settings& nextSettings) {
+    settings = nextSettings;
+    const std::string body = serializeSettingsPatch(settings);
+    const std::string url = serverUrl + "/api/settings";
+    std::thread([url, body]() { httpPutJson(url, body, 4000); }).detach();
+  };
+
+  auto activateQuickBarItem = [&](int idx) {
+    switch (idx) {
+      case 0:
+        manualPaused = !manualPaused;
+        showToast(manualPaused ? "Đã tạm dừng" : "Tiếp tục trình chiếu", false, false, 2.5f);
+        break;
+      case 1: {
+        Settings next = settings;
+        next.layoutMode = cycleNextLayout(settings.layoutMode);
+        persistSettingsAsync(next);
+        needReloadSlides = true;
+        break;
+      }
+      case 2: {
+        Settings next = settings;
+        next.kenBurns = !settings.kenBurns;
+        persistSettingsAsync(next);
+        break;
+      }
+      case 3: {
+        Settings next = settings;
+        next.transitionType = cycleNextTransition(settings.transitionType);
+        persistSettingsAsync(next);
+        break;
+      }
+      case 4:
+        mode = AppMode::QrModal;
+        break;
+      case 5:
+        mode = AppMode::Setup;
+        keypad.setValue(serverUrl);
+        keypadFocus = 15;
+        break;
+      case 6:
+        mode = AppMode::Playing;
+        break;
+      case 7:
+        mode = AppMode::ExitConfirm;
+        exitFocus = 0;
+        break;
+      default:
+        break;
+    }
+  };
+
+  auto activateKeypad = [&](int idx) {
+    const char* keys[16] = {
+        "1", "2", "3", "Xoá",
+        "4", "5", "6", ".",
+        "7", "8", "9", ":",
+        "0", "Dò LAN", "Xoá hết", "Kết nối"};
+    std::string k = keys[std::max(0, std::min(15, idx))];
+    if (k == "Xoá") {
+      keypad.backspace();
+    } else if (k == "Xoá hết") {
+      keypad.clear();
+    } else if (k == "Dò LAN") {
+      setupStatus = "Đang tự dò tìm Raspberry Pi trong mạng LAN...";
+      startDiscovery();
+    } else if (k == "Kết nối") {
+      std::string norm = normalizeServerUrl(keypad.value());
+      if (norm.empty()) {
+        setupStatus = "Địa chỉ IP:port không hợp lệ";
+        return;
+      }
+      auto st = httpGet(norm + "/api/status", 2500);
+      if (!st.ok()) {
+        setupStatus = "Không kết nối được tới " + norm;
+        return;
+      }
+      connectSession(norm);
+    } else {
+      keypad.append(k[0]);
+    }
+  };
+
+  if (serverUrl.empty()) {
+    mode = AppMode::Setup;
+    startDiscovery();
+  } else {
+    connectSession(serverUrl);
+  }
+
+  std::vector<UiButton> floatingBtns;
+  std::vector<UiButton> quickBtns;
+  std::vector<UiButton> exitBtns;
+  std::vector<UiButton> setupBtns;
+  UiButton qrCloseBtn;
+
+  bool running = true;
+  bool wasTransitioning = false;
+  auto lastTick = std::chrono::steady_clock::now();
+
+  while (running) {
+    auto now = std::chrono::steady_clock::now();
+    float dt = std::chrono::duration<float>(now - lastTick).count();
+    lastTick = now;
+    if (dt < 0.0f) dt = 0.0f;
+    if (dt > 0.1f) dt = 0.1f;
+
+    spinnerAngle += dt * 5.0f;
+
+    // Poll LAN discovery result
+    {
+      std::string found;
+      bool done = false;
+      {
+        std::lock_guard<std::mutex> lock(discoveryMutex);
+        if (discoveryFinished) {
+          found = discoveredUrl;
+          discoveryFinished = false;
+          done = true;
+        }
+      }
+      if (done && mode == AppMode::Setup) {
+        if (!found.empty()) {
+          keypad.setValue(found);
+          connectSession(found);
+        } else {
+          setupStatus = "Không tự tìm thấy server. Hãy nhập IP:port thủ công.";
+        }
+      }
+    }
+
+    // Drain SSE events
+    {
+      std::vector<std::pair<std::string, std::string>> evs;
+      {
+        std::lock_guard<std::mutex> lock(sseMutex);
+        evs.swap(sseEvents);
+      }
+      for (const auto& [ev, data] : evs) {
+        if (ev == "settings:updated") {
+          Settings prev = settings;
+          settings = parseSettingsJson(data);
+          if (prev.layoutMode != settings.layoutMode || prev.sortOrder != settings.sortOrder ||
+              prev.maxResolution != settings.maxResolution) {
+            needReloadSlides = true;
+          }
+        } else if (ev == "library:updated") {
+          needReloadSlides = true;
+        } else if (ev == "source:status") {
+          sourceStatus = parseStatusJson(data);
+          if (sourceStatus.state == "disconnected") {
+            showToast("Nguồn USB tạm ngắt — đang chờ kết nối lại", true, true);
+          } else if (sourceStatus.state == "ready" && toastSticky) {
+            clearToast();
+          }
+        }
+      }
+    }
+
+    if (needReloadAll.exchange(false)) {
+      kickFetchAll(false);
+    } else if (needReshuffle.exchange(false)) {
+      kickFetchAll(true);
+    } else if (needReloadSlides.exchange(false)) {
+      kickFetchAll(false);
+    }
+
+    // Apply completed HTTP fetches
+    {
+      std::lock_guard<std::mutex> lock(dataMutex);
+      if (hasFetchedSettings) {
+        settings = fetchedSettings;
+        hasFetchedSettings = false;
+      }
+      if (hasFetchedSlides) {
+        frames = std::move(fetchedSlides.frames);
+        sourceStatus = fetchedSlides.status;
+        hasFetchedSlides = false;
+        history.clear();
+        if (!frames.empty()) {
+          frameIndex = 0;
+          history.push(frames[0]);
+          queueFrameToShow(frames[0], false);
+          clearToast();
+        }
+      }
+    }
+
+    // Check if pending frame finished decoding on background thread
+    if (hasPendingFrame) {
+      auto decoded = loader.popCompleted(pendingFrameKey);
+      if (decoded) {
+        currentFrame = pendingFrame;
+        hasCurrentFrame = true;
+        hasPendingFrame = false;
+        currentFrameDurationSec = static_cast<float>(resolveSlideDurationSec(settings));
+        slideElapsedSec = 0.0f;
+        TransitionType tr = pickTransition(settings.transitionType);
+        renderer.commitFrame(decoded, settings, currentFrameDurationSec, tr, pendingImmediate);
+        if (!startupHintShown) {
+          startupHintShown = true;
+          showToast("Bấm OK hoặc di chuyển con trỏ để mở Điều khiển", false, false, 5.0f);
+        }
+        preloadNext();
+      } else {
+        pendingWaitSec += dt;
+      }
+    }
+
+    // Handle SDL events
+    SDL_Event ev;
+    while (SDL_PollEvent(&ev)) {
+      if (ev.type == SDL_QUIT) {
+        running = false;
+        break;
+      }
+      if (ev.type == SDL_MOUSEMOTION && mode == AppMode::Playing) {
+        floatingRemainSec = 4.5f;
+        floatingHover = -1;
+        for (size_t i = 0; i < floatingBtns.size(); ++i) {
+          if (hitTest(floatingBtns[i].rect, static_cast<float>(ev.motion.x),
+                      static_cast<float>(ev.motion.y))) {
+            floatingHover = static_cast<int>(i);
+          }
+        }
+      } else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
+        float mx = static_cast<float>(ev.button.x);
+        float my = static_cast<float>(ev.button.y);
+        if (mode == AppMode::Playing) {
+          bool handled = false;
+          if (floatingRemainSec > 0.0f) {
+            for (size_t i = 0; i < floatingBtns.size(); ++i) {
+              if (hitTest(floatingBtns[i].rect, mx, my)) {
+                mode = (i == 0) ? AppMode::QrModal : AppMode::QuickBar;
+                quickBarFocus = 0;
+                handled = true;
+                break;
+              }
+            }
+          }
+          if (!handled) {
+            mode = AppMode::QuickBar;
+            quickBarFocus = 0;
+          }
+        } else if (mode == AppMode::QuickBar) {
+          for (size_t i = 0; i < quickBtns.size(); ++i) {
+            if (hitTest(quickBtns[i].rect, mx, my)) {
+              activateQuickBarItem(static_cast<int>(i));
+              break;
+            }
+          }
+        } else if (mode == AppMode::QrModal) {
+          if (hitTest(qrCloseBtn.rect, mx, my)) mode = AppMode::Playing;
+        } else if (mode == AppMode::ExitConfirm) {
+          for (size_t i = 0; i < exitBtns.size(); ++i) {
+            if (hitTest(exitBtns[i].rect, mx, my)) {
+              if (i == 1) running = false;
+              else mode = AppMode::Playing;
+              break;
+            }
+          }
+        } else if (mode == AppMode::Setup) {
+          for (size_t i = 0; i < setupBtns.size(); ++i) {
+            if (hitTest(setupBtns[i].rect, mx, my)) {
+              keypadFocus = static_cast<int>(i);
+              activateKeypad(static_cast<int>(i));
+              break;
+            }
+          }
+        }
+      } else if (ev.type == SDL_KEYDOWN) {
+        const auto& ks = ev.key.keysym;
+        if (mode == AppMode::Playing) {
+          if (isBackKey(ks)) {
+            mode = AppMode::ExitConfirm;
+            exitFocus = 0;
+          } else if (ks.sym == SDLK_LEFT) {
+            showPrev(true);
+          } else if (ks.sym == SDLK_RIGHT) {
+            showNext(true);
+          } else if (ks.sym == SDLK_RETURN || ks.sym == SDLK_KP_ENTER || isPlayPauseKey(ks)) {
+            mode = AppMode::QuickBar;
+            quickBarFocus = 0;
+          } else if (ks.sym == SDLK_UP || ks.sym == SDLK_DOWN || ks.sym == SDLK_i) {
+            overlayForceHidden = !overlayForceHidden;
+          }
+        } else if (mode == AppMode::QuickBar) {
+          if (isBackKey(ks)) mode = AppMode::Playing;
+          else if (ks.sym == SDLK_LEFT) quickBarFocus = (quickBarFocus + 7) % 8;
+          else if (ks.sym == SDLK_RIGHT) quickBarFocus = (quickBarFocus + 1) % 8;
+          else if (ks.sym == SDLK_RETURN || ks.sym == SDLK_KP_ENTER) {
+            activateQuickBarItem(quickBarFocus);
+          }
+        } else if (mode == AppMode::QrModal) {
+          if (isBackKey(ks) || ks.sym == SDLK_RETURN || ks.sym == SDLK_KP_ENTER) {
+            mode = AppMode::Playing;
+          }
+        } else if (mode == AppMode::ExitConfirm) {
+          if (isBackKey(ks)) mode = AppMode::Playing;
+          else if (ks.sym == SDLK_LEFT || ks.sym == SDLK_RIGHT) exitFocus = 1 - exitFocus;
+          else if (ks.sym == SDLK_RETURN || ks.sym == SDLK_KP_ENTER) {
+            if (exitFocus == 1) running = false;
+            else mode = AppMode::Playing;
+          }
+        } else if (mode == AppMode::Setup) {
+          if (isBackKey(ks) && !serverUrl.empty()) mode = AppMode::Playing;
+          else if (ks.sym == SDLK_LEFT) keypadFocus = (keypadFocus + 15) % 16;
+          else if (ks.sym == SDLK_RIGHT) keypadFocus = (keypadFocus + 1) % 16;
+          else if (ks.sym == SDLK_UP) keypadFocus = (keypadFocus + 12) % 16;
+          else if (ks.sym == SDLK_DOWN) keypadFocus = (keypadFocus + 4) % 16;
+          else if (ks.sym == SDLK_RETURN || ks.sym == SDLK_KP_ENTER) {
+            activateKeypad(keypadFocus);
+          } else if (ks.sym >= SDLK_0 && ks.sym <= SDLK_9) {
+            keypad.append(static_cast<char>('0' + (ks.sym - SDLK_0)));
+          } else if (ks.sym == SDLK_PERIOD) {
+            keypad.append('.');
+          } else if (ks.sym == SDLK_COLON) {
+            keypad.append(':');
+          } else if (ks.sym == SDLK_BACKSPACE) {
+            keypad.backspace();
+          }
+        }
+      }
+    }
+
+    // Update timers & animation
+    bool paused = manualPaused || (mode != AppMode::Playing);
+    renderer.update(dt, paused);
+
+    bool isTr = renderer.isTransitioning();
+    if (!isTr) {
+      if (wasTransitioning) {
+        slideElapsedSec = 0.0f;
+      }
+      if (!paused && hasCurrentFrame && sourceStatus.state != "disconnected") {
+        slideElapsedSec += dt;
+        if (slideElapsedSec >= currentFrameDurationSec) {
+          slideElapsedSec = 0.0f;
+          showNext(false);
+        }
+      }
+      shiftElapsedSec += dt;
+      if (shiftElapsedSec >= 120.0f) {
+        shiftElapsedSec = 0.0f;
+        shiftStep += 1;
+      }
+    }
+    wasTransitioning = isTr;
+
+    if (floatingRemainSec > 0.0f) {
+      floatingRemainSec = std::max(0.0f, floatingRemainSec - dt);
+    }
+    if (!toastSticky && toastRemainSec > 0.0f) {
+      toastRemainSec -= dt;
+      if (toastRemainSec <= 0.0f) toastMsg.clear();
+    }
+
+    // Render frame
+    renderer.render();
+
+    if (mode == AppMode::Setup) {
+      text.drawSetupModal(renderer, keypad.value(), setupStatus, discovering, keypadFocus, setupBtns);
+    } else if (!hasCurrentFrame) {
+      text.drawEmptyState(renderer,
+                          serverUrl.empty() ? "Đang chờ kết nối server" : "Đang tải ảnh từ USB...",
+                          "Kết nối tới: " + serverUrl);
+    } else {
+      bool ultraSmooth = settings.performanceMode == PerformanceMode::UltraSmooth;
+      if (!overlayForceHidden && !isTr) {
+        std::time_t tt = std::time(nullptr);
+        std::tm* lt = std::localtime(&tt);
+        int hh = lt ? lt->tm_hour : 0;
+        int mm = lt ? lt->tm_min : 0;
+        int rem = std::max(0, static_cast<int>(std::ceil(currentFrameDurationSec - slideElapsedSec)));
+        auto ovData = formatOverlayData(&currentFrame, settings.overlay, hh, mm, rem,
+                                        manualPaused, ultraSmooth);
+        text.drawSplitOverlay(renderer, ovData, getPixelShiftPosition(shiftStep));
+      }
+      if (!ultraSmooth && !isTr && currentFrameDurationSec > 0.0f) {
+        text.drawProgressBar(renderer, slideElapsedSec / currentFrameDurationSec);
+      }
+      if (hasPendingFrame && pendingWaitSec > 0.35f) {
+        text.drawLoadingPill(renderer, "Đang tải khung tiếp theo...", spinnerAngle);
+      }
+      if (mode == AppMode::Playing && floatingRemainSec > 0.0f) {
+        text.drawFloatingButtons(renderer, floatingHover, floatingBtns);
+      }
+      if (mode == AppMode::QuickBar) {
+        std::vector<std::string> items = {
+            manualPaused ? "Tiếp tục" : "Tạm dừng",
+            "Bố cục: " + layoutModeToLabel(settings.layoutMode),
+            std::string("Ken Burns: ") + (settings.kenBurns ? "Bật" : "Tắt"),
+            "Hiệu ứng: " + transitionTypeToLabel(settings.transitionType),
+            "Mã QR /config",
+            "Đổi Server",
+            "Đóng",
+            "Thoát"};
+        text.drawQuickBar(renderer, items, quickBarFocus, quickBtns);
+      } else if (mode == AppMode::QrModal) {
+        text.drawQrModal(renderer, qrUrl, qrTex, qrCloseBtn);
+      } else if (mode == AppMode::ExitConfirm) {
+        text.drawExitModal(renderer, exitFocus, exitBtns);
+      }
+    }
+
+    if (!toastMsg.empty()) {
+      text.drawToast(renderer, toastMsg, toastWarning);
+    }
+
+    SDL_GL_SwapWindow(window);
+  }
+
+  sse.stop();
+  loader.stop();
+  if (discoveryThread.joinable()) discoveryThread.join();
+  if (fetchThread.joinable()) fetchThread.join();
+  if (qrTex) glDeleteTextures(1, &qrTex);
+  text.shutdown();
+  renderer.shutdown();
+  SDL_GL_DeleteContext(glCtx);
+  SDL_DestroyWindow(window);
+  SDL_Quit();
+  return 0;
+}

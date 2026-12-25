@@ -202,6 +202,52 @@ void testNetParsersAndQr() {
   assert(qrcodegen_getSize(qrBuf) >= 21);
 }
 
+void testUtf8AndOverlayAndKeypad() {
+  auto cps = lgs::decodeUtf8("Đà Lạt, Lâm Đồng");
+  assert(!cps.empty());
+  assert(cps[0] == 0x0110);  // Đ
+  assert(cps[1] == 0x00E0);  // à
+  assert(cps[4] == 0x1EA1);  // ạ
+  assert(cps[9] == 0x00E2);  // â
+  assert(cps[13] == 0x1ED3); // ồ
+
+  lgs::PlannedFrame frame;
+  frame.layout = "pair";
+  frame.photos.push_back({"1", "a.jpg", "DaLat", 1000, 1500, "2024-08-15T14:30:00", "Đà Lạt, Lâm Đồng"});
+  frame.photos.push_back({"2", "b.jpg", "DaLat", 1000, 1500, "2024-08-15T14:30:00", "Đà Lạt, Lâm Đồng"});
+  frame.photos.push_back({"3", "c.jpg", "HoiAn", 1000, 1500, "2024-08-16T09:15:00", "Hội An, Quảng Nam"});
+
+  lgs::OverlaySettings ov{true, true, true, true};
+  auto d1 = lgs::formatOverlayData(&frame, ov, 9, 5, 12, false, false);
+  assert(d1.clockText == "09:05");
+  assert(d1.metaText.find("15/08/2024 14:30") != std::string::npos);
+  assert(d1.metaText.find("Đà Lạt, Lâm Đồng") != std::string::npos);
+  assert(d1.metaText.find("Hội An, Quảng Nam") != std::string::npos);
+  assert(d1.metaText.find("Còn 12s") != std::string::npos);
+
+  auto dUltra = lgs::formatOverlayData(&frame, ov, 9, 5, 12, false, true);
+  assert(dUltra.metaText.find("Còn") == std::string::npos);
+
+  auto dPaused = lgs::formatOverlayData(&frame, ov, 9, 5, 12, true, true);
+  assert(dPaused.metaText.find("Tạm dừng") != std::string::npos);
+
+  for (int i = 0; i < 6; ++i) {
+    auto p = lgs::getPixelShiftPosition(i);
+    assert(std::abs(p.offsetX) <= 6);
+    assert(p.offsetY >= -6 && p.offsetY <= 0);
+  }
+  assert(lgs::getPixelShiftPosition(0).cornerRight == false);
+  assert(lgs::getPixelShiftPosition(2).cornerRight == true);
+
+  lgs::KeypadState kp;
+  kp.setValue("192.168");
+  kp.append('.');
+  kp.append('1');
+  kp.backspace();
+  kp.append('2');
+  assert(kp.value() == "192.168.2");
+}
+
 }  // namespace
 
 int main() {
@@ -211,6 +257,7 @@ int main() {
   testCellRects();
   testConfigStoreAndUrl();
   testNetParsersAndQr();
+  testUtf8AndOverlayAndKeypad();
   std::cout << "All slideshow_core tests passed!" << std::endl;
   return 0;
 }
