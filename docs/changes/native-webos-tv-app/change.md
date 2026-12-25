@@ -1,7 +1,7 @@
 ---
 id: native-webos-tv-app
 title: Viết lại ứng dụng TV LG webOS dạng Native tăng độ mượt 60fps
-status: in-progress
+status: implemented
 classification: architectural
 created: 2026-12-25
 domains: [tv-slideshow, media-server]
