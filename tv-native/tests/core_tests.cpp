@@ -1,0 +1,216 @@
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <vector>
+
+#include "config_store.hpp"
+#include "models.hpp"
+#include "net.hpp"
+#include "qrcodegen.h"
+
+namespace {
+
+bool approx(float a, float b, float eps = 0.5f) {
+  return std::fabs(a - b) <= eps;
+}
+
+void testSettingsAndDuration() {
+  const std::string raw = R"({
+    "slideDurationSec": 15,
+    "slideDurationMode": "random",
+    "slideDurationMinSec": 30,
+    "slideDurationMaxSec": 10,
+    "sortOrder": "date-desc",
+    "layoutMode": "trio",
+    "fitMode": "fit-blur",
+    "gapSize": "medium",
+    "transitionType": "slide",
+    "transitionDurationSec": 0.9,
+    "kenBurns": true,
+    "performanceMode": "balanced",
+    "maxResolution": 1920,
+    "overlay": {
+      "showClock": true,
+      "showDate": true,
+      "showAlbum": false,
+      "showLocation": true
+    }
+  })";
+
+  auto s = lgs::parseSettingsJson(raw);
+  assert(s.slideDurationSec == 15);
+  assert(s.slideDurationMode == lgs::SlideDurationMode::Random);
+  assert(s.slideDurationMinSec == 10);
+  assert(s.slideDurationMaxSec == 30);
+  assert(s.layoutMode == "trio");
+  assert(s.fitMode == lgs::FitMode::FitBlur);
+  assert(s.gapSize == lgs::GapSize::Medium);
+  assert(s.transitionType == lgs::TransitionType::Slide);
+  assert(approx(s.transitionDurationSec, 0.9f, 0.01f));
+  assert(s.kenBurns == true);
+  assert(s.overlay.showAlbum == false);
+  assert(s.overlay.showLocation == true);
+
+  assert(lgs::resolveSlideDurationSec(s, [] { return 0.0; }) == 10);
+  assert(lgs::resolveSlideDurationSec(s, [] { return 0.999; }) == 30);
+  s.slideDurationMode = lgs::SlideDurationMode::Fixed;
+  assert(lgs::resolveSlideDurationSec(s, [] { return 0.5; }) == 15);
+
+  // Legacy payload missing newer fields keeps defaults
+  auto legacy = lgs::parseSettingsJson(R"({"slideDurationSec": 12})");
+  assert(legacy.slideDurationSec == 12);
+  assert(legacy.slideDurationMode == lgs::SlideDurationMode::Random);
+  assert(legacy.slideDurationMinSec == 10);
+  assert(legacy.slideDurationMaxSec == 30);
+  assert(legacy.overlay.showLocation == true);
+  assert(legacy.performanceMode == lgs::PerformanceMode::Balanced);
+}
+
+void testSlidesParsing() {
+  const std::string raw = R"({
+    "totalPhotos": 2,
+    "revision": "abc123",
+    "status": {"state": "ready", "photoCount": 2, "message": ""},
+    "frames": [
+      {
+        "layout": "pair",
+        "cellMaxResolution": 1280,
+        "photos": [
+          {
+            "id": "p1",
+            "filename": "a.jpg",
+            "album": "Trip",
+            "width": 1000,
+            "height": 1500,
+            "takenAt": "2024-08-15T14:30:00",
+            "location": "Đà Lạt, Lâm Đồng"
+          },
+          {
+            "id": "p2",
+            "filename": "b.jpg",
+            "album": "Trip",
+            "width": 1000,
+            "height": 1500
+          }
+        ]
+      }
+    ]
+  })";
+
+  auto res = lgs::parseSlidesJson(raw);
+  assert(res.totalPhotos == 2);
+  assert(res.revision == "abc123");
+  assert(res.status.state == "ready");
+  assert(res.frames.size() == 1);
+  assert(res.frames[0].layout == "pair");
+  assert(res.frames[0].cellMaxResolution == 1280);
+  assert(res.frames[0].photos.size() == 2);
+  assert(res.frames[0].photos[0].location == "Đà Lạt, Lâm Đồng");
+  assert(res.frames[0].photos[0].takenAt == "2024-08-15T14:30:00");
+}
+
+void testFrameHistory() {
+  lgs::FrameHistory hist(3);
+  lgs::PlannedFrame f1{"single", {{"a"}}, 1920};
+  lgs::PlannedFrame f2{"single", {{"b"}}, 1920};
+  lgs::PlannedFrame f3{"single", {{"c"}}, 1920};
+  lgs::PlannedFrame f4{"single", {{"d"}}, 1920};
+
+  hist.push(f1);
+  hist.push(f2);
+  hist.push(f3);
+  assert(hist.back().value().photos[0].id == "b");
+  assert(hist.forward().value().photos[0].id == "c");
+  hist.push(f4);
+  assert(hist.back().value().photos[0].id == "c");
+  assert(hist.back().value().photos[0].id == "b");
+  assert(!hist.back().has_value());
+}
+
+void testCellRects() {
+  auto rSingle = lgs::computeCellRects("single", 1920, 1080, 0);
+  assert(rSingle.size() == 1);
+  assert(approx(rSingle[0].w, 1920) && approx(rSingle[0].h, 1080));
+
+  auto rPair = lgs::computeCellRects("pair", 1920, 1080, 6);
+  assert(rPair.size() == 2);
+  assert(rPair[1].x > rPair[0].x + rPair[0].w);
+
+  auto rTrio = lgs::computeCellRects("trio", 1920, 1080, 6);
+  assert(rTrio.size() == 3);
+  assert(rTrio[0].h > rTrio[1].h);
+  assert(rTrio[2].y > rTrio[1].y);
+
+  auto rTrioCols = lgs::computeCellRects("trio-cols", 1920, 1080, 6);
+  assert(rTrioCols.size() == 3);
+  assert(approx(rTrioCols[0].w, rTrioCols[1].w, 1.0f));
+
+  auto rGrid4 = lgs::computeCellRects("grid4", 1920, 1080, 14);
+  assert(rGrid4.size() == 4);
+  assert(approx(rGrid4[0].w, rGrid4[3].w, 1.0f));
+}
+
+void testConfigStoreAndUrl() {
+  assert(lgs::normalizeServerUrl("192.168.1.50:3456") == "http://192.168.1.50:3456");
+  assert(lgs::normalizeServerUrl("192.168.1.50") == "http://192.168.1.50:3456");
+  assert(lgs::normalizeServerUrl("http://10.0.0.2:4000/") == "http://10.0.0.2:4000");
+  assert(lgs::normalizeServerUrl("   ").empty());
+
+  const std::string path = "/tmp/lg_slideshow_core_test_cfg.json";
+  std::remove(path.c_str());
+  lgs::ConfigStore store(path);
+  assert(store.loadServerUrl().empty());
+  assert(store.saveServerUrl("192.168.1.25:3456"));
+  assert(store.loadServerUrl() == "http://192.168.1.25:3456");
+  std::remove(path.c_str());
+}
+
+void testNetParsersAndQr() {
+  auto u = lgs::parseUrl("http://192.168.1.10:3456/api/slides?reshuffle=1");
+  assert(u.valid);
+  assert(u.host == "192.168.1.10");
+  assert(u.port == 3456);
+  assert(u.path == "/api/slides?reshuffle=1");
+
+  const std::string chunked = "5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n";
+  assert(lgs::decodeChunkedBody(chunked) == "hello world");
+
+  std::vector<std::pair<std::string, std::string>> events;
+  lgs::SseLineParser parser([&](const std::string& ev, const std::string& data) {
+    events.emplace_back(ev, data);
+  });
+  parser.feed("event: settings:updated\n");
+  parser.feed("data: {\"kenBurns\":false}\n\n");
+  parser.feed(": keepalive\n\n");
+  parser.feed("event: library:updated\ndata: {\"photoCount\":10}\n\n");
+  assert(events.size() == 2);
+  assert(events[0].first == "settings:updated");
+  assert(events[0].second == "{\"kenBurns\":false}");
+  assert(events[1].first == "library:updated");
+
+  // qrcodegen sanity check
+  uint8_t tempBuf[qrcodegen_BUFFER_LEN_MAX];
+  uint8_t qrBuf[qrcodegen_BUFFER_LEN_MAX];
+  bool ok = qrcodegen_encodeText(
+      "http://192.168.1.10:3456/config", tempBuf, qrBuf,
+      qrcodegen_Ecc_LOW, qrcodegen_VERSION_MIN, qrcodegen_VERSION_MAX,
+      qrcodegen_Mask_AUTO, true);
+  assert(ok);
+  assert(qrcodegen_getSize(qrBuf) >= 21);
+}
+
+}  // namespace
+
+int main() {
+  testSettingsAndDuration();
+  testSlidesParsing();
+  testFrameHistory();
+  testCellRects();
+  testConfigStoreAndUrl();
+  testNetParsersAndQr();
+  std::cout << "All slideshow_core tests passed!" << std::endl;
+  return 0;
+}

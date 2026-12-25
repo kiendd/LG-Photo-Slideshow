@@ -1,0 +1,63 @@
+cmake_minimum_required(VERSION 3.14)
+project(lg_slideshow_native LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_C_STANDARD 99)
+
+option(BUILD_TV_APP "Build SDL2/OpenGL ES 2.0 TV executable" ON)
+
+add_library(qrcodegen STATIC
+  third_party/qrcodegen.c
+)
+target_include_directories(qrcodegen PUBLIC third_party)
+
+add_library(slideshow_core STATIC
+  src/models.cpp
+  src/config_store.cpp
+  src/net.cpp
+)
+target_include_directories(slideshow_core PUBLIC src third_party)
+find_package(Threads REQUIRED)
+target_link_libraries(slideshow_core PUBLIC qrcodegen Threads::Threads)
+
+enable_testing()
+add_executable(core_tests tests/core_tests.cpp)
+target_link_libraries(core_tests PRIVATE slideshow_core)
+add_test(NAME core_tests COMMAND core_tests)
+
+if(BUILD_TV_APP)
+  find_package(PkgConfig QUIET)
+  find_path(SDL2_INCLUDE_DIR SDL.h
+    PATH_SUFFIXES SDL2
+  )
+  find_library(SDL2_LIB NAMES SDL2)
+  find_library(GLESV2_LIB NAMES GLESv2)
+  find_library(EGL_LIB NAMES EGL)
+
+  if(NOT SDL2_INCLUDE_DIR OR NOT SDL2_LIB)
+    message(FATAL_ERROR "SDL2 headers/library not found. Pass -DBUILD_TV_APP=OFF for host unit tests.")
+  endif()
+
+  add_executable(lg-slideshow
+    src/main.cpp
+    src/image_loader.cpp
+    src/gl_renderer.cpp
+    src/text_renderer.cpp
+  )
+  target_include_directories(lg-slideshow PRIVATE src third_party ${SDL2_INCLUDE_DIR})
+  target_link_libraries(lg-slideshow PRIVATE
+    slideshow_core
+    ${SDL2_LIB}
+    ${GLESV2_LIB}
+    ${EGL_LIB}
+    Threads::Threads
+    m
+    dl
+  )
+  target_link_options(lg-slideshow PRIVATE
+    -static-libstdc++
+    -static-libgcc
+    "-Wl,-rpath,$ORIGIN/lib"
+  )
+endif()
