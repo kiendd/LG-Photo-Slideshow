@@ -91,9 +91,9 @@
       {
         "slug": "native-tv-settings-panel",
         "title": "Bảng Cài đặt đầy đủ 4 thẻ ngay trên ứng dụng TV LG Native",
-        "status": "planned",
+        "status": "implemented",
         "tasks_total": 2,
-        "tasks_done": 0,
+        "tasks_done": 2,
         "domains": [
           "tv-slideshow",
           "settings-sync"

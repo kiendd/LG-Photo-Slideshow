@@ -1,7 +1,7 @@
 ---
 id: native-tv-settings-panel
 title: Bảng Cài đặt đầy đủ 4 thẻ ngay trên ứng dụng TV LG Native
-status: in-progress
+status: implemented
 classification: architectural
 created: 2026-12-25
 domains: [tv-slideshow, settings-sync]
