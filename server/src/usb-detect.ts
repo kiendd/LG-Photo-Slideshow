@@ -68,6 +68,9 @@ export async function hasSupportedPhotos(dirPath: string, maxDepth = 3): Promise
           return true;
         }
       } else if (entry.isDirectory() && !IGNORED_DIRS.has(entry.name)) {
+        if (depth === 0 && entry.name.toLowerCase() === 'music') {
+          continue;
+        }
         subdirs.push(join(absDir, entry.name));
       }
     }

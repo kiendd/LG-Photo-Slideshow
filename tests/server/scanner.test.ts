@@ -121,4 +121,89 @@ describe('read-only USB photo scanner', () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it('uses photo/ as photo root, excludes music/ and cover.jpg, pairs <=5s MOV Live Photos, and scans MP3s', async () => {
+    function makeMov(durationSec: number, timescale = 1000): Buffer {
+      const mvhd = Buffer.alloc(108);
+      mvhd.writeUInt32BE(108, 0);
+      mvhd.write('mvhd', 4, 'ascii');
+      mvhd[8] = 0; // version 0
+      mvhd.writeUInt32BE(timescale, 20);
+      mvhd.writeUInt32BE(Math.round(durationSec * timescale), 24);
+      const moov = Buffer.alloc(8 + mvhd.length);
+      moov.writeUInt32BE(moov.length, 0);
+      moov.write('moov', 4, 'ascii');
+      mvhd.copy(moov, 8);
+      return moov;
+    }
+
+    const root = await mkdtemp(join(tmpdir(), 'lg-scan-live-music-'));
+    try {
+      await mkdir(join(root, 'photo/Da Lat'), { recursive: true });
+      await mkdir(join(root, 'music/Chill'), { recursive: true });
+      await writeFile(join(root, 'photo/Da Lat/IMG_1.JPG'), minimalJpeg());
+      await writeFile(join(root, 'photo/Da Lat/IMG_1.MOV'), makeMov(2.4));
+      await writeFile(join(root, 'photo/Da Lat/IMG_LONG.JPG'), minimalJpeg());
+      await writeFile(join(root, 'photo/Da Lat/IMG_LONG.MOV'), makeMov(8.0));
+      await writeFile(join(root, 'photo/Da Lat/IMG_BAD.JPG'), minimalJpeg());
+      await writeFile(join(root, 'photo/Da Lat/IMG_BAD.MOV'), Buffer.from('corrupt-mov'));
+      await writeFile(join(root, 'photo/Da Lat/standalone.MOV'), makeMov(1.5));
+      await writeFile(join(root, 'photo/Da Lat/._IMG_1.MOV'), makeMov(2.0));
+      await writeFile(join(root, 'music/cover.jpg'), minimalJpeg());
+      await writeFile(join(root, 'music/track1.mp3'), Buffer.from('fake-mp3-1'));
+      await writeFile(join(root, 'music/Chill/track2.MP3'), Buffer.from('fake-mp3-2'));
+      await writeFile(join(root, 'music/._hidden.mp3'), Buffer.from('hidden'));
+      await writeFile(join(root, 'music/empty.mp3'), Buffer.alloc(0));
+      // Stray MP3 outside music/ should be ignored because music/ exists
+      await writeFile(join(root, 'photo/outside.mp3'), Buffer.from('outside'));
+
+      const result = await scanUsbDirectory(root, { includeSubfolders: true });
+      expect(result.photoRoot).toBe(join(root, 'photo'));
+      expect(result.musicRootMode).toBe('music-dir');
+      expect(result.folders.map((f) => f.path)).toEqual(['Da Lat']);
+      expect(result.photos.map((p) => p.relPath).sort()).toEqual([
+        'Da Lat/IMG_1.JPG',
+        'Da Lat/IMG_BAD.JPG',
+        'Da Lat/IMG_LONG.JPG'
+      ]);
+
+      const img1 = result.photos.find((p) => p.relPath === 'Da Lat/IMG_1.JPG');
+      expect(img1?.album).toBe('Da Lat');
+      expect(img1?.livePhoto?.relPath).toBe('Da Lat/IMG_1.MOV');
+      expect(img1?.livePhoto?.durationSec).toBeCloseTo(2.4, 1);
+
+      const imgLong = result.photos.find((p) => p.relPath === 'Da Lat/IMG_LONG.JPG');
+      expect(imgLong?.livePhoto).toBeUndefined();
+
+      const imgBad = result.photos.find((p) => p.relPath === 'Da Lat/IMG_BAD.JPG');
+      expect(imgBad?.livePhoto).toBeUndefined();
+
+      expect(result.musicTracks.map((t) => t.relPath).sort()).toEqual([
+        'Chill/track2.MP3',
+        'track1.mp3'
+      ]);
+      expect(result.musicTracks[0]?.title).toBe('track2');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps scanning loose root photos when no photo/ layout is enforced and scans usb-wide MP3s when no music/', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'lg-scan-fallback-'));
+    try {
+      await mkdir(join(root, 'photo'), { recursive: true });
+      await mkdir(join(root, 'Trip'), { recursive: true });
+      await writeFile(join(root, 'loose.jpg'), minimalJpeg());
+      await writeFile(join(root, 'photo/in_photo.jpg'), minimalJpeg());
+      await writeFile(join(root, 'Trip/bgm.mp3'), Buffer.from('mp3-bytes'));
+
+      const result = await scanUsbDirectory(root, { includeSubfolders: true });
+      expect(result.photoRoot).toBe(root);
+      expect(result.photos.map((p) => p.relPath).sort()).toEqual(['loose.jpg', 'photo/in_photo.jpg']);
+      expect(result.musicRootMode).toBe('usb-wide');
+      expect(result.musicTracks.map((t) => t.relPath)).toEqual(['Trip/bgm.mp3']);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });

@@ -70,4 +70,34 @@ describe('UsbWatcher', () => {
       await rm(parent, { recursive: true, force: true });
     }
   });
+
+  it('emits music events when MP3 files are added or removed inside music/', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'lg-watch-music-'));
+    const usbRoot = join(parent, 'usb');
+    await mkdir(join(usbRoot, 'photo'), { recursive: true });
+    await mkdir(join(usbRoot, 'music'), { recursive: true });
+    await writeFile(join(usbRoot, 'photo/p1.jpg'), minimalJpeg());
+
+    const watcher = new UsbWatcher(usbRoot, { pollIntervalMs: 40, debounceMs: 40 });
+    let musicEvents = 0;
+    watcher.on('music', () => {
+      musicEvents += 1;
+    });
+
+    try {
+      await watcher.start();
+      expect(watcher.getSnapshot().musicTracks).toHaveLength(0);
+
+      await writeFile(join(usbRoot, 'music/song1.mp3'), Buffer.from('mp3-data-1'));
+      await waitFor(() => watcher.getSnapshot().musicTracks.length === 1);
+      expect(watcher.getSnapshot().musicRootMode).toBe('music-dir');
+      expect(musicEvents).toBeGreaterThanOrEqual(1);
+
+      await unlink(join(usbRoot, 'music/song1.mp3'));
+      await waitFor(() => watcher.getSnapshot().musicTracks.length === 0);
+    } finally {
+      watcher.stop();
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
 });

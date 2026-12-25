@@ -52,6 +52,13 @@ describe('USB auto-detection', () => {
 
       expect(await hasSupportedPhotos(join(mnt, 'docs-usb'))).toBe(false);
       expect(await detectUsbPhotoRoot([mnt], 'linux')).toBeNull();
+
+      // A USB containing only music/cover.jpg must not be detected as a photo USB
+      await mkdir(join(mnt, 'music-only/music'), { recursive: true });
+      await writeFile(join(mnt, 'music-only/music/cover.jpg'), minimalJpeg());
+      await writeFile(join(mnt, 'music-only/music/song.mp3'), Buffer.from('mp3'));
+      expect(await hasSupportedPhotos(join(mnt, 'music-only'))).toBe(false);
+      expect(await detectUsbPhotoRoot([mnt], 'linux')).toBeNull();
     } finally {
       await rm(root, { recursive: true, force: true });
     }

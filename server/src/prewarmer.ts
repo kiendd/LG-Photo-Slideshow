@@ -152,7 +152,7 @@ export class CachePrewarmer {
 
       for (const { photo, maxRes } of pending) {
         if (this.stopped || currentRun !== this.runId) return;
-        const srcPath = safeJoin(status.usbRoot, photo.relPath);
+        const srcPath = safeJoin(snapshot.photoRoot || status.usbRoot, photo.relPath);
         if (!srcPath) continue;
 
         const keyBase = `${photo.id}:${Math.floor(photo.mtimeMs)}:${photo.sizeBytes}`;

@@ -1,8 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { type FSWatcher, watch } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import type { FolderInfo, PhotoItem, SourceStatus } from '../../shared/types.js';
-import { scanUsbDirectory } from './scanner.js';
+import type { FolderInfo, MusicTrack, PhotoItem, SourceStatus } from '../../shared/types.js';
+import { type MusicRootMode, scanUsbDirectory } from './scanner.js';
 import { detectUsbPhotoRoot } from './usb-detect.js';
 
 export interface UsbWatcherOptions {
@@ -16,6 +16,10 @@ export interface LibrarySnapshot {
   photos: PhotoItem[];
   folders: FolderInfo[];
   skippedCount: number;
+  photoRoot: string;
+  musicRoot: string | null;
+  musicRootMode: MusicRootMode;
+  musicTracks: MusicTrack[];
   updatedAt: string;
 }
 
@@ -31,6 +35,7 @@ export class UsbWatcher extends EventEmitter {
   private status: SourceStatus;
   private snapshot: LibrarySnapshot;
   private fingerprint = '';
+  private musicFingerprint = '';
   private watchers = new Map<string, FSWatcher>();
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -60,6 +65,10 @@ export class UsbWatcher extends EventEmitter {
       photos: [],
       folders: [],
       skippedCount: 0,
+      photoRoot: usbRoot,
+      musicRoot: null,
+      musicRootMode: 'none',
+      musicTracks: [],
       updatedAt: now
     };
   }
@@ -73,6 +82,10 @@ export class UsbWatcher extends EventEmitter {
       photos: [...this.snapshot.photos],
       folders: [...this.snapshot.folders],
       skippedCount: this.snapshot.skippedCount,
+      photoRoot: this.snapshot.photoRoot,
+      musicRoot: this.snapshot.musicRoot,
+      musicRootMode: this.snapshot.musicRootMode,
+      musicTracks: [...this.snapshot.musicTracks],
       updatedAt: this.snapshot.updatedAt
     };
   }
@@ -177,10 +190,17 @@ export class UsbWatcher extends EventEmitter {
 
   private computeFingerprint(photos: PhotoItem[], folders: FolderInfo[]): string {
     const pPart = photos
-      .map((p) => `${p.id}:${p.sizeBytes}:${Math.floor(p.mtimeMs)}:${p.exifOrientation}`)
+      .map(
+        (p) =>
+          `${p.id}:${p.sizeBytes}:${Math.floor(p.mtimeMs)}:${p.exifOrientation}:${p.livePhoto ? `${p.livePhoto.sizeBytes}:${Math.floor(p.livePhoto.mtimeMs)}` : ''}`
+      )
       .join('|');
     const fPart = folders.map((f) => `${f.path}:${f.totalPhotoCount}`).join('|');
     return `${pPart}#${fPart}`;
+  }
+
+  private computeMusicFingerprint(tracks: MusicTrack[], mode: MusicRootMode): string {
+    return `${mode}#${tracks.map((t) => `${t.id}:${t.sizeBytes}:${Math.floor(t.mtimeMs)}`).join('|')}`;
   }
 
   async rescan(): Promise<void> {
@@ -208,13 +228,19 @@ export class UsbWatcher extends EventEmitter {
         this.activeRoot = null;
         this.closeAllWatchers();
         const hadPhotos = this.snapshot.photos.length > 0 || this.snapshot.folders.length > 0;
+        const hadMusic = this.snapshot.musicTracks.length > 0;
         this.snapshot = {
           photos: [],
           folders: [],
           skippedCount: 0,
+          photoRoot: this.configuredRoot,
+          musicRoot: null,
+          musicRootMode: 'none',
+          musicTracks: [],
           updatedAt: new Date().toISOString()
         };
         this.fingerprint = '';
+        this.musicFingerprint = '';
         this.updateStatus({
           state: 'disconnected',
           usbRoot: this.configuredRoot,
@@ -227,6 +253,9 @@ export class UsbWatcher extends EventEmitter {
         });
         if (hadPhotos) {
           this.emit('library', this.getSnapshot());
+        }
+        if (hadMusic) {
+          this.emit('music', this.getSnapshot());
         }
         return;
       }
@@ -244,15 +273,22 @@ export class UsbWatcher extends EventEmitter {
       if (this.stopped) return;
 
       this.syncWatchers(result.dirPaths);
-      const nextFingerprint = `${targetRoot}#${this.computeFingerprint(result.allPhotos, result.folders)}`;
+      const nextFingerprint = `${result.photoRoot}#${this.computeFingerprint(result.allPhotos, result.folders)}`;
+      const nextMusicFingerprint = `${result.musicRoot ?? ''}#${this.computeMusicFingerprint(result.musicTracks, result.musicRootMode)}`;
       const libraryChanged = nextFingerprint !== this.fingerprint;
+      const musicChanged = nextMusicFingerprint !== this.musicFingerprint;
 
-      if (libraryChanged) {
+      if (libraryChanged || musicChanged) {
         this.fingerprint = nextFingerprint;
+        this.musicFingerprint = nextMusicFingerprint;
         this.snapshot = {
           photos: result.allPhotos,
           folders: result.folders,
           skippedCount: result.skippedCount,
+          photoRoot: result.photoRoot,
+          musicRoot: result.musicRoot,
+          musicRootMode: result.musicRootMode,
+          musicTracks: result.musicTracks,
           updatedAt: new Date().toISOString()
         };
       }
@@ -268,6 +304,9 @@ export class UsbWatcher extends EventEmitter {
 
       if (libraryChanged) {
         this.emit('library', this.getSnapshot());
+      }
+      if (musicChanged) {
+        this.emit('music', this.getSnapshot());
       }
     } catch (err) {
       if (!this.stopped) {
