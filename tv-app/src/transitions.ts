@@ -11,7 +11,7 @@ import type {
   TransitionType
 } from '../../shared/types.js';
 
-export type ResolvedTransition = 'fade' | 'slide' | 'push' | 'cross-zoom' | 'cut';
+export type ResolvedTransition = Exclude<TransitionType, 'random'>;
 
 export const TRANSPARENT_PIXEL =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';

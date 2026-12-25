@@ -69,6 +69,10 @@
           <option value="3840">4K (3840px — sắc nét)</option>
         </select>
       </div>
+      <label class="toggle-row">
+        <span>Phát ảnh động Apple Live Photo (.MOV)</span>
+        <input type="checkbox" id="livePhotoEnabled" />
+      </label>
     </section>
 
     <section class="card">
@@ -108,11 +112,21 @@
         <label for="transitionType">Kiểu chuyển cảnh</label>
         <select id="transitionType">
           <option value="fade">Fade (mờ dần)</option>
-          <option value="slide">Slide (trượt)</option>
-          <option value="push">Push (đẩy)</option>
+          <option value="fade-black">Fade qua đen</option>
+          <option value="slide">Slide (trượt ngang)</option>
+          <option value="slide-vertical">Trượt dọc</option>
+          <option value="push">Push (đẩy khung)</option>
           <option value="cross-zoom">Cross-Zoom</option>
+          <option value="wipe-horizontal">Quét ngang</option>
+          <option value="wipe-diagonal">Quét chéo</option>
+          <option value="curtain-split">Mở rèm hai bên</option>
+          <option value="iris-circle">Vòng tròn Iris</option>
+          <option value="blinds">Rèm sáo</option>
+          <option value="flip-3d">Lật thẻ 3D</option>
+          <option value="cube-3d">Xoay khối 3D</option>
+          <option value="blur-dissolve">Mờ chuyển tiếp</option>
           <option value="cut">Cut (không hiệu ứng)</option>
-          <option value="random">Ngẫu nhiên</option>
+          <option value="random">Ngẫu nhiên (toàn bộ 14 hiệu ứng)</option>
         </select>
       </div>
       <div class="field">
@@ -129,6 +143,30 @@
           <option value="balanced">Cân bằng (Ken Burns + hiệu ứng đầy đủ)</option>
           <option value="ultra-smooth">Siêu mượt (chỉ Fade nhẹ, tắt Ken Burns)</option>
         </select>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Nhạc nền (MP3)</h2>
+      <p id="music-summary" class="subtitle">Đang kiểm tra thư viện nhạc...</p>
+      <label class="toggle-row">
+        <span>Bật nhạc nền tự động</span>
+        <input type="checkbox" id="musicEnabled" />
+      </label>
+      <div class="field" style="margin-top: 12px;">
+        <label for="musicVolume">Âm lượng nhạc nền: <strong id="musicVolumeLabel">40%</strong></label>
+        <input type="range" id="musicVolume" min="0" max="100" step="5" />
+      </div>
+      <div class="field">
+        <label for="musicOrder">Thứ tự phát nhạc</label>
+        <select id="musicOrder">
+          <option value="random">Ngẫu nhiên lặp vòng</option>
+          <option value="name-asc">Theo thứ tự tên bài</option>
+        </select>
+      </div>
+      <div class="preset-row">
+        <button type="button" id="musicPrevBtn" class="preset-btn">⏮ Bài trước</button>
+        <button type="button" id="musicNextBtn" class="preset-btn">⏭ Bài tiếp</button>
       </div>
     </section>
 

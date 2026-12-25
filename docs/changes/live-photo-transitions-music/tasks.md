@@ -21,7 +21,7 @@ change: live-photo-transitions-music
 
 ## 2. Trang cấu hình `/config` và bản Web TV dự phòng (Chromium 68)
 
-- [ ] 2.1 Cập nhật trang cấu hình điện thoại `/config` cho Live Photo, 14 hiệu ứng chuyển cảnh và nhóm điều khiển nhạc nền — verify: `npm run build && npm run typecheck && npx vitest run tests/server/api-sync.test.ts`
+- [x] 2.1 Cập nhật trang cấu hình điện thoại `/config` cho Live Photo, 14 hiệu ứng chuyển cảnh và nhóm điều khiển nhạc nền — verify: `npm run build && npm run typecheck && npx vitest run tests/server/api-sync.test.ts`
   - Requirements: REQ-SETTINGS-SYNC-007, REQ-TV-SLIDESHOW-030
   - Files: modify `mobile-ui/public/index.html`, modify `mobile-ui/src/main.ts`
   - Steps: bổ sung công tắc bật/tắt Live Photo, 10 tuỳ chọn hiệu ứng chuyển cảnh mới trong `<select>`, nhóm điều khiển nhạc nền (bật/tắt, thanh âm lượng `0–100%`, chế độ ngẫu nhiên/tuần tự, nút chuyển bài `Bài trước`/`Bài tiếp`, hiển thị số lượng bài) trong `mobile-ui/public/index.html` → nối API/SSE và `savePatch` trong `mobile-ui/src/main.ts` → build, typecheck và chạy xanh → commit

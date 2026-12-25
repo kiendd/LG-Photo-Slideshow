@@ -5,6 +5,7 @@ import type {
   GapSize,
   LayoutMode,
   MaxResolution,
+  MusicOrder,
   PerformanceMode,
   Settings,
   SlideDurationMode,
@@ -12,6 +13,11 @@ import type {
   SourceStatus,
   TransitionType
 } from '../../shared/types.js';
+
+interface MusicListPayload {
+  totalTracks: number;
+  musicRootMode: 'music-dir' | 'usb-wide' | 'none';
+}
 
 function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -42,6 +48,14 @@ const transitionDurationEl = byId<HTMLInputElement>('transitionDurationSec');
 const transitionDurationLabel = byId<HTMLElement>('transitionDurationLabel');
 const kenBurnsEl = byId<HTMLInputElement>('kenBurns');
 const performanceModeEl = byId<HTMLSelectElement>('performanceMode');
+const livePhotoEnabledEl = byId<HTMLInputElement>('livePhotoEnabled');
+const musicSummaryEl = byId<HTMLParagraphElement>('music-summary');
+const musicEnabledEl = byId<HTMLInputElement>('musicEnabled');
+const musicVolumeEl = byId<HTMLInputElement>('musicVolume');
+const musicVolumeLabel = byId<HTMLElement>('musicVolumeLabel');
+const musicOrderEl = byId<HTMLSelectElement>('musicOrder');
+const musicPrevBtn = byId<HTMLButtonElement>('musicPrevBtn');
+const musicNextBtn = byId<HTMLButtonElement>('musicNextBtn');
 const showClockEl = byId<HTMLInputElement>('showClock');
 const showDateEl = byId<HTMLInputElement>('showDate');
 const showAlbumEl = byId<HTMLInputElement>('showAlbum');
@@ -120,6 +134,15 @@ function renderFolders(): void {
   }
 }
 
+function renderMusicSummary(info: MusicListPayload): void {
+  if (info.totalTracks === 0) {
+    musicSummaryEl.textContent = 'Chưa có tệp .mp3 trên USB (chép vào thư mục music/ để phát nhạc nền).';
+    return;
+  }
+  const sourceLabel = info.musicRootMode === 'music-dir' ? 'thư mục music/' : 'toàn USB';
+  musicSummaryEl.textContent = `Có ${info.totalTracks} bài MP3 (${sourceLabel}).`;
+}
+
 function renderForm(): void {
   includeSubfoldersEl.checked = settings.includeSubfolders;
   slideDurationModeEl.value = settings.slideDurationMode;
@@ -131,6 +154,7 @@ function renderForm(): void {
   slideDurationMaxEl.value = String(settings.slideDurationMaxSec);
   sortOrderEl.value = settings.sortOrder;
   maxResolutionEl.value = String(settings.maxResolution);
+  livePhotoEnabledEl.checked = settings.livePhotoEnabled;
   layoutModeEl.value = settings.layoutMode;
   fitModeEl.value = settings.fitMode;
   gapSizeEl.value = settings.gapSize;
@@ -139,6 +163,10 @@ function renderForm(): void {
   transitionDurationLabel.textContent = `${settings.transitionDurationSec.toFixed(1)}s`;
   kenBurnsEl.checked = settings.kenBurns;
   performanceModeEl.value = settings.performanceMode;
+  musicEnabledEl.checked = settings.music.enabled;
+  musicVolumeEl.value = String(settings.music.volume);
+  musicVolumeLabel.textContent = `${settings.music.volume}%`;
+  musicOrderEl.value = settings.music.order;
   showClockEl.checked = settings.overlay.showClock;
   showDateEl.checked = settings.overlay.showDate;
   showAlbumEl.checked = settings.overlay.showAlbum;
@@ -164,16 +192,35 @@ async function savePatch(patch: Partial<Settings>): Promise<void> {
 }
 
 async function loadInitial(): Promise<void> {
-  const [statusRes, settingsRes, foldersRes] = await Promise.all([
+  const [statusRes, settingsRes, foldersRes, musicRes] = await Promise.all([
     fetch('/api/status', { cache: 'no-store' }),
     fetch('/api/settings', { cache: 'no-store' }),
-    fetch('/api/folders', { cache: 'no-store' })
+    fetch('/api/folders', { cache: 'no-store' }),
+    fetch('/api/music', { cache: 'no-store' }).catch(() => null)
   ]);
   renderStatus((await statusRes.json()) as SourceStatus);
   settings = normalizeSettings(await settingsRes.json());
   const folderData = (await foldersRes.json()) as { folders: FolderInfo[] };
   folders = folderData.folders;
+  if (musicRes && musicRes.ok) {
+    renderMusicSummary((await musicRes.json()) as MusicListPayload);
+  }
   renderForm();
+}
+
+async function sendMusicCommand(action: 'next' | 'prev'): Promise<void> {
+  syncNote.textContent = action === 'next' ? 'Đang chuyển sang bài tiếp theo...' : 'Đang quay lại bài trước...';
+  try {
+    const res = await fetch('/api/music/command', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    syncNote.textContent = 'Đã gửi lệnh điều khiển nhạc lên TV.';
+  } catch {
+    syncNote.textContent = 'Không gửi được lệnh điều khiển nhạc.';
+  }
 }
 
 function bindEvents(): void {
@@ -235,6 +282,30 @@ function bindEvents(): void {
   performanceModeEl.onchange = () => {
     void savePatch({ performanceMode: performanceModeEl.value as PerformanceMode });
   };
+  livePhotoEnabledEl.onchange = () => {
+    void savePatch({ livePhotoEnabled: livePhotoEnabledEl.checked });
+  };
+  const saveMusic = () => {
+    void savePatch({
+      music: {
+        enabled: musicEnabledEl.checked,
+        volume: Number(musicVolumeEl.value),
+        order: musicOrderEl.value as MusicOrder
+      }
+    });
+  };
+  musicEnabledEl.onchange = saveMusic;
+  musicVolumeEl.oninput = () => {
+    musicVolumeLabel.textContent = `${musicVolumeEl.value}%`;
+  };
+  musicVolumeEl.onchange = saveMusic;
+  musicOrderEl.onchange = saveMusic;
+  musicPrevBtn.onclick = () => {
+    void sendMusicCommand('prev');
+  };
+  musicNextBtn.onclick = () => {
+    void sendMusicCommand('next');
+  };
   const saveOverlay = () => {
     void savePatch({
       overlay: {
@@ -275,6 +346,12 @@ function subscribeSse(): void {
         folders = data.folders;
         renderFolders();
       })
+      .catch(() => {});
+  });
+  es.addEventListener('music:updated', () => {
+    fetch('/api/music', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((data: MusicListPayload) => renderMusicSummary(data))
       .catch(() => {});
   });
 }
