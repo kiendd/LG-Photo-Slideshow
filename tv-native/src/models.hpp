@@ -58,6 +58,8 @@ struct OverlaySettings {
 };
 
 struct Settings {
+  std::vector<std::string> folders;
+  bool includeSubfolders = true;
   int slideDurationSec = 10;
   SlideDurationMode slideDurationMode = SlideDurationMode::Random;
   int slideDurationMinSec = 10;
@@ -94,6 +96,13 @@ struct SourceStatus {
   std::string message;
 };
 
+struct FolderInfo {
+  std::string path;
+  std::string name;
+  int photoCount = 0;
+  int totalPhotoCount = 0;
+};
+
 struct PlannedFrame {
   std::string layout = "single";
   std::vector<PhotoItem> photos;
@@ -117,6 +126,7 @@ struct Rect {
 Settings parseSettingsJson(const std::string& jsonText);
 SlidesResponse parseSlidesJson(const std::string& jsonText);
 SourceStatus parseStatusJson(const std::string& jsonText);
+std::vector<FolderInfo> parseFoldersJson(const std::string& jsonText);
 std::vector<MusicTrack> parseMusicListJson(const std::string& jsonText);
 bool parseLslpPacket(const uint8_t* data, size_t len, LslpPacket& out);
 std::string serializeSettingsPatch(const Settings& s);
@@ -126,6 +136,17 @@ int resolveSlideDurationSec(const Settings& s, const std::function<double()>& rn
 int gapSizeToPx(GapSize gap);
 std::string layoutModeToLabel(const std::string& mode);
 std::string transitionTypeToLabel(TransitionType type);
+std::string sortOrderToLabel(const std::string& order);
+std::string fitModeToLabel(FitMode mode);
+std::string gapSizeToLabel(GapSize gap);
+std::string performanceModeToLabel(PerformanceMode mode);
+std::string musicOrderToLabel(MusicOrder order);
+std::string slideDurationModeToLabel(SlideDurationMode mode);
+std::string fitModeToWire(FitMode mode);
+std::string gapSizeToWire(GapSize gap);
+std::string performanceModeToWire(PerformanceMode mode);
+std::vector<std::string> toggleFolderSelection(const std::vector<std::string>& selected,
+                                                 const std::string& folderPath);
 std::string cycleNextLayout(const std::string& current);
 TransitionType cycleNextTransition(TransitionType current);
 std::string layoutModeToWire(const std::string& mode);

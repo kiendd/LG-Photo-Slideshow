@@ -80,6 +80,19 @@ Settings parseSettingsJson(const std::string& jsonText) {
     auto j = json::parse(jsonText);
     if (!j.is_object()) return s;
 
+    if (j.contains("folders") && j["folders"].is_array()) {
+      s.folders.clear();
+      for (const auto& item : j["folders"]) {
+        if (item.is_string()) {
+          std::string p = item.get<std::string>();
+          if (!p.empty()) s.folders.push_back(std::move(p));
+        }
+      }
+    }
+    if (j.contains("includeSubfolders") && j["includeSubfolders"].is_boolean()) {
+      s.includeSubfolders = j["includeSubfolders"].get<bool>();
+    }
+
     if (j.contains("slideDurationSec") && j["slideDurationSec"].is_number()) {
       s.slideDurationSec = clampInt(j["slideDurationSec"].get<int>(), 3, 3600);
     }
@@ -259,6 +272,32 @@ SlidesResponse parseSlidesJson(const std::string& jsonText) {
   return out;
 }
 
+std::vector<FolderInfo> parseFoldersJson(const std::string& jsonText) {
+  std::vector<FolderInfo> out;
+  try {
+    auto j = json::parse(jsonText);
+    if (!j.is_object() || !j.contains("folders") || !j["folders"].is_array()) return out;
+    for (const auto& fj : j["folders"]) {
+      if (!fj.is_object()) continue;
+      FolderInfo info;
+      if (fj.contains("path") && fj["path"].is_string()) info.path = fj["path"].get<std::string>();
+      if (fj.contains("name") && fj["name"].is_string()) info.name = fj["name"].get<std::string>();
+      if (fj.contains("photoCount") && fj["photoCount"].is_number()) {
+        info.photoCount = fj["photoCount"].get<int>();
+      }
+      if (fj.contains("totalPhotoCount") && fj["totalPhotoCount"].is_number()) {
+        info.totalPhotoCount = fj["totalPhotoCount"].get<int>();
+      }
+      if (!info.path.empty()) {
+        if (info.name.empty()) info.name = info.path;
+        out.push_back(std::move(info));
+      }
+    }
+  } catch (...) {
+  }
+  return out;
+}
+
 std::vector<MusicTrack> parseMusicListJson(const std::string& jsonText) {
   std::vector<MusicTrack> tracks;
   try {
@@ -330,15 +369,111 @@ const std::vector<TransitionType>& animatedTransitions() {
 
 std::string serializeSettingsPatch(const Settings& s) {
   json j;
+  j["folders"] = s.folders;
+  j["includeSubfolders"] = s.includeSubfolders;
+  j["slideDurationSec"] = clampInt(s.slideDurationSec, 3, 3600);
+  j["slideDurationMode"] =
+      s.slideDurationMode == SlideDurationMode::Fixed ? "fixed" : "random";
+  j["slideDurationMinSec"] = clampInt(std::min(s.slideDurationMinSec, s.slideDurationMaxSec), 3, 3600);
+  j["slideDurationMaxSec"] = clampInt(std::max(s.slideDurationMinSec, s.slideDurationMaxSec), 3, 3600);
+  j["sortOrder"] = s.sortOrder;
   j["layoutMode"] = s.layoutMode;
+  j["fitMode"] = fitModeToWire(s.fitMode);
+  j["gapSize"] = gapSizeToWire(s.gapSize);
   j["transitionType"] = transitionTypeToWire(s.transitionType);
+  j["transitionDurationSec"] =
+      std::round(clampFloat(s.transitionDurationSec, 0.5f, 2.0f) * 100.0f) / 100.0f;
   j["kenBurns"] = s.kenBurns;
+  j["performanceMode"] = performanceModeToWire(s.performanceMode);
   j["livePhotoEnabled"] = s.livePhotoEnabled;
   j["music"] = {
       {"enabled", s.music.enabled},
       {"volume", clampInt(s.music.volume, 0, 100)},
       {"order", s.music.order == MusicOrder::NameAsc ? "name-asc" : "random"}};
+  j["overlay"] = {
+      {"showClock", s.overlay.showClock},
+      {"showDate", s.overlay.showDate},
+      {"showAlbum", s.overlay.showAlbum},
+      {"showLocation", s.overlay.showLocation}};
+  j["maxResolution"] = (s.maxResolution == 3840) ? 3840 : 1920;
   return j.dump();
+}
+
+std::string sortOrderToLabel(const std::string& order) {
+  if (order == "name-asc") return "Tên (A→Z)";
+  if (order == "name-desc") return "Tên (Z→A)";
+  if (order == "date-asc") return "Ngày chụp (cũ→mới)";
+  if (order == "date-desc") return "Ngày chụp (mới→cũ)";
+  return "Ngẫu nhiên";
+}
+
+std::string fitModeToLabel(FitMode mode) {
+  switch (mode) {
+    case FitMode::FitBlack: return "Fit nền đen";
+    case FitMode::Fill: return "Fill (cắt vừa)";
+    case FitMode::FitBlur: return "Fit nền mờ";
+  }
+  return "Fit nền mờ";
+}
+
+std::string gapSizeToLabel(GapSize gap) {
+  switch (gap) {
+    case GapSize::None: return "Không viền";
+    case GapSize::Medium: return "Vừa";
+    case GapSize::Thin: return "Mảnh";
+  }
+  return "Mảnh";
+}
+
+std::string performanceModeToLabel(PerformanceMode mode) {
+  return mode == PerformanceMode::UltraSmooth ? "Siêu mượt" : "Cân bằng";
+}
+
+std::string musicOrderToLabel(MusicOrder order) {
+  return order == MusicOrder::NameAsc ? "Theo tên bài" : "Ngẫu nhiên";
+}
+
+std::string slideDurationModeToLabel(SlideDurationMode mode) {
+  return mode == SlideDurationMode::Fixed ? "Cố định" : "Ngẫu nhiên";
+}
+
+std::string fitModeToWire(FitMode mode) {
+  switch (mode) {
+    case FitMode::FitBlack: return "fit-black";
+    case FitMode::Fill: return "fill";
+    case FitMode::FitBlur: return "fit-blur";
+  }
+  return "fit-blur";
+}
+
+std::string gapSizeToWire(GapSize gap) {
+  switch (gap) {
+    case GapSize::None: return "none";
+    case GapSize::Medium: return "medium";
+    case GapSize::Thin: return "thin";
+  }
+  return "thin";
+}
+
+std::string performanceModeToWire(PerformanceMode mode) {
+  return mode == PerformanceMode::UltraSmooth ? "ultra-smooth" : "balanced";
+}
+
+std::vector<std::string> toggleFolderSelection(const std::vector<std::string>& selected,
+                                                 const std::string& folderPath) {
+  std::vector<std::string> out;
+  bool found = false;
+  for (const auto& item : selected) {
+    if (item == folderPath) {
+      found = true;
+    } else {
+      out.push_back(item);
+    }
+  }
+  if (!found && !folderPath.empty()) {
+    out.push_back(folderPath);
+  }
+  return out;
 }
 
 void MusicQueue::setOrder(MusicOrder order) {

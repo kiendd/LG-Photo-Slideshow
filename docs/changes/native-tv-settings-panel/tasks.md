@@ -6,7 +6,7 @@ change: native-tv-settings-panel
 
 ## 1. Lõi đồng bộ cấu hình đầy đủ và máy trạng thái bảng Cài đặt 4 thẻ (`slideshow_core`)
 
-- [ ] 1.1 Mở rộng models (parse/serialize đầy đủ Settings, /api/folders, chọn thư mục) và xây dựng SettingsPanelState (4 thẻ, chỉnh Trái/Phải/OK, lưới 4×4 16 hiệu ứng, cuộn thư mục) kèm unit test host — verify: `cmake -S tv-native -B tv-native/build-host -DBUILD_TV_APP=OFF && cmake --build tv-native/build-host && ctest --test-dir tv-native/build-host --output-on-failure`
+- [x] 1.1 Mở rộng models (parse/serialize đầy đủ Settings, /api/folders, chọn thư mục) và xây dựng SettingsPanelState (4 thẻ, chỉnh Trái/Phải/OK, lưới 4×4 16 hiệu ứng, cuộn thư mục) kèm unit test host — verify: `cmake -S tv-native -B tv-native/build-host -DBUILD_TV_APP=OFF && cmake --build tv-native/build-host && ctest --test-dir tv-native/build-host --output-on-failure`
   - Requirements: REQ-TV-SLIDESHOW-032, REQ-TV-SLIDESHOW-033, REQ-SETTINGS-SYNC-008
   - Files: modify `tv-native/src/models.hpp`, modify `tv-native/src/models.cpp`, create `tv-native/src/settings_panel.hpp`, create `tv-native/src/settings_panel.cpp`, modify `tv-native/CMakeLists.txt`, modify `tv-native/tests/core_tests.cpp`
   - Steps: viết test trong `tv-native/tests/core_tests.cpp` cho parse/serialize đầy đủ `Settings` (gồm `folders`, `includeSubfolders`, `slideDuration*`, `fitMode`, `gapSize`, `performanceMode`, `overlay`, `maxResolution`), `parseFoldersJson`, điều hướng 4 thẻ `SettingsPanelState`, chỉnh trực tiếp Trái/Phải/OK, lưới `4×4` chọn 16 hiệu ứng, cuộn chọn nhiều thư mục trên danh sách >10 mục và bảo toàn vị trí focus khi cấu hình cập nhật từ SSE → chạy thấy fail → implement `models.{hpp,cpp}`, `settings_panel.{hpp,cpp}` và cập nhật `CMakeLists.txt` → chạy xanh `ctest` → commit

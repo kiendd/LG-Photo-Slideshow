@@ -10,6 +10,7 @@
 #include "models.hpp"
 #include "net.hpp"
 #include "qrcodegen.h"
+#include "settings_panel.hpp"
 
 namespace {
 
@@ -356,6 +357,159 @@ void testTransitionsMusicAndLslp() {
   assert(q.allFailed());
 }
 
+void testFullSettingsFoldersAndPanel() {
+  const std::string raw = R"({
+    "folders": ["Da Lat", "Tet 2025"],
+    "includeSubfolders": false,
+    "slideDurationSec": 18,
+    "slideDurationMode": "random",
+    "slideDurationMinSec": 15,
+    "slideDurationMaxSec": 45,
+    "sortOrder": "date-desc",
+    "layoutMode": "pair",
+    "fitMode": "fill",
+    "gapSize": "medium",
+    "transitionType": "iris-circle",
+    "transitionDurationSec": 1.4,
+    "kenBurns": false,
+    "performanceMode": "ultra-smooth",
+    "livePhotoEnabled": false,
+    "music": { "enabled": false, "volume": 65, "order": "name-asc" },
+    "overlay": {
+      "showClock": false,
+      "showDate": true,
+      "showAlbum": false,
+      "showLocation": true
+    },
+    "maxResolution": 3840
+  })";
+  auto s1 = lgs::parseSettingsJson(raw);
+  assert(s1.folders.size() == 2);
+  assert(s1.folders[0] == "Da Lat");
+  assert(s1.includeSubfolders == false);
+  auto wire = lgs::serializeSettingsPatch(s1);
+  auto s2 = lgs::parseSettingsJson(wire);
+  assert(s2.folders == s1.folders);
+  assert(s2.includeSubfolders == false);
+  assert(s2.slideDurationSec == 18);
+  assert(s2.slideDurationMode == lgs::SlideDurationMode::Random);
+  assert(s2.slideDurationMinSec == 15);
+  assert(s2.slideDurationMaxSec == 45);
+  assert(s2.sortOrder == "date-desc");
+  assert(s2.layoutMode == "pair");
+  assert(s2.fitMode == lgs::FitMode::Fill);
+  assert(s2.gapSize == lgs::GapSize::Medium);
+  assert(s2.transitionType == lgs::TransitionType::IrisCircle);
+  assert(approx(s2.transitionDurationSec, 1.4f, 0.02f));
+  assert(s2.kenBurns == false);
+  assert(s2.performanceMode == lgs::PerformanceMode::UltraSmooth);
+  assert(s2.livePhotoEnabled == false);
+  assert(s2.music.enabled == false);
+  assert(s2.music.volume == 65);
+  assert(s2.music.order == lgs::MusicOrder::NameAsc);
+  assert(s2.overlay.showClock == false);
+  assert(s2.overlay.showAlbum == false);
+  assert(s2.maxResolution == 3840);
+
+  // parseFoldersJson
+  std::string fJson = R"({"folders":[)";
+  for (int i = 0; i < 12; ++i) {
+    if (i > 0) fJson += ",";
+    fJson += "{\"path\":\"Album " + std::to_string(i) + "\",\"name\":\"Album " +
+             std::to_string(i) + "\",\"photoCount\":3,\"totalPhotoCount\":" +
+             std::to_string(3 + i) + "}";
+  }
+  fJson += "]}";
+  auto folders = lgs::parseFoldersJson(fJson);
+  assert(folders.size() == 12);
+  assert(folders[0].path == "Album 0");
+  assert(folders[11].totalPhotoCount == 14);
+
+  // SettingsPanelState: 4 tabs, direct Left/Right/OK, 4x4 transition grid, >10 folders scroll
+  lgs::Settings st;
+  lgs::SettingsPanelState panel;
+  panel.open();
+  assert(panel.activeTab() == 0);
+
+  // Tab 0 (Trình chiếu): switch to Fixed/Random and toggle Live Photo
+  auto a0 = panel.handleKey(lgs::NavKey::Right, st, folders);  // durationMode -> Fixed
+  assert(a0.settingsChanged);
+  assert(st.slideDurationMode == lgs::SlideDurationMode::Fixed);
+  auto aBack = panel.handleKey(lgs::NavKey::Left, st, folders);  // back to Random
+  assert(aBack.settingsChanged);
+  assert(st.slideDurationMode == lgs::SlideDurationMode::Random);
+
+  // Move to Tab 1 (Bố cục & Hiệu ứng) and open 4x4 transition grid
+  panel.selectTab(1, st, folders);
+  auto rows1 = panel.buildRows(st, folders);
+  int transRow = -1;
+  for (size_t i = 0; i < rows1.size(); ++i) {
+    if (rows1[i].id == "transition_type") transRow = static_cast<int>(i);
+  }
+  assert(transRow >= 0);
+  panel.activateRow(transRow, st, folders);
+  assert(panel.transitionGridOpen());
+  auto actGrid = panel.selectTransitionGrid(9, st);  // IrisCircle
+  assert(actGrid.settingsChanged);
+  assert(!panel.transitionGridOpen());
+  assert(st.transitionType == lgs::TransitionType::IrisCircle);
+
+  // Tab 2 (Nhạc & Lớp phủ): step volume & send next track command
+  panel.selectTab(2, st, folders);
+  auto rows2 = panel.buildRows(st, folders);
+  int volRow = -1;
+  int nextRow = -1;
+  for (size_t i = 0; i < rows2.size(); ++i) {
+    if (rows2[i].id == "music_volume") volRow = static_cast<int>(i);
+    if (rows2[i].id == "music_next") nextRow = static_cast<int>(i);
+  }
+  assert(volRow >= 0 && nextRow >= 0);
+  int oldVol = st.music.volume;
+  auto aVol = panel.adjustRow(volRow, 1, st, folders);
+  assert(aVol.settingsChanged && st.music.volume == oldVol + 5);
+  auto aNext = panel.activateRow(nextRow, st, folders);
+  assert(aNext.musicCommand == "next");
+
+  // Tab 3 (Thư mục & Hệ thống): scroll through >10 folders and pick 2 folders
+  panel.selectTab(3, st, folders);
+  assert(panel.buildRows(st, folders).size() >= 14);
+  panel.scrollBy(6, st, folders);
+  assert(panel.scrollOffset() > 0);
+  auto aPick1 = panel.activateRow(2, st, folders);  // All Folders is row 1? Let's locate by id
+  (void)aPick1;
+  st.folders.clear();
+  auto rows3 = panel.buildRows(st, folders);
+  int allIdx = -1, f0Idx = -1, f1Idx = -1;
+  for (size_t i = 0; i < rows3.size(); ++i) {
+    if (rows3[i].id == "folder_all") allIdx = static_cast<int>(i);
+    if (rows3[i].id == "folder:Album 0") f0Idx = static_cast<int>(i);
+    if (rows3[i].id == "folder:Album 1") f1Idx = static_cast<int>(i);
+  }
+  assert(allIdx >= 0 && f0Idx >= 0 && f1Idx >= 0);
+  auto pickA = panel.activateRow(f0Idx, st, folders);
+  auto pickB = panel.activateRow(f1Idx, st, folders);
+  assert(pickA.requiresSlidesReload && pickB.requiresSlidesReload);
+  assert(st.folders.size() == 2);
+
+  // clamp() after external SSE update keeps focus & scroll intact
+  int savedTab = panel.activeTab();
+  int savedRow = panel.rowIndex();
+  int savedScroll = panel.scrollOffset();
+  panel.clamp(st, folders);
+  assert(panel.activeTab() == savedTab);
+  assert(panel.rowIndex() == savedRow);
+  assert(panel.scrollOffset() == savedScroll);
+
+  // Selecting All Folders clears filter
+  auto pickAll = panel.activateRow(allIdx, st, folders);
+  assert(pickAll.requiresSlidesReload);
+  assert(st.folders.empty());
+
+  // Back closes panel
+  auto closeAct = panel.handleKey(lgs::NavKey::Back, st, folders);
+  assert(closeAct.closePanel);
+}
+
 }  // namespace
 
 int main() {
@@ -367,6 +521,7 @@ int main() {
   testNetParsersAndQr();
   testUtf8AndOverlayAndKeypad();
   testTransitionsMusicAndLslp();
+  testFullSettingsFoldersAndPanel();
   std::cout << "All slideshow_core tests passed!" << std::endl;
   return 0;
 }

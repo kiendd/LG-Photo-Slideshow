@@ -14,6 +14,7 @@ target_include_directories(qrcodegen PUBLIC third_party)
 
 add_library(slideshow_core STATIC
   src/models.cpp
+  src/settings_panel.cpp
   src/config_store.cpp
   src/net.cpp
 )
