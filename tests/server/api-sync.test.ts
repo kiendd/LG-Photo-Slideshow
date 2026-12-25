@@ -396,6 +396,26 @@ describe('companion HTTP server integration', () => {
       };
       const allSlidePhotos = gpsSlidesRes.frames.flatMap((f) => f.photos);
       expect(allSlidePhotos.find((p) => p.filename === 'dalat.jpg')?.location).toContain('Đà Lạt');
+
+      // PUT /api/settings persists livePhotoEnabled, new transitionType, and music settings
+      const mediaPut = await fetch(`${baseUrl}/api/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          livePhotoEnabled: false,
+          transitionType: 'cube-3d',
+          music: { enabled: false, volume: 65, order: 'name-asc' }
+        })
+      });
+      expect(mediaPut.status).toBe(200);
+      const mediaSaved = (await mediaPut.json()) as {
+        livePhotoEnabled: boolean;
+        transitionType: string;
+        music: { enabled: boolean; volume: number; order: string };
+      };
+      expect(mediaSaved.livePhotoEnabled).toBe(false);
+      expect(mediaSaved.transitionType).toBe('cube-3d');
+      expect(mediaSaved.music).toEqual({ enabled: false, volume: 65, order: 'name-asc' });
     } finally {
       locationResolver.stop();
       sseHub.closeAll();

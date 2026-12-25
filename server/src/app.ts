@@ -6,6 +6,7 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import type {
   ImageResolution,
   ImageVariant,
+  MusicCommandAction,
   PhotoItem,
   PlannedSlideFrame,
   Settings,
@@ -14,6 +15,11 @@ import type {
 import type { SseHub } from './events.js';
 import type { LocationResolver } from './geocoder.js';
 import { planSlideFrames } from './layout-planner.js';
+import {
+  CorruptLivePhotoError,
+  type LivePhotoProcessor,
+  type LivePhotoResolution
+} from './live-photo.js';
 import { generateQrSvg, getLanIpv4Addresses } from './network.js';
 import { CorruptImageError, type ImageResizer, type ResizePriority } from './resizer.js';
 import type { CachePrewarmer } from './prewarmer.js';
@@ -24,6 +30,7 @@ export interface AppServerDeps {
   watcher: UsbWatcher;
   settingsStore: SettingsStore;
   resizer: ImageResizer;
+  livePhotoProcessor?: LivePhotoProcessor;
   sseHub: SseHub;
   prewarmer?: CachePrewarmer;
   locationResolver?: LocationResolver;
@@ -64,8 +71,8 @@ export function filterPhotosBySettings(
 
 function setCorsHeaders(res: ServerResponse): void {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, PUT, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Range');
 }
 
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
@@ -141,6 +148,7 @@ export function createAppServer(deps: AppServerDeps): Server {
     watcher,
     settingsStore,
     resizer,
+    livePhotoProcessor,
     sseHub,
     prewarmer,
     locationResolver,
@@ -210,9 +218,17 @@ export function createAppServer(deps: AppServerDeps): Server {
       updatedAt: snapshot.updatedAt
     });
   };
+  const onMusic = (snapshot: LibrarySnapshot) => {
+    sseHub.broadcast('music:updated', {
+      trackCount: snapshot.musicTracks.length,
+      musicRootMode: snapshot.musicRootMode,
+      updatedAt: snapshot.updatedAt
+    });
+  };
 
   watcher.on('status', onStatus);
   watcher.on('library', onLibrary);
+  watcher.on('music', onMusic);
 
   const server = createServer(async (req, res) => {
     const method = req.method ?? 'GET';
@@ -325,8 +341,8 @@ export function createAppServer(deps: AppServerDeps): Server {
                   : settingsStore.get().maxResolution;
         const variantParam = url.searchParams.get('variant');
         const variant: ImageVariant = variantParam === 'blur' ? 'blur' : 'photo';
-        const usbRoot = watcher.getStatus().usbRoot;
-        const srcPath = safeJoin(usbRoot, photo.relPath);
+        const photoRoot = snapshot.photoRoot || watcher.getStatus().usbRoot;
+        const srcPath = safeJoin(photoRoot, photo.relPath);
         if (!srcPath) {
           sendJson(res, 400, { error: 'Invalid photo path' });
           return;
@@ -357,6 +373,152 @@ export function createAppServer(deps: AppServerDeps): Server {
           }
           throw err;
         }
+        return;
+      }
+
+      if (pathname.startsWith('/api/live/') && method === 'GET') {
+        if (!livePhotoProcessor) {
+          sendJson(res, 404, { error: 'Live Photo processor unavailable' });
+          return;
+        }
+        const photoId = decodeURIComponent(pathname.slice('/api/live/'.length));
+        const snapshot = watcher.getSnapshot();
+        const photo = snapshot.photos.find((p) => p.id === photoId);
+        if (!photo || !photo.livePhoto) {
+          sendJson(res, 404, { error: 'Live Photo not found' });
+          return;
+        }
+        const photoRoot = snapshot.photoRoot || watcher.getStatus().usbRoot;
+        const movPath = safeJoin(photoRoot, photo.livePhoto.relPath);
+        if (!movPath) {
+          sendJson(res, 400, { error: 'Invalid Live Photo path' });
+          return;
+        }
+        const format = url.searchParams.get('format') === 'mp4' ? 'mp4' : 'lslp';
+        const maxParam = Number(url.searchParams.get('max'));
+        const maxRes: LivePhotoResolution =
+          maxParam === 720 ? 720 : maxParam === 1280 ? 1280 : 960;
+        const cacheKeyBase = `${photo.id}:${Math.floor(photo.livePhoto.mtimeMs)}:${photo.livePhoto.sizeBytes}`;
+
+        try {
+          const cachedPath =
+            format === 'mp4'
+              ? await livePhotoProcessor.getOrCreateMp4(cacheKeyBase, movPath, maxRes)
+              : await livePhotoProcessor.getOrCreateLslp(cacheKeyBase, movPath, maxRes);
+          setCorsHeaders(res);
+          res.writeHead(200, {
+            'Content-Type': format === 'mp4' ? 'video/mp4' : 'application/octet-stream',
+            'Cache-Control': 'public, max-age=86400'
+          });
+          createReadStream(cachedPath).pipe(res);
+        } catch (err) {
+          if (err instanceof CorruptLivePhotoError) {
+            sendJson(res, 422, { error: 'Live Photo could not be decoded' });
+            return;
+          }
+          throw err;
+        }
+        return;
+      }
+
+      if (pathname === '/api/music' && method === 'GET') {
+        const snapshot = watcher.getSnapshot();
+        const rev = createHash('sha1')
+          .update(
+            `${snapshot.musicRootMode}|${snapshot.musicTracks.map((t) => `${t.id}:${t.sizeBytes}:${Math.floor(t.mtimeMs)}`).join(',')}`
+          )
+          .digest('hex')
+          .slice(0, 12);
+        sendJson(res, 200, {
+          tracks: snapshot.musicTracks,
+          totalTracks: snapshot.musicTracks.length,
+          musicRootMode: snapshot.musicRootMode,
+          revision: rev,
+          updatedAt: snapshot.updatedAt
+        });
+        return;
+      }
+
+      if (pathname === '/api/music/command' && method === 'POST') {
+        let body: unknown;
+        try {
+          body = await readJsonBody(req);
+        } catch (err) {
+          sendJson(res, 400, { error: err instanceof Error ? err.message : 'Invalid JSON' });
+          return;
+        }
+        const action =
+          typeof body === 'object' && body !== null && 'action' in body
+            ? (body as { action?: unknown }).action
+            : undefined;
+        const allowed: ReadonlySet<MusicCommandAction> = new Set(['next', 'prev', 'toggle']);
+        if (typeof action !== 'string' || !allowed.has(action as MusicCommandAction)) {
+          sendJson(res, 400, { error: 'Invalid music command action' });
+          return;
+        }
+        sseHub.broadcast('music:command', { action, issuedAt: new Date().toISOString() });
+        sendJson(res, 200, { ok: true, action });
+        return;
+      }
+
+      if (pathname.startsWith('/api/music/') && method === 'GET') {
+        const trackId = decodeURIComponent(pathname.slice('/api/music/'.length));
+        const snapshot = watcher.getSnapshot();
+        const track = snapshot.musicTracks.find((t) => t.id === trackId);
+        if (!track || !snapshot.musicRoot) {
+          sendJson(res, 404, { error: 'Music track not found' });
+          return;
+        }
+        const trackPath = safeJoin(snapshot.musicRoot, track.relPath);
+        if (!trackPath) {
+          sendJson(res, 400, { error: 'Invalid track path' });
+          return;
+        }
+        let info;
+        try {
+          info = await stat(trackPath);
+          if (!info.isFile()) {
+            sendJson(res, 404, { error: 'Music track not found' });
+            return;
+          }
+        } catch {
+          sendJson(res, 404, { error: 'Music track not found' });
+          return;
+        }
+        const total = info.size;
+        const rangeHeader = req.headers.range;
+        setCorsHeaders(res);
+        if (rangeHeader) {
+          const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+          if (!match) {
+            res.writeHead(416, { 'Content-Range': `bytes */${total}` });
+            res.end();
+            return;
+          }
+          const start = match[1] ? Number(match[1]) : 0;
+          const end = match[2] ? Math.min(total - 1, Number(match[2])) : total - 1;
+          if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= total) {
+            res.writeHead(416, { 'Content-Range': `bytes */${total}` });
+            res.end();
+            return;
+          }
+          res.writeHead(206, {
+            'Content-Type': 'audio/mpeg',
+            'Accept-Ranges': 'bytes',
+            'Content-Range': `bytes ${start}-${end}/${total}`,
+            'Content-Length': String(end - start + 1),
+            'Cache-Control': 'public, max-age=3600'
+          });
+          createReadStream(trackPath, { start, end }).pipe(res);
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': 'audio/mpeg',
+          'Accept-Ranges': 'bytes',
+          'Content-Length': String(total),
+          'Cache-Control': 'public, max-age=3600'
+        });
+        createReadStream(trackPath).pipe(res);
         return;
       }
 
@@ -395,6 +557,7 @@ export function createAppServer(deps: AppServerDeps): Server {
   server.on('close', () => {
     watcher.off('status', onStatus);
     watcher.off('library', onLibrary);
+    watcher.off('music', onMusic);
   });
 
   return server;

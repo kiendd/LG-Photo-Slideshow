@@ -5,6 +5,7 @@ import { DEFAULT_DISCOVERY_PORT, DiscoveryServer } from './discovery.js';
 import { SseHub } from './events.js';
 import { LocationResolver } from './geocoder.js';
 import { getLanIpv4Addresses } from './network.js';
+import { LivePhotoProcessor } from './live-photo.js';
 import { ImageResizer } from './resizer.js';
 import { CachePrewarmer } from './prewarmer.js';
 import { SettingsStore } from './settings-store.js';
@@ -34,6 +35,11 @@ async function main(): Promise<void> {
     cache,
     maxConcurrency,
     backend: 'auto'
+  });
+
+  const livePhotoProcessor = new LivePhotoProcessor({
+    cache,
+    maxConcurrency: 1
   });
 
   const watcher = new UsbWatcher(usbRoot, {
@@ -75,6 +81,7 @@ async function main(): Promise<void> {
     watcher,
     settingsStore,
     resizer,
+    livePhotoProcessor,
     sseHub,
     prewarmer,
     locationResolver,

@@ -1,11 +1,232 @@
 import { execFile } from 'node:child_process';
-import { open } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { mkdir, mkdtemp, open, readdir, readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
+import type { DiskLruCache } from './cache.js';
 
 const execFileAsync = promisify(execFile);
 
 export const MIN_LIVE_PHOTO_DURATION_SEC = 0.15;
 export const MAX_LIVE_PHOTO_DURATION_SEC = 5.0;
+const LSLP_MAGIC = 'LSLP';
+
+export class CorruptLivePhotoError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CorruptLivePhotoError';
+  }
+}
+
+export function packLslp(fps: number, jpegFrames: Buffer[]): Buffer {
+  const header = Buffer.alloc(8);
+  header.write(LSLP_MAGIC, 0, 'ascii');
+  header.writeUInt16LE(Math.max(1, Math.min(65535, Math.round(fps * 10))), 4);
+  header.writeUInt16LE(jpegFrames.length, 6);
+  const parts: Buffer[] = [header];
+  for (const frame of jpegFrames) {
+    const lenBuf = Buffer.alloc(4);
+    lenBuf.writeUInt32LE(frame.length, 0);
+    parts.push(lenBuf, frame);
+  }
+  return Buffer.concat(parts);
+}
+
+export function parseLslp(buf: Buffer): { fps: number; frames: Buffer[] } | null {
+  if (buf.length < 8) return null;
+  if (buf.toString('ascii', 0, 4) !== LSLP_MAGIC) return null;
+  const fps10 = buf.readUInt16LE(4);
+  const count = buf.readUInt16LE(6);
+  if (fps10 === 0 || count === 0) return null;
+  const frames: Buffer[] = [];
+  let offset = 8;
+  for (let i = 0; i < count; i += 1) {
+    if (offset + 4 > buf.length) return null;
+    const len = buf.readUInt32LE(offset);
+    offset += 4;
+    if (len === 0 || offset + len > buf.length) return null;
+    frames.push(buf.subarray(offset, offset + len));
+    offset += len;
+  }
+  if (offset !== buf.length) return null;
+  return { fps: fps10 / 10, frames };
+}
+
+export interface LivePhotoProcessorOptions {
+  cache: DiskLruCache;
+  maxConcurrency?: number;
+  onWarn?: (message: string) => void;
+}
+
+export type LivePhotoResolution = 720 | 960 | 1280;
+
+export class LivePhotoProcessor {
+  private readonly cache: DiskLruCache;
+  private readonly maxConcurrency: number;
+  private readonly onWarn: (message: string) => void;
+  private inFlight = new Map<string, Promise<string>>();
+  private activeCount = 0;
+  private queue: Array<() => void> = [];
+
+  constructor(options: LivePhotoProcessorOptions) {
+    this.cache = options.cache;
+    this.maxConcurrency = Math.max(1, Math.min(2, Math.floor(options.maxConcurrency ?? 1)));
+    this.onWarn = options.onWarn ?? ((msg: string) => console.warn(msg));
+  }
+
+  private async acquireSlot(): Promise<void> {
+    if (this.activeCount < this.maxConcurrency) {
+      this.activeCount += 1;
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      this.queue.push(() => {
+        this.activeCount += 1;
+        resolve();
+      });
+    });
+  }
+
+  private releaseSlot(): void {
+    this.activeCount = Math.max(0, this.activeCount - 1);
+    const next = this.queue.shift();
+    if (next) next();
+  }
+
+  private runWithCache(
+    key: string,
+    movSrcPath: string,
+    producer: (tmpOutPath: string) => Promise<void>
+  ): Promise<string> {
+    const existing = this.inFlight.get(key);
+    if (existing) return existing;
+
+    const job = (async () => {
+      const hit = await this.cache.get(key);
+      if (hit) return hit;
+
+      await this.acquireSlot();
+      const tmpOut = join(
+        this.cache.getDir(),
+        `live-${Date.now()}-${randomBytes(6).toString('hex')}.tmp`
+      );
+      try {
+        const hitAfterWait = await this.cache.get(key);
+        if (hitAfterWait) return hitAfterWait;
+
+        await mkdir(this.cache.getDir(), { recursive: true });
+        await producer(tmpOut);
+        return await this.cache.put(key, tmpOut);
+      } catch (err) {
+        await unlink(tmpOut).catch(() => {});
+        const msg = err instanceof Error ? err.message : String(err);
+        this.onWarn(`Failed to process Live Photo (${movSrcPath}): ${msg}`);
+        if (err instanceof CorruptLivePhotoError) throw err;
+        throw new CorruptLivePhotoError(`Could not extract Live Photo: ${movSrcPath}`);
+      } finally {
+        this.releaseSlot();
+      }
+    })();
+
+    this.inFlight.set(key, job);
+    void job.finally(() => {
+      this.inFlight.delete(key);
+    }).catch(() => {});
+    return job;
+  }
+
+  async getOrCreateLslp(
+    cacheKeyBase: string,
+    movSrcPath: string,
+    maxRes: LivePhotoResolution = 960
+  ): Promise<string> {
+    const key = `live:${cacheKeyBase}:${maxRes}:lslp-v1`;
+    return this.runWithCache(key, movSrcPath, async (tmpOutPath) => {
+      const workDir = await mkdtemp(join(tmpdir(), 'lgs-lslp-'));
+      try {
+        await execFileAsync(
+          'ffmpeg',
+          [
+            '-hide_banner',
+            '-loglevel',
+            'error',
+            '-i',
+            movSrcPath,
+            '-an',
+            '-t',
+            String(MAX_LIVE_PHOTO_DURATION_SEC),
+            '-vf',
+            `fps=10,scale='min(${maxRes},iw)':'min(${maxRes},ih)':force_original_aspect_ratio=decrease`,
+            '-frames:v',
+            '40',
+            '-q:v',
+            '5',
+            join(workDir, 'f_%03d.jpg')
+          ],
+          { timeout: 30000 }
+        );
+        const names = (await readdir(workDir))
+          .filter((n) => n.endsWith('.jpg'))
+          .sort((a, b) => a.localeCompare(b));
+        if (names.length === 0) {
+          throw new CorruptLivePhotoError(`No video frames extracted from ${movSrcPath}`);
+        }
+        const frames: Buffer[] = [];
+        for (const name of names) {
+          frames.push(await readFile(join(workDir, name)));
+        }
+        await writeFile(tmpOutPath, packLslp(10, frames));
+      } finally {
+        await rm(workDir, { recursive: true, force: true }).catch(() => {});
+      }
+    });
+  }
+
+  async getOrCreateMp4(
+    cacheKeyBase: string,
+    movSrcPath: string,
+    maxRes: LivePhotoResolution = 960
+  ): Promise<string> {
+    const key = `live:${cacheKeyBase}:${maxRes}:mp4-v1`;
+    return this.runWithCache(key, movSrcPath, async (tmpOutPath) => {
+      await execFileAsync(
+        'ffmpeg',
+        [
+          '-hide_banner',
+          '-loglevel',
+          'error',
+          '-i',
+          movSrcPath,
+          '-an',
+          '-t',
+          String(MAX_LIVE_PHOTO_DURATION_SEC),
+          '-vf',
+          `scale='min(${maxRes},iw)':'min(${maxRes},ih)':force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2`,
+          '-c:v',
+          'libx264',
+          '-profile:v',
+          'baseline',
+          '-level',
+          '3.1',
+          '-pix_fmt',
+          'yuv420p',
+          '-preset',
+          'ultrafast',
+          '-crf',
+          '24',
+          '-movflags',
+          '+faststart',
+          '-f',
+          'mp4',
+          '-y',
+          tmpOutPath
+        ],
+        { timeout: 30000 }
+      );
+    });
+  }
+}
 
 const PROBE_CHUNK_BYTES = 256 * 1024;
 
