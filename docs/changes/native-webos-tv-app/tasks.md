@@ -6,7 +6,7 @@ change: native-webos-tv-app
 
 ## 1. Tự phát hiện LAN trên Media Server & Thư viện lõi C++17 (slideshow_core)
 
-- [ ] 1.1 Bổ sung dịch vụ phản hồi dò tìm mạng LAN UDP (cổng 41234) trên Media Server — verify: `npx vitest run tests/server/discovery.test.ts`
+- [x] 1.1 Bổ sung dịch vụ phản hồi dò tìm mạng LAN UDP (cổng 41234) trên Media Server — verify: `npx vitest run tests/server/discovery.test.ts`
   - Requirements: REQ-MEDIA-SERVER-015
   - Files: create `server/src/discovery.ts`, modify `server/src/index.ts`, create `tests/server/discovery.test.ts`
   - Steps: viết test kiểm tra gửi gói UDP `LG_SLIDESHOW_DISCOVER_V1` nhận lại JSON chứa `url`, `port`, `state`, `photoCount` và đóng socket sạch khi dừng → chạy thấy fail → implement `server/src/discovery.ts` và tích hợp vào `server/src/index.ts` → chạy xanh → commit

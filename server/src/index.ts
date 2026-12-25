@@ -1,6 +1,7 @@
 import { resolve, join } from 'node:path';
 import { createAppServer } from './app.js';
 import { DiskLruCache } from './cache.js';
+import { DEFAULT_DISCOVERY_PORT, DiscoveryServer } from './discovery.js';
 import { SseHub } from './events.js';
 import { LocationResolver } from './geocoder.js';
 import { getLanIpv4Addresses } from './network.js';
@@ -15,6 +16,7 @@ async function main(): Promise<void> {
     !rawUsbRoot || rawUsbRoot.toLowerCase() === 'auto' ? 'auto' : resolve(rawUsbRoot);
   const dataDir = resolve(process.env.DATA_DIR ?? './data');
   const port = Number(process.env.PORT ?? 3456);
+  const discoveryPort = Number(process.env.DISCOVERY_PORT ?? DEFAULT_DISCOVERY_PORT);
   const cacheMaxMb = Number(process.env.CACHE_MAX_MB ?? 512);
   const maxConcurrency = Number(process.env.MAX_CONCURRENCY ?? 1);
   const tvDistDir = resolve(process.env.TV_DIST_DIR ?? join(process.cwd(), 'dist/tv-app'));
@@ -80,6 +82,18 @@ async function main(): Promise<void> {
     mobileDistDir
   });
 
+  const discoveryServer = new DiscoveryServer({
+    httpPort: port,
+    discoveryPort,
+    getStatus: () => {
+      const s = watcher.getStatus();
+      return { state: s.state, photoCount: s.photoCount };
+    }
+  });
+  await discoveryServer.start().catch((err) => {
+    console.warn('UDP discovery disabled:', err instanceof Error ? err.message : String(err));
+  });
+
   server.listen(port, '0.0.0.0', () => {
     const ips = getLanIpv4Addresses();
     const currentStatus = watcher.getStatus();
@@ -102,6 +116,7 @@ async function main(): Promise<void> {
 
   const shutdown = () => {
     console.log('\nShutting down...');
+    void discoveryServer.stop();
     locationResolver.stop();
     prewarmer.stop();
     sseHub.closeAll();
