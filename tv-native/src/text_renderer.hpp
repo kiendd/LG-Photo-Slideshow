@@ -8,6 +8,7 @@
 
 #include "gl_renderer.hpp"
 #include "models.hpp"
+#include "settings_panel.hpp"
 
 namespace lgs {
 
@@ -28,6 +29,15 @@ struct UiButton {
   std::string label;
   Rect rect;
   bool primary = false;
+};
+
+struct SettingsHitTargets {
+  std::vector<UiButton> tabs;
+  std::vector<UiButton> rows;
+  std::vector<UiButton> gridCells;
+  UiButton scrollUp;
+  UiButton scrollDown;
+  UiButton closeBtn;
 };
 
 class TextRenderer {
@@ -84,8 +94,14 @@ class TextRenderer {
                       bool searching,
                       int focusedIdx,
                       std::vector<UiButton>& outButtons);
+  void drawSettingsModal(GlRenderer& gl,
+                         const SettingsPanelState& panel,
+                         const Settings& settings,
+                         const std::vector<FolderInfo>& folders,
+                         SettingsHitTargets& outHits);
   void drawEmptyState(GlRenderer& gl, const std::string& title, const std::string& subtitle);
 
+  std::string truncateText(const std::string& utf8, float scale, float maxWidth) const;
   static GLuint buildQrTexture(const std::string& url, int scale = 8);
 
  private:

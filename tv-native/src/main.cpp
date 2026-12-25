@@ -20,13 +20,14 @@
 #include "image_loader.hpp"
 #include "models.hpp"
 #include "net.hpp"
+#include "settings_panel.hpp"
 #include "text_renderer.hpp"
 
 namespace {
 
 using namespace lgs;
 
-enum class AppMode { Setup, Playing, QuickBar, QrModal, ExitConfirm };
+enum class AppMode { Setup, Playing, QuickBar, SettingsPanel, QrModal, ExitConfirm };
 
 std::string buildFrameKey(const PlannedFrame& f, const Settings& s) {
   std::string key = f.layout + "|" + std::to_string(f.cellMaxResolution) + "|" +
@@ -219,6 +220,9 @@ int main(int argc, char* argv[]) {
   bool hasFetchedSlides = false;
   Settings fetchedSettings;
   bool hasFetchedSettings = false;
+  std::vector<FolderInfo> folders;
+  std::vector<FolderInfo> fetchedFolders;
+  bool hasFetchedFolders = false;
   std::vector<MusicTrack> fetchedMusic;
   bool hasFetchedMusic = false;
   std::atomic<bool> fetching{false};
@@ -226,6 +230,8 @@ int main(int argc, char* argv[]) {
   std::atomic<bool> fetchingMusic{false};
   std::thread musicThread;
   std::vector<std::string> pendingLiveKeys;
+  SettingsPanelState settingsPanel;
+  SettingsHitTargets settingsHits;
 
   auto showToast = [&](const std::string& msg, bool warning, bool sticky, float sec = 4.5f) {
     toastMsg = msg;
@@ -302,6 +308,14 @@ int main(int argc, char* argv[]) {
         hasFetchedSlides = true;
       }
       if (!reshuffleOnly) {
+        auto fResp = httpGet(base + "/api/folders", 5000);
+        if (fResp.ok()) {
+          std::string body(fResp.body.begin(), fResp.body.end());
+          auto parsed = parseFoldersJson(body);
+          std::lock_guard<std::mutex> lock(dataMutex);
+          fetchedFolders = std::move(parsed);
+          hasFetchedFolders = true;
+        }
         auto mResp = httpGet(base + "/api/music", 5000);
         if (mResp.ok()) {
           std::string body(mResp.body.begin(), mResp.body.end());
@@ -398,45 +412,75 @@ int main(int argc, char* argv[]) {
     std::thread([url, body]() { httpPutJson(url, body, 4000); }).detach();
   };
 
+  auto applySettingsAction = [&](const SettingsAction& act) {
+    if (act.settingsChanged) {
+      audio.applySettings(settings.music);
+      persistSettingsAsync(settings);
+    }
+    if (act.requiresSlidesReload) {
+      needReloadSlides = true;
+    }
+    if (act.musicCommand == "next") {
+      audio.commandNext();
+      showToast("Chuyển sang bài tiếp theo", false, false, 2.0f);
+    } else if (act.musicCommand == "prev") {
+      audio.commandPrev();
+      showToast("Quay lại bài trước", false, false, 2.0f);
+    }
+    if (act.openQr) {
+      mode = AppMode::QrModal;
+    } else if (act.openServerSetup) {
+      mode = AppMode::Setup;
+      keypad.setValue(serverUrl);
+      keypadFocus = 15;
+    } else if (act.closePanel) {
+      mode = AppMode::Playing;
+    }
+  };
+
   auto activateQuickBarItem = [&](int idx) {
     switch (idx) {
       case 0:
         manualPaused = !manualPaused;
         showToast(manualPaused ? "Đã tạm dừng" : "Tiếp tục trình chiếu", false, false, 2.5f);
         break;
-      case 1: {
+      case 1:
+        settingsPanel.open();
+        mode = AppMode::SettingsPanel;
+        break;
+      case 2: {
         Settings next = settings;
         next.layoutMode = cycleNextLayout(settings.layoutMode);
         persistSettingsAsync(next);
         needReloadSlides = true;
         break;
       }
-      case 2: {
+      case 3: {
         Settings next = settings;
         next.kenBurns = !settings.kenBurns;
         persistSettingsAsync(next);
         break;
       }
-      case 3: {
+      case 4: {
         Settings next = settings;
         next.transitionType = cycleNextTransition(settings.transitionType);
         persistSettingsAsync(next);
         break;
       }
-      case 4: {
+      case 5: {
         Settings next = settings;
         next.livePhotoEnabled = !settings.livePhotoEnabled;
         persistSettingsAsync(next);
         break;
       }
-      case 5: {
+      case 6: {
         Settings next = settings;
         next.music.enabled = !settings.music.enabled;
         audio.applySettings(next.music);
         persistSettingsAsync(next);
         break;
       }
-      case 6: {
+      case 7: {
         Settings next = settings;
         int v = settings.music.volume;
         int nextVol = (v < 20) ? 20 : (v < 40) ? 40 : (v < 60) ? 60 : (v < 80) ? 80 : (v < 100) ? 100 : 0;
@@ -445,19 +489,19 @@ int main(int argc, char* argv[]) {
         persistSettingsAsync(next);
         break;
       }
-      case 7:
+      case 8:
         audio.commandNext();
         showToast("Chuyển sang bài tiếp theo", false, false, 2.0f);
         break;
-      case 8:
+      case 9:
         mode = AppMode::QrModal;
         break;
-      case 9:
+      case 10:
         mode = AppMode::Setup;
         keypad.setValue(serverUrl);
         keypadFocus = 15;
         break;
-      case 10:
+      case 11:
         mode = AppMode::ExitConfirm;
         exitFocus = 0;
         break;
@@ -557,8 +601,10 @@ int main(int argc, char* argv[]) {
           Settings prev = settings;
           settings = parseSettingsJson(data);
           audio.applySettings(settings.music);
+          settingsPanel.clamp(settings, folders);
           if (prev.layoutMode != settings.layoutMode || prev.sortOrder != settings.sortOrder ||
-              prev.maxResolution != settings.maxResolution) {
+              prev.maxResolution != settings.maxResolution || prev.folders != settings.folders ||
+              prev.includeSubfolders != settings.includeSubfolders) {
             needReloadSlides = true;
           }
         } else if (ev == "library:updated") {
@@ -605,7 +651,13 @@ int main(int argc, char* argv[]) {
       if (hasFetchedSettings) {
         settings = fetchedSettings;
         audio.applySettings(settings.music);
+        settingsPanel.clamp(settings, folders);
         hasFetchedSettings = false;
+      }
+      if (hasFetchedFolders) {
+        folders = std::move(fetchedFolders);
+        settingsPanel.clamp(settings, folders);
+        hasFetchedFolders = false;
       }
       if (hasFetchedSlides) {
         frames = std::move(fetchedSlides.frames);
@@ -690,6 +742,8 @@ int main(int argc, char* argv[]) {
             floatingHover = static_cast<int>(i);
           }
         }
+      } else if (ev.type == SDL_MOUSEWHEEL && mode == AppMode::SettingsPanel) {
+        settingsPanel.scrollBy(-ev.wheel.y, settings, folders);
       } else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
         float mx = static_cast<float>(ev.button.x);
         float my = static_cast<float>(ev.button.y);
@@ -698,8 +752,13 @@ int main(int argc, char* argv[]) {
           if (floatingRemainSec > 0.0f) {
             for (size_t i = 0; i < floatingBtns.size(); ++i) {
               if (hitTest(floatingBtns[i].rect, mx, my)) {
-                mode = (i == 0) ? AppMode::QrModal : AppMode::QuickBar;
-                quickBarFocus = 0;
+                if (i == 0) {
+                  settingsPanel.open();
+                  mode = AppMode::SettingsPanel;
+                } else {
+                  mode = AppMode::QuickBar;
+                  quickBarFocus = 0;
+                }
                 handled = true;
                 break;
               }
@@ -714,6 +773,47 @@ int main(int argc, char* argv[]) {
             if (hitTest(quickBtns[i].rect, mx, my)) {
               activateQuickBarItem(static_cast<int>(i));
               break;
+            }
+          }
+        } else if (mode == AppMode::SettingsPanel) {
+          if (hitTest(settingsHits.closeBtn.rect, mx, my)) {
+            mode = AppMode::Playing;
+          } else {
+            bool hit = false;
+            for (size_t i = 0; i < settingsHits.tabs.size(); ++i) {
+              if (hitTest(settingsHits.tabs[i].rect, mx, my)) {
+                settingsPanel.selectTab(static_cast<int>(i), settings, folders);
+                hit = true;
+                break;
+              }
+            }
+            if (!hit && settingsPanel.transitionGridOpen()) {
+              for (size_t i = 0; i < settingsHits.gridCells.size(); ++i) {
+                if (hitTest(settingsHits.gridCells[i].rect, mx, my)) {
+                  applySettingsAction(
+                      settingsPanel.selectTransitionGrid(static_cast<int>(i), settings));
+                  hit = true;
+                  break;
+                }
+              }
+            }
+            if (!hit && hitTest(settingsHits.scrollUp.rect, mx, my)) {
+              settingsPanel.scrollBy(-3, settings, folders);
+              hit = true;
+            }
+            if (!hit && hitTest(settingsHits.scrollDown.rect, mx, my)) {
+              settingsPanel.scrollBy(3, settings, folders);
+              hit = true;
+            }
+            if (!hit && !settingsPanel.transitionGridOpen()) {
+              int start = settingsPanel.scrollOffset();
+              for (size_t i = 0; i < settingsHits.rows.size(); ++i) {
+                if (hitTest(settingsHits.rows[i].rect, mx, my)) {
+                  applySettingsAction(
+                      settingsPanel.activateRow(start + static_cast<int>(i), settings, folders));
+                  break;
+                }
+              }
             }
           }
         } else if (mode == AppMode::QrModal) {
@@ -753,10 +853,24 @@ int main(int argc, char* argv[]) {
           }
         } else if (mode == AppMode::QuickBar) {
           if (isBackKey(ks)) mode = AppMode::Playing;
-          else if (ks.sym == SDLK_LEFT) quickBarFocus = (quickBarFocus + 10) % 11;
-          else if (ks.sym == SDLK_RIGHT) quickBarFocus = (quickBarFocus + 1) % 11;
+          else if (ks.sym == SDLK_LEFT) quickBarFocus = (quickBarFocus + 11) % 12;
+          else if (ks.sym == SDLK_RIGHT) quickBarFocus = (quickBarFocus + 1) % 12;
           else if (ks.sym == SDLK_RETURN || ks.sym == SDLK_KP_ENTER) {
             activateQuickBarItem(quickBarFocus);
+          }
+        } else if (mode == AppMode::SettingsPanel) {
+          if (isBackKey(ks)) {
+            applySettingsAction(settingsPanel.handleKey(NavKey::Back, settings, folders));
+          } else if (ks.sym == SDLK_UP) {
+            applySettingsAction(settingsPanel.handleKey(NavKey::Up, settings, folders));
+          } else if (ks.sym == SDLK_DOWN) {
+            applySettingsAction(settingsPanel.handleKey(NavKey::Down, settings, folders));
+          } else if (ks.sym == SDLK_LEFT) {
+            applySettingsAction(settingsPanel.handleKey(NavKey::Left, settings, folders));
+          } else if (ks.sym == SDLK_RIGHT) {
+            applySettingsAction(settingsPanel.handleKey(NavKey::Right, settings, folders));
+          } else if (ks.sym == SDLK_RETURN || ks.sym == SDLK_KP_ENTER) {
+            applySettingsAction(settingsPanel.handleKey(NavKey::Ok, settings, folders));
           }
         } else if (mode == AppMode::QrModal) {
           if (isBackKey(ks) || ks.sym == SDLK_RETURN || ks.sym == SDLK_KP_ENTER) {
@@ -855,6 +969,7 @@ int main(int argc, char* argv[]) {
       if (mode == AppMode::QuickBar) {
         std::vector<std::string> items = {
             manualPaused ? "Tiếp tục" : "Tạm dừng",
+            "Cài đặt",
             "Bố cục: " + layoutModeToLabel(settings.layoutMode),
             std::string("Ken Burns: ") + (settings.kenBurns ? "Bật" : "Tắt"),
             "Hiệu ứng: " + transitionTypeToLabel(settings.transitionType),
@@ -866,6 +981,8 @@ int main(int argc, char* argv[]) {
             "Đổi Server",
             "Thoát"};
         text.drawQuickBar(renderer, items, quickBarFocus, quickBtns);
+      } else if (mode == AppMode::SettingsPanel) {
+        text.drawSettingsModal(renderer, settingsPanel, settings, folders, settingsHits);
       } else if (mode == AppMode::QrModal) {
         text.drawQrModal(renderer, qrUrl, qrTex, qrCloseBtn);
       } else if (mode == AppMode::ExitConfirm) {

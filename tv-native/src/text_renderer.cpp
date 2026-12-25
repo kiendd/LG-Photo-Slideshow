@@ -285,7 +285,7 @@ void TextRenderer::drawFloatingButtons(GlRenderer& gl,
   const float scale = 0.66f;
   const float padX = 20.0f;
   const float padY = 10.0f;
-  const std::string labels[2] = {"Cài đặt (QR)", "Điều khiển"};
+  const std::string labels[2] = {"Cài đặt", "Điều khiển"};
   float totalW = 0.0f;
   float widths[2];
   for (int i = 0; i < 2; ++i) {
@@ -519,6 +519,205 @@ void TextRenderer::drawSetupModal(GlRenderer& gl,
     float lw = measureText(keys[i], 0.72f);
     drawText(gl, keys[i], kx + (kw - lw) * 0.5f, ky + 19.0f, 0.72f, 1.0f, 1.0f, 1.0f);
     outButtons.push_back({keys[i], keys[i], {kx, ky, kw, kh}, primary});
+  }
+}
+
+std::string TextRenderer::truncateText(const std::string& utf8, float scale, float maxWidth) const {
+  if (measureText(utf8, scale) <= maxWidth) return utf8;
+  const std::string ell = "...";
+  float ellW = measureText(ell, scale);
+  std::string out;
+  size_t i = 0;
+  while (i < utf8.size()) {
+    unsigned char c = static_cast<unsigned char>(utf8[i]);
+    size_t len = (c < 0x80) ? 1 : (c < 0xE0) ? 2 : (c < 0xF0) ? 3 : 4;
+    if (i + len > utf8.size()) len = utf8.size() - i;
+    std::string candidate = out + utf8.substr(i, len);
+    if (measureText(candidate, scale) + ellW > maxWidth) break;
+    out = std::move(candidate);
+    i += len;
+  }
+  return out + ell;
+}
+
+void TextRenderer::drawSettingsModal(GlRenderer& gl,
+                                     const SettingsPanelState& panel,
+                                     const Settings& settings,
+                                     const std::vector<FolderInfo>& folders,
+                                     SettingsHitTargets& outHits) {
+  outHits = SettingsHitTargets{};
+  const float sw = static_cast<float>(gl.width());
+  const float sh = static_cast<float>(gl.height());
+  gl.drawSolidRect(0.0f, 0.0f, sw, sh, 0.0f, 0.0f, 0.0f, 0.78f);
+
+  const float cardW = std::min(1360.0f, sw - 80.0f);
+  const float cardH = std::min(880.0f, sh - 70.0f);
+  const float cx = (sw - cardW) * 0.5f;
+  const float cy = (sh - cardH) * 0.5f;
+  const float padX = 40.0f;
+  gl.drawSolidRect(cx - 2.0f, cy - 2.0f, cardW + 4.0f, cardH + 4.0f, 0.22f, 0.30f, 0.45f, 0.85f);
+  gl.drawSolidRect(cx, cy, cardW, cardH, 0.06f, 0.08f, 0.14f, 0.97f);
+
+  // Header
+  drawText(gl, "Cài đặt LG Slideshow", cx + padX, cy + 24.0f, 1.05f, 0.98f, 0.98f, 0.99f);
+  drawText(gl, "◀ ▶ chỉnh trực tiếp  •  OK chọn  •  Back đóng",
+           cx + padX, cy + 72.0f, 0.58f, 0.65f, 0.74f, 0.86f);
+
+  // Top-right Close button
+  const float closeW = 136.0f;
+  const float closeH = 50.0f;
+  const float closeX = cx + cardW - padX - closeW;
+  const float closeY = cy + 28.0f;
+  gl.drawSolidRect(closeX, closeY, closeW, closeH, 0.15f, 0.20f, 0.30f, 1.0f);
+  float clw = measureText("Đóng", 0.66f);
+  drawText(gl, "Đóng", closeX + (closeW - clw) * 0.5f, closeY + 11.0f, 0.66f, 0.98f, 0.98f, 0.99f);
+  outHits.closeBtn = {"close", "Đóng", {closeX, closeY, closeW, closeH}, false};
+
+  // 4 Tabs
+  const auto& tabs = SettingsPanelState::tabTitles();
+  const float tabY = cy + 116.0f;
+  const float tabH = 58.0f;
+  const float tabGap = 12.0f;
+  const float tabW = (cardW - 2.0f * padX - tabGap * 3.0f) / 4.0f;
+  for (int i = 0; i < 4; ++i) {
+    float tx = cx + padX + static_cast<float>(i) * (tabW + tabGap);
+    bool active = (i == panel.activeTab());
+    bool focused = active && panel.focusOnTabBar() && !panel.transitionGridOpen();
+    if (focused) {
+      gl.drawSolidRect(tx - 3.0f, tabY - 3.0f, tabW + 6.0f, tabH + 6.0f, 0.38f, 0.65f, 0.98f, 1.0f);
+    }
+    gl.drawSolidRect(tx, tabY, tabW, tabH,
+                     active ? 0.13f : 0.10f,
+                     active ? 0.31f : 0.13f,
+                     active ? 0.72f : 0.20f,
+                     1.0f);
+    if (active) {
+      gl.drawSolidRect(tx, tabY + tabH - 4.0f, tabW, 4.0f, 0.38f, 0.68f, 1.0f, 1.0f);
+    }
+    float tw = measureText(tabs[static_cast<size_t>(i)], 0.66f);
+    drawText(gl, tabs[static_cast<size_t>(i)], tx + (tabW - tw) * 0.5f, tabY + 15.0f, 0.66f,
+             active ? 1.0f : 0.78f, active ? 1.0f : 0.83f, active ? 1.0f : 0.90f);
+    outHits.tabs.push_back({std::to_string(i), tabs[static_cast<size_t>(i)],
+                            {tx, tabY, tabW, tabH}, active});
+  }
+
+  const float bodyY = tabY + tabH + 28.0f;
+  const float bodyW = cardW - 2.0f * padX;
+
+  if (panel.transitionGridOpen()) {
+    drawText(gl, "Chọn kiểu chuyển cảnh (bấm OK xác nhận, Back quay lại):",
+             cx + padX, bodyY, 0.66f, 0.80f, 0.87f, 0.95f);
+    const auto& grid = SettingsPanelState::gridTransitions();
+    const float gTop = bodyY + 52.0f;
+    const float gap = 16.0f;
+    const float gw = (bodyW - 3.0f * gap) / 4.0f;
+    const float gh = 116.0f;
+    for (int i = 0; i < 16; ++i) {
+      int r = i / 4;
+      int c = i % 4;
+      float gx = cx + padX + static_cast<float>(c) * (gw + gap);
+      float gy = gTop + static_cast<float>(r) * (gh + gap);
+      bool focused = (i == panel.gridFocusIndex());
+      bool selected = (grid[static_cast<size_t>(i)] == settings.transitionType);
+      if (focused) {
+        gl.drawSolidRect(gx - 4.0f, gy - 4.0f, gw + 8.0f, gh + 8.0f, 0.38f, 0.65f, 0.98f, 1.0f);
+      }
+      gl.drawSolidRect(gx, gy, gw, gh,
+                       selected ? 0.12f : (focused ? 0.16f : 0.10f),
+                       selected ? 0.42f : (focused ? 0.24f : 0.14f),
+                       selected ? 0.82f : (focused ? 0.38f : 0.21f),
+                       1.0f);
+      std::string lbl = (selected ? "✓ " : "") + transitionTypeToLabel(grid[static_cast<size_t>(i)]);
+      lbl = truncateText(lbl, 0.68f, gw - 24.0f);
+      float lw = measureText(lbl, 0.68f);
+      drawText(gl, lbl, gx + (gw - lw) * 0.5f, gy + 42.0f, 0.68f, 0.98f, 0.98f, 0.99f);
+      outHits.gridCells.push_back({std::to_string(i), lbl, {gx, gy, gw, gh}, selected});
+    }
+    return;
+  }
+
+  // Row list (max 8 visible rows + scroll arrows when needed)
+  const auto rows = panel.buildRows(settings, folders);
+  const int total = static_cast<int>(rows.size());
+  const int start = std::max(0, panel.scrollOffset());
+  const int end = std::min(total, start + SettingsPanelState::kVisibleRows);
+  const float rowH = 68.0f;
+  const float rowGap = 10.0f;
+  const bool needScroll = total > SettingsPanelState::kVisibleRows;
+  const float rowW = needScroll ? (bodyW - 70.0f) : bodyW;
+
+  for (int i = start; i < end; ++i) {
+    const auto& row = rows[static_cast<size_t>(i)];
+    float ry = bodyY + static_cast<float>(i - start) * (rowH + rowGap);
+    bool focused = (!panel.focusOnTabBar() && i == panel.rowIndex());
+    if (focused) {
+      gl.drawSolidRect(cx + padX - 3.0f, ry - 3.0f, rowW + 6.0f, rowH + 6.0f,
+                       0.38f, 0.65f, 0.98f, 1.0f);
+    }
+    gl.drawSolidRect(cx + padX, ry, rowW, rowH,
+                     focused ? 0.14f : 0.09f,
+                     focused ? 0.23f : 0.12f,
+                     focused ? 0.39f : 0.19f,
+                     1.0f);
+
+    std::string shownLabel = truncateText(row.label, 0.68f, rowW * 0.56f);
+    drawText(gl, shownLabel, cx + padX + 24.0f, ry + 19.0f, 0.68f, 0.97f, 0.98f, 0.99f);
+
+    if (row.kind == SettingsRowKind::Toggle || row.kind == SettingsRowKind::Folder) {
+      std::string badge = row.kind == SettingsRowKind::Folder
+                              ? (row.checked ? "✓ " + row.valueText : row.valueText)
+                              : (row.checked ? "✓ Bật" : "Tắt");
+      float bw = std::max(118.0f, measureText(badge, 0.62f) + 32.0f);
+      float bx = cx + padX + rowW - bw - 20.0f;
+      float by = ry + 12.0f;
+      float bh = rowH - 24.0f;
+      gl.drawSolidRect(bx, by, bw, bh,
+                       row.checked ? 0.11f : 0.18f,
+                       row.checked ? 0.54f : 0.21f,
+                       row.checked ? 0.36f : 0.28f,
+                       1.0f);
+      float tw = measureText(badge, 0.62f);
+      drawText(gl, badge, bx + (bw - tw) * 0.5f, by + 9.0f, 0.62f, 1.0f, 1.0f, 1.0f);
+    } else if (row.kind == SettingsRowKind::Stepper) {
+      std::string val = "◀  " + row.valueText + "  ▶";
+      float vw = measureText(val, 0.66f);
+      drawText(gl, val, cx + padX + rowW - vw - 26.0f, ry + 19.0f, 0.66f, 0.58f, 0.80f, 1.0f);
+    } else if (row.kind == SettingsRowKind::TransitionPicker) {
+      std::string val = row.valueText + "  [Lưới 4×4 ▸]";
+      float vw = measureText(val, 0.66f);
+      drawText(gl, val, cx + padX + rowW - vw - 26.0f, ry + 19.0f, 0.66f, 0.58f, 0.80f, 1.0f);
+    } else if (row.kind == SettingsRowKind::Action) {
+      float bw = std::max(150.0f, measureText(row.valueText, 0.62f) + 36.0f);
+      float bx = cx + padX + rowW - bw - 20.0f;
+      float by = ry + 12.0f;
+      float bh = rowH - 24.0f;
+      gl.drawSolidRect(bx, by, bw, bh, 0.15f, 0.39f, 0.92f, 1.0f);
+      float tw = measureText(row.valueText, 0.62f);
+      drawText(gl, row.valueText, bx + (bw - tw) * 0.5f, by + 9.0f, 0.62f, 1.0f, 1.0f, 1.0f);
+    }
+    outHits.rows.push_back({row.id, row.label, {cx + padX, ry, rowW, rowH}, focused});
+  }
+
+  if (needScroll) {
+    float sx = cx + padX + rowW + 16.0f;
+    float swBtn = 52.0f;
+    float shBtn = 54.0f;
+    float listH = static_cast<float>(SettingsPanelState::kVisibleRows) * rowH +
+                  static_cast<float>(SettingsPanelState::kVisibleRows - 1) * rowGap;
+    gl.drawSolidRect(sx, bodyY, swBtn, shBtn, 0.14f, 0.19f, 0.29f, 1.0f);
+    drawText(gl, "▲", sx + 15.0f, bodyY + 12.0f, 0.68f, 0.95f, 0.97f, 1.0f);
+    outHits.scrollUp = {"scroll_up", "▲", {sx, bodyY, swBtn, shBtn}, false};
+
+    std::string counter = std::to_string(start + 1) + "-" + std::to_string(end) + "/" +
+                          std::to_string(total);
+    float cw = measureText(counter, 0.50f);
+    drawText(gl, counter, sx + (swBtn - cw) * 0.5f, bodyY + listH * 0.5f - 12.0f,
+             0.50f, 0.72f, 0.79f, 0.90f);
+
+    float dy = bodyY + listH - shBtn;
+    gl.drawSolidRect(sx, dy, swBtn, shBtn, 0.14f, 0.19f, 0.29f, 1.0f);
+    drawText(gl, "▼", sx + 15.0f, dy + 12.0f, 0.68f, 0.95f, 0.97f, 1.0f);
+    outHits.scrollDown = {"scroll_down", "▼", {sx, dy, swBtn, shBtn}, false};
   }
 }
 
