@@ -19,6 +19,7 @@ Sinh lúc: 2026-12-25
 |---|---|---|---|---|
 | `compact-split-overlay` | Tách riêng đồng hồ và dòng thông tin ảnh sát hai góc dưới màn hình TV | implemented | 1/1 | tv-slideshow |
 | `initial-slideshow-system` | Hệ thống trình chiếu ảnh LG webOS qua Raspberry Pi 2 | implemented | 15/15 | media-server, tv-slideshow, settings-sync |
+| `live-photo-transitions-music` | Hỗ trợ ảnh động Apple Live Photo, mở rộng hiệu ứng chuyển cảnh và nhạc nền MP3 | planned | 0/8 | media-server, tv-slideshow, settings-sync |
 | `native-webos-tv-app` | Viết lại ứng dụng TV LG webOS dạng Native tăng độ mượt 60fps | implemented | 4/4 | tv-slideshow, media-server |
 | `server-layout-planner` | Lập kế hoạch bố cục ghép ảnh thông minh trên Media Server | implemented | 3/3 | media-server, tv-slideshow |
 | `smooth-tv-transitions` | Khắc phục giật lag khi chuyển cảnh và tối ưu độ mượt slideshow trên TV LG | implemented | 4/4 | tv-slideshow, media-server, settings-sync |

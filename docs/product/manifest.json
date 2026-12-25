@@ -77,6 +77,18 @@
         ]
       },
       {
+        "slug": "live-photo-transitions-music",
+        "title": "Hỗ trợ ảnh động Apple Live Photo, mở rộng hiệu ứng chuyển cảnh và nhạc nền MP3",
+        "status": "planned",
+        "tasks_total": 8,
+        "tasks_done": 0,
+        "domains": [
+          "media-server",
+          "tv-slideshow",
+          "settings-sync"
+        ]
+      },
+      {
         "slug": "native-webos-tv-app",
         "title": "Viết lại ứng dụng TV LG webOS dạng Native tăng độ mượt 60fps",
         "status": "implemented",
