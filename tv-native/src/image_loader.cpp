@@ -26,6 +26,7 @@ void ImageLoader::start() {
   stop();
   stop_ = false;
   worker_ = std::thread(&ImageLoader::workerLoop, this);
+  liveWorker_ = std::thread(&ImageLoader::liveWorkerLoop, this);
 }
 
 void ImageLoader::stop() {
@@ -34,16 +35,33 @@ void ImageLoader::stop() {
     stop_ = true;
     queue_.clear();
   }
+  {
+    std::lock_guard<std::mutex> lock(liveMutex_);
+    liveQueue_.clear();
+  }
   cv_.notify_all();
+  liveCv_.notify_all();
   if (worker_.joinable()) {
     worker_.join();
+  }
+  if (liveWorker_.joinable()) {
+    liveWorker_.join();
   }
 }
 
 void ImageLoader::clearQueue() {
-  std::lock_guard<std::mutex> lock(mutex_);
-  queue_.clear();
-  completed_.clear();
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    queue_.clear();
+    completed_.clear();
+  }
+  clearLiveQueue();
+}
+
+void ImageLoader::clearLiveQueue() {
+  std::lock_guard<std::mutex> lock(liveMutex_);
+  liveQueue_.clear();
+  completedLive_.clear();
 }
 
 void ImageLoader::requestFrame(const std::string& key,
@@ -65,7 +83,6 @@ void ImageLoader::requestFrame(const std::string& key,
   } else {
     queue_.push_back(std::move(job));
   }
-  // Keep queue tight so TV memory stays flat
   while (queue_.size() > 3) {
     queue_.pop_back();
   }
@@ -86,6 +103,37 @@ std::shared_ptr<DecodedFrame> ImageLoader::popCompleted(const std::string& key) 
     if ((*it)->key == key) {
       auto res = *it;
       completed_.erase(it);
+      return res;
+    }
+  }
+  return nullptr;
+}
+
+void ImageLoader::requestLivePhoto(const std::string& key,
+                                   const std::string& baseUrl,
+                                   const std::string& photoId,
+                                   int maxRes) {
+  std::lock_guard<std::mutex> lock(liveMutex_);
+  if (activeLiveKey_ == key) return;
+  for (const auto& c : completedLive_) {
+    if (c->key == key) return;
+  }
+  for (const auto& j : liveQueue_) {
+    if (j.key == key) return;
+  }
+  liveQueue_.push_back(LiveJob{key, baseUrl, photoId, maxRes});
+  while (liveQueue_.size() > 4) {
+    liveQueue_.pop_front();
+  }
+  liveCv_.notify_one();
+}
+
+std::shared_ptr<DecodedLiveClip> ImageLoader::popLivePhoto(const std::string& key) {
+  std::lock_guard<std::mutex> lock(liveMutex_);
+  for (auto it = completedLive_.begin(); it != completedLive_.end(); ++it) {
+    if ((*it)->key == key) {
+      auto res = *it;
+      completedLive_.erase(it);
       return res;
     }
   }
@@ -153,9 +201,69 @@ void ImageLoader::workerLoop() {
       activeKey_.clear();
       if (!stop_) {
         completed_.push_back(std::move(decoded));
-        // Hold at most 2 pre-decoded CPU frames in memory
         while (completed_.size() > 2) {
           completed_.erase(completed_.begin());
+        }
+      }
+    }
+  }
+}
+
+void ImageLoader::liveWorkerLoop() {
+  while (true) {
+    LiveJob job;
+    {
+      std::unique_lock<std::mutex> lock(liveMutex_);
+      liveCv_.wait(lock, [&] { return stop_ || !liveQueue_.empty(); });
+      if (stop_) return;
+      job = std::move(liveQueue_.front());
+      liveQueue_.pop_front();
+      activeLiveKey_ = job.key;
+    }
+
+    std::shared_ptr<DecodedLiveClip> clip;
+    const int dim = (job.maxRes == 720 || job.maxRes == 1280) ? job.maxRes : 960;
+    const std::string url =
+        job.baseUrl + "/api/live/" + job.photoId + "?format=lslp&max=" + std::to_string(dim);
+    auto resp = httpGet(url, 30000);
+    if (!stop_ && resp.ok() && !resp.body.empty()) {
+      LslpPacket pkt;
+      if (parseLslpPacket(resp.body.data(), resp.body.size(), pkt)) {
+        auto built = std::make_shared<DecodedLiveClip>();
+        built->key = job.key;
+        built->fps = std::max(1.0f, pkt.fps);
+        const size_t maxFrames = std::min<size_t>(40u, pkt.frames.size());
+        built->frames.reserve(maxFrames);
+        for (size_t i = 0; i < maxFrames && !stop_; ++i) {
+          int w = 0, h = 0, ch = 0;
+          unsigned char* pixels = stbi_load_from_memory(
+              pkt.frames[i].data(), static_cast<int>(pkt.frames[i].size()), &w, &h, &ch, 4);
+          if (!pixels || w <= 0 || h <= 0) {
+            if (pixels) stbi_image_free(pixels);
+            continue;
+          }
+          DecodedImage img;
+          img.width = w;
+          img.height = h;
+          size_t bytes = static_cast<size_t>(w) * static_cast<size_t>(h) * 4u;
+          img.rgba.resize(bytes);
+          std::memcpy(img.rgba.data(), pixels, bytes);
+          stbi_image_free(pixels);
+          built->frames.push_back(std::move(img));
+        }
+        if (built->frames.size() >= 2) {
+          clip = std::move(built);
+        }
+      }
+    }
+
+    {
+      std::lock_guard<std::mutex> lock(liveMutex_);
+      activeLiveKey_.clear();
+      if (!stop_ && clip) {
+        completedLive_.push_back(std::move(clip));
+        while (completedLive_.size() > 2) {
+          completedLive_.erase(completedLive_.begin());
         }
       }
     }

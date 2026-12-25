@@ -317,39 +317,69 @@ void TextRenderer::drawQuickBar(GlRenderer& gl,
   if (labels.empty()) return;
   const float sw = static_cast<float>(gl.width());
   const float sh = static_cast<float>(gl.height());
-  const float scale = 0.66f;
-  const float padX = 20.0f;
-  const float padY = 12.0f;
-  const float gap = 12.0f;
+  const float scale = 0.62f;
+  const float padX = 18.0f;
+  const float padY = 11.0f;
+  const float gap = 10.0f;
+  const float rowGap = 10.0f;
   const float bh = lineHeight_ * scale + 2.0f * padY;
+  const float maxRowW = sw - 120.0f;
 
   std::vector<float> widths(labels.size());
-  float totalW = 0.0f;
+  float singleRowW = 0.0f;
   for (size_t i = 0; i < labels.size(); ++i) {
     widths[i] = measureText(labels[i], scale) + 2.0f * padX;
-    totalW += widths[i] + (i > 0 ? gap : 0.0f);
+    singleRowW += widths[i] + (i > 0 ? gap : 0.0f);
+  }
+
+  std::vector<std::vector<size_t>> rows;
+  if (singleRowW <= maxRowW || labels.size() <= 4) {
+    std::vector<size_t> all;
+    for (size_t i = 0; i < labels.size(); ++i) all.push_back(i);
+    rows.push_back(std::move(all));
+  } else {
+    size_t split = (labels.size() + 1) / 2;
+    std::vector<size_t> r0, r1;
+    for (size_t i = 0; i < split; ++i) r0.push_back(i);
+    for (size_t i = split; i < labels.size(); ++i) r1.push_back(i);
+    rows.push_back(std::move(r0));
+    rows.push_back(std::move(r1));
+  }
+
+  float barW = 0.0f;
+  std::vector<float> rowWidths(rows.size(), 0.0f);
+  for (size_t r = 0; r < rows.size(); ++r) {
+    for (size_t j = 0; j < rows[r].size(); ++j) {
+      rowWidths[r] += widths[rows[r][j]] + (j > 0 ? gap : 0.0f);
+    }
+    barW = std::max(barW, rowWidths[r]);
   }
 
   float barPad = 16.0f;
-  float barX = (sw - (totalW + 2.0f * barPad)) * 0.5f;
-  float barY = sh - 120.0f;
-  gl.drawSolidRect(barX, barY, totalW + 2.0f * barPad, bh + 2.0f * barPad,
-                   0.05f, 0.07f, 0.12f, 0.94f);
+  float totalBarW = barW + 2.0f * barPad;
+  float totalBarH = static_cast<float>(rows.size()) * bh +
+                    static_cast<float>(rows.size() - 1) * rowGap + 2.0f * barPad;
+  float barX = (sw - totalBarW) * 0.5f;
+  float barY = sh - totalBarH - 42.0f;
+  gl.drawSolidRect(barX, barY, totalBarW, totalBarH, 0.05f, 0.07f, 0.12f, 0.94f);
 
-  float x = barX + barPad;
-  float y = barY + barPad;
-  for (size_t i = 0; i < labels.size(); ++i) {
-    bool focused = (static_cast<int>(i) == focusedIdx);
-    if (focused) {
-      gl.drawSolidRect(x - 3.0f, y - 3.0f, widths[i] + 6.0f, bh + 6.0f,
-                       0.38f, 0.65f, 0.98f, 0.95f);
-      gl.drawSolidRect(x, y, widths[i], bh, 0.11f, 0.31f, 0.85f, 1.0f);
-    } else {
-      gl.drawSolidRect(x, y, widths[i], bh, 0.12f, 0.16f, 0.22f, 1.0f);
+  outButtons.resize(labels.size());
+  for (size_t r = 0; r < rows.size(); ++r) {
+    float x = barX + (totalBarW - rowWidths[r]) * 0.5f;
+    float y = barY + barPad + static_cast<float>(r) * (bh + rowGap);
+    for (size_t idx : rows[r]) {
+      bool focused = (static_cast<int>(idx) == focusedIdx);
+      if (focused) {
+        gl.drawSolidRect(x - 3.0f, y - 3.0f, widths[idx] + 6.0f, bh + 6.0f,
+                         0.38f, 0.65f, 0.98f, 0.95f);
+        gl.drawSolidRect(x, y, widths[idx], bh, 0.11f, 0.31f, 0.85f, 1.0f);
+      } else {
+        gl.drawSolidRect(x, y, widths[idx], bh, 0.12f, 0.16f, 0.22f, 1.0f);
+      }
+      drawText(gl, labels[idx], x + padX, y + padY, scale, 0.98f, 0.98f, 0.99f, 1.0f);
+      outButtons[idx] = {std::to_string(idx), labels[idx], {x, y, widths[idx], bh}, focused};
+      x += widths[idx] + gap;
     }
-    drawText(gl, labels[i], x + padX, y + padY, scale, 0.98f, 0.98f, 0.99f, 1.0f);
-    outButtons.push_back({std::to_string(i), labels[i], {x, y, widths[i], bh}, focused});
-    x += widths[i] + gap;
   }
 }
 

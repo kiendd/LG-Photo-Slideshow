@@ -11,12 +11,20 @@
 namespace lgs {
 
 struct TextureCell {
+  std::string photoId;
   GLuint mainTex = 0;
   int mainW = 0;
   int mainH = 0;
   GLuint blurTex = 0;
   int blurW = 0;
   int blurH = 0;
+  GLuint liveTex = 0;
+  int liveW = 0;
+  int liveH = 0;
+  std::shared_ptr<DecodedLiveClip> liveClip;
+  float liveElapsedSec = 0.0f;
+  int liveLastFrame = -1;
+  bool liveFinished = false;
   int kbVariant = 0;
 };
 
@@ -44,6 +52,8 @@ class GlRenderer {
                    float frameDurationSec,
                    TransitionType resolvedTransition,
                    bool immediate);
+
+  void attachLiveClip(size_t cellIdx, const std::shared_ptr<DecodedLiveClip>& clip);
 
   void update(float dtSec, bool paused);
   void render();
@@ -75,8 +85,13 @@ class GlRenderer {
   GLuint compileShader(GLenum type, const char* src);
   GLuint linkProgram(const char* vsSrc, const char* fsSrc);
   GLuint uploadTexture(const DecodedImage& img);
+  void updateOrCreateLiveTexture(TextureCell& cell, const DecodedImage& img);
+  void releaseCellLive(TextureCell& cell);
+  void createTransitionFbos();
+  void destroyTransitionFbos();
   void destroyGpuFrame(GpuFrame& f);
   void renderGpuFrame(const GpuFrame& f, float offsetX, float scale, float alpha);
+  void renderTransitionShader(float progress);
 
   int screenW_ = 1920;
   int screenH_ = 1080;
@@ -93,6 +108,21 @@ class GlRenderer {
   GLint solidLocPos_ = -1;
   GLint solidLocViewport_ = -1;
   GLint solidLocColor_ = -1;
+
+  GLuint transProgram_ = 0;
+  GLint transLocPos_ = -1;
+  GLint transLocUv_ = -1;
+  GLint transLocPrev_ = -1;
+  GLint transLocCurr_ = -1;
+  GLint transLocProgress_ = -1;
+  GLint transLocMode_ = -1;
+  GLint transLocAspect_ = -1;
+
+  GLuint prevFbo_ = 0;
+  GLuint prevFboTex_ = 0;
+  GLuint currFbo_ = 0;
+  GLuint currFboTex_ = 0;
+  bool fboReady_ = false;
 
   GpuFrame current_;
   GpuFrame previous_;

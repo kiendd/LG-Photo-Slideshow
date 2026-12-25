@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 
+#include "audio_player.hpp"
 #include "config_store.hpp"
 #include "gl_renderer.hpp"
 #include "image_loader.hpp"
@@ -38,15 +39,11 @@ std::string buildFrameKey(const PlannedFrame& f, const Settings& s) {
 
 TransitionType pickTransition(TransitionType configured) {
   if (configured != TransitionType::Random) return configured;
-  static const TransitionType kPool[] = {
-      TransitionType::Fade,
-      TransitionType::Slide,
-      TransitionType::Push,
-      TransitionType::CrossZoom,
-  };
+  const auto& pool = animatedTransitions();
+  if (pool.empty()) return TransitionType::Fade;
   static thread_local std::mt19937 rng(std::random_device{}());
-  std::uniform_int_distribution<int> dist(0, 3);
-  return kPool[dist(rng)];
+  std::uniform_int_distribution<size_t> dist(0, pool.size() - 1);
+  return pool[dist(rng)];
 }
 
 bool hitTest(const Rect& r, float mx, float my) {
@@ -206,20 +203,29 @@ int main(int argc, char* argv[]) {
   ImageLoader loader;
   loader.start();
 
+  AudioPlayer audio;
+  audio.init();
+
   SseClient sse;
   std::mutex sseMutex;
   std::vector<std::pair<std::string, std::string>> sseEvents;
   std::atomic<bool> sseConnected{false};
   std::atomic<bool> needReloadSlides{false};
   std::atomic<bool> needReloadAll{false};
+  std::atomic<bool> needReloadMusic{false};
   std::atomic<bool> needReshuffle{false};
   std::mutex dataMutex;
   SlidesResponse fetchedSlides;
   bool hasFetchedSlides = false;
   Settings fetchedSettings;
   bool hasFetchedSettings = false;
+  std::vector<MusicTrack> fetchedMusic;
+  bool hasFetchedMusic = false;
   std::atomic<bool> fetching{false};
   std::thread fetchThread;
+  std::atomic<bool> fetchingMusic{false};
+  std::thread musicThread;
+  std::vector<std::string> pendingLiveKeys;
 
   auto showToast = [&](const std::string& msg, bool warning, bool sticky, float sec = 4.5f) {
     toastMsg = msg;
@@ -252,6 +258,24 @@ int main(int argc, char* argv[]) {
     });
   };
 
+  auto kickFetchMusic = [&]() {
+    if (serverUrl.empty() || fetchingMusic) return;
+    if (musicThread.joinable()) musicThread.join();
+    fetchingMusic = true;
+    const std::string base = serverUrl;
+    musicThread = std::thread([&, base]() {
+      auto mResp = httpGet(base + "/api/music", 5000);
+      if (mResp.ok()) {
+        std::string body(mResp.body.begin(), mResp.body.end());
+        auto parsed = parseMusicListJson(body);
+        std::lock_guard<std::mutex> lock(dataMutex);
+        fetchedMusic = std::move(parsed);
+        hasFetchedMusic = true;
+      }
+      fetchingMusic = false;
+    });
+  };
+
   auto kickFetchAll = [&](bool reshuffleOnly) {
     if (serverUrl.empty() || fetching) return;
     if (fetchThread.joinable()) fetchThread.join();
@@ -277,6 +301,16 @@ int main(int argc, char* argv[]) {
         fetchedSlides = std::move(parsed);
         hasFetchedSlides = true;
       }
+      if (!reshuffleOnly) {
+        auto mResp = httpGet(base + "/api/music", 5000);
+        if (mResp.ok()) {
+          std::string body(mResp.body.begin(), mResp.body.end());
+          auto parsed = parseMusicListJson(body);
+          std::lock_guard<std::mutex> lock(dataMutex);
+          fetchedMusic = std::move(parsed);
+          hasFetchedMusic = true;
+        }
+      }
       fetching = false;
     });
   };
@@ -284,6 +318,7 @@ int main(int argc, char* argv[]) {
   auto connectSession = [&](const std::string& url) {
     serverUrl = url;
     configStore.saveServerUrl(url);
+    audio.setServerUrl(url);
     if (qrTex) {
       glDeleteTextures(1, &qrTex);
       qrTex = 0;
@@ -293,6 +328,7 @@ int main(int argc, char* argv[]) {
     mode = AppMode::Playing;
     clearToast();
     loader.clearQueue();
+    pendingLiveKeys.clear();
     sse.start(
         serverUrl + "/api/events",
         [&](const std::string& ev, const std::string& data) {
@@ -387,18 +423,41 @@ int main(int argc, char* argv[]) {
         persistSettingsAsync(next);
         break;
       }
-      case 4:
+      case 4: {
+        Settings next = settings;
+        next.livePhotoEnabled = !settings.livePhotoEnabled;
+        persistSettingsAsync(next);
+        break;
+      }
+      case 5: {
+        Settings next = settings;
+        next.music.enabled = !settings.music.enabled;
+        audio.applySettings(next.music);
+        persistSettingsAsync(next);
+        break;
+      }
+      case 6: {
+        Settings next = settings;
+        int v = settings.music.volume;
+        int nextVol = (v < 20) ? 20 : (v < 40) ? 40 : (v < 60) ? 60 : (v < 80) ? 80 : (v < 100) ? 100 : 0;
+        next.music.volume = nextVol;
+        audio.applySettings(next.music);
+        persistSettingsAsync(next);
+        break;
+      }
+      case 7:
+        audio.commandNext();
+        showToast("Chuyển sang bài tiếp theo", false, false, 2.0f);
+        break;
+      case 8:
         mode = AppMode::QrModal;
         break;
-      case 5:
+      case 9:
         mode = AppMode::Setup;
         keypad.setValue(serverUrl);
         keypadFocus = 15;
         break;
-      case 6:
-        mode = AppMode::Playing;
-        break;
-      case 7:
+      case 10:
         mode = AppMode::ExitConfirm;
         exitFocus = 0;
         break;
@@ -497,14 +556,29 @@ int main(int argc, char* argv[]) {
         if (ev == "settings:updated") {
           Settings prev = settings;
           settings = parseSettingsJson(data);
+          audio.applySettings(settings.music);
           if (prev.layoutMode != settings.layoutMode || prev.sortOrder != settings.sortOrder ||
               prev.maxResolution != settings.maxResolution) {
             needReloadSlides = true;
           }
         } else if (ev == "library:updated") {
           needReloadSlides = true;
+        } else if (ev == "music:updated") {
+          needReloadMusic = true;
+        } else if (ev == "music:command") {
+          if (data.find("\"next\"") != std::string::npos) {
+            audio.commandNext();
+          } else if (data.find("\"prev\"") != std::string::npos) {
+            audio.commandPrev();
+          } else if (data.find("\"toggle\"") != std::string::npos) {
+            Settings next = settings;
+            next.music.enabled = !settings.music.enabled;
+            audio.applySettings(next.music);
+            persistSettingsAsync(next);
+          }
         } else if (ev == "source:status") {
           sourceStatus = parseStatusJson(data);
+          audio.setSourceDisconnected(sourceStatus.state == "disconnected");
           if (sourceStatus.state == "disconnected") {
             showToast("Nguồn USB tạm ngắt — đang chờ kết nối lại", true, true);
           } else if (sourceStatus.state == "ready" && toastSticky) {
@@ -521,17 +595,22 @@ int main(int argc, char* argv[]) {
     } else if (needReloadSlides.exchange(false)) {
       kickFetchAll(false);
     }
+    if (needReloadMusic.exchange(false)) {
+      kickFetchMusic();
+    }
 
     // Apply completed HTTP fetches
     {
       std::lock_guard<std::mutex> lock(dataMutex);
       if (hasFetchedSettings) {
         settings = fetchedSettings;
+        audio.applySettings(settings.music);
         hasFetchedSettings = false;
       }
       if (hasFetchedSlides) {
         frames = std::move(fetchedSlides.frames);
         sourceStatus = fetchedSlides.status;
+        audio.setSourceDisconnected(sourceStatus.state == "disconnected");
         hasFetchedSlides = false;
         history.clear();
         if (!frames.empty()) {
@@ -540,6 +619,10 @@ int main(int argc, char* argv[]) {
           queueFrameToShow(frames[0], false);
           clearToast();
         }
+      }
+      if (hasFetchedMusic) {
+        audio.setTracks(fetchedMusic);
+        hasFetchedMusic = false;
       }
     }
 
@@ -554,6 +637,21 @@ int main(int argc, char* argv[]) {
         slideElapsedSec = 0.0f;
         TransitionType tr = pickTransition(settings.transitionType);
         renderer.commitFrame(decoded, settings, currentFrameDurationSec, tr, pendingImmediate);
+
+        // Request background Live Photo clips for cells that have paired MOV
+        pendingLiveKeys.assign(currentFrame.photos.size(), "");
+        if (settings.livePhotoEnabled && !serverUrl.empty()) {
+          int lpRes = (currentFrame.photos.size() == 1) ? 960 : 720;
+          for (size_t i = 0; i < currentFrame.photos.size(); ++i) {
+            const auto& p = currentFrame.photos[i];
+            if (p.hasLivePhoto) {
+              std::string lpKey = pendingFrameKey + "#lp" + std::to_string(i);
+              pendingLiveKeys[i] = lpKey;
+              loader.requestLivePhoto(lpKey, serverUrl, p.id, lpRes);
+            }
+          }
+        }
+
         if (!startupHintShown) {
           startupHintShown = true;
           showToast("Bấm OK hoặc di chuyển con trỏ để mở Điều khiển", false, false, 5.0f);
@@ -561,6 +659,18 @@ int main(int argc, char* argv[]) {
         preloadNext();
       } else {
         pendingWaitSec += dt;
+      }
+    }
+
+    // Attach ready Live Photo clips once transition has completed
+    if (hasCurrentFrame && !renderer.isTransitioning()) {
+      for (size_t i = 0; i < pendingLiveKeys.size(); ++i) {
+        if (pendingLiveKeys[i].empty()) continue;
+        auto clip = loader.popLivePhoto(pendingLiveKeys[i]);
+        if (clip) {
+          renderer.attachLiveClip(i, clip);
+          pendingLiveKeys[i].clear();
+        }
       }
     }
 
@@ -643,8 +753,8 @@ int main(int argc, char* argv[]) {
           }
         } else if (mode == AppMode::QuickBar) {
           if (isBackKey(ks)) mode = AppMode::Playing;
-          else if (ks.sym == SDLK_LEFT) quickBarFocus = (quickBarFocus + 7) % 8;
-          else if (ks.sym == SDLK_RIGHT) quickBarFocus = (quickBarFocus + 1) % 8;
+          else if (ks.sym == SDLK_LEFT) quickBarFocus = (quickBarFocus + 10) % 11;
+          else if (ks.sym == SDLK_RIGHT) quickBarFocus = (quickBarFocus + 1) % 11;
           else if (ks.sym == SDLK_RETURN || ks.sym == SDLK_KP_ENTER) {
             activateQuickBarItem(quickBarFocus);
           }
@@ -748,9 +858,12 @@ int main(int argc, char* argv[]) {
             "Bố cục: " + layoutModeToLabel(settings.layoutMode),
             std::string("Ken Burns: ") + (settings.kenBurns ? "Bật" : "Tắt"),
             "Hiệu ứng: " + transitionTypeToLabel(settings.transitionType),
+            std::string("Live Photo: ") + (settings.livePhotoEnabled ? "Bật" : "Tắt"),
+            std::string("Nhạc: ") + (settings.music.enabled ? "Bật" : "Tắt"),
+            "Âm lượng: " + std::to_string(settings.music.volume) + "%",
+            "Bài tiếp",
             "Mã QR /config",
             "Đổi Server",
-            "Đóng",
             "Thoát"};
         text.drawQuickBar(renderer, items, quickBarFocus, quickBtns);
       } else if (mode == AppMode::QrModal) {
@@ -768,9 +881,11 @@ int main(int argc, char* argv[]) {
   }
 
   sse.stop();
+  audio.shutdown();
   loader.stop();
   if (discoveryThread.joinable()) discoveryThread.join();
   if (fetchThread.joinable()) fetchThread.join();
+  if (musicThread.joinable()) musicThread.join();
   if (qrTex) glDeleteTextures(1, &qrTex);
   text.shutdown();
   renderer.shutdown();

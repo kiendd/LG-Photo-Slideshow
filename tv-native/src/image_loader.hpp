@@ -33,6 +33,12 @@ struct DecodedFrame {
   std::vector<DecodedCell> cells;
 };
 
+struct DecodedLiveClip {
+  std::string key;
+  float fps = 10.0f;
+  std::vector<DecodedImage> frames;
+};
+
 class ImageLoader {
  public:
   ImageLoader();
@@ -51,6 +57,13 @@ class ImageLoader {
   bool hasCompleted(const std::string& key) const;
   void clearQueue();
 
+  void requestLivePhoto(const std::string& key,
+                        const std::string& baseUrl,
+                        const std::string& photoId,
+                        int maxRes);
+  std::shared_ptr<DecodedLiveClip> popLivePhoto(const std::string& key);
+  void clearLiveQueue();
+
  private:
   struct Job {
     std::string key;
@@ -59,7 +72,15 @@ class ImageLoader {
     FitMode fitMode;
   };
 
+  struct LiveJob {
+    std::string key;
+    std::string baseUrl;
+    std::string photoId;
+    int maxRes = 960;
+  };
+
   void workerLoop();
+  void liveWorkerLoop();
   DecodedImage fetchAndDecode(const std::string& url);
 
   std::atomic<bool> stop_{false};
@@ -69,6 +90,13 @@ class ImageLoader {
   std::deque<Job> queue_;
   std::vector<std::shared_ptr<DecodedFrame>> completed_;
   std::string activeKey_;
+
+  std::thread liveWorker_;
+  mutable std::mutex liveMutex_;
+  std::condition_variable liveCv_;
+  std::deque<LiveJob> liveQueue_;
+  std::vector<std::shared_ptr<DecodedLiveClip>> completedLive_;
+  std::string activeLiveKey_;
 };
 
 }  // namespace lgs
