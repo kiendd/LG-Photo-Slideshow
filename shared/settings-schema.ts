@@ -3,6 +3,8 @@ import type {
   GapSize,
   LayoutMode,
   MaxResolution,
+  MusicOrder,
+  MusicSettings,
   OverlaySettings,
   PerformanceMode,
   Settings,
@@ -24,14 +26,30 @@ const FIT_MODES: ReadonlySet<FitMode> = new Set(['fit-blur', 'fit-black', 'fill'
 
 const GAP_SIZES: ReadonlySet<GapSize> = new Set(['none', 'thin', 'medium']);
 
-const TRANSITION_TYPES: ReadonlySet<TransitionType> = new Set([
+export const ANIMATED_TRANSITION_TYPES: readonly TransitionType[] = [
   'fade',
   'slide',
   'push',
   'cross-zoom',
+  'fade-black',
+  'slide-vertical',
+  'wipe-horizontal',
+  'wipe-diagonal',
+  'curtain-split',
+  'iris-circle',
+  'blinds',
+  'flip-3d',
+  'cube-3d',
+  'blur-dissolve'
+];
+
+const TRANSITION_TYPES: ReadonlySet<TransitionType> = new Set([
+  ...ANIMATED_TRANSITION_TYPES,
   'cut',
   'random'
 ]);
+
+const MUSIC_ORDERS: ReadonlySet<MusicOrder> = new Set(['random', 'name-asc']);
 
 const SORT_ORDERS: ReadonlySet<SortOrder> = new Set([
   'name-asc',
@@ -62,6 +80,12 @@ export const DEFAULT_SETTINGS: Settings = {
   transitionDurationSec: 0.9,
   kenBurns: true,
   performanceMode: 'balanced',
+  livePhotoEnabled: true,
+  music: {
+    enabled: true,
+    volume: 40,
+    order: 'random'
+  },
   overlay: {
     showClock: true,
     showDate: true,
@@ -75,6 +99,7 @@ function cloneSettings(source: Settings): Settings {
   return {
     ...source,
     folders: [...source.folders],
+    music: { ...source.music },
     overlay: { ...source.overlay }
   };
 }
@@ -120,6 +145,26 @@ function normalizeOverlay(raw: unknown, fallback: OverlaySettings): OverlaySetti
     showDate: typeof obj.showDate === 'boolean' ? obj.showDate : fallback.showDate,
     showAlbum: typeof obj.showAlbum === 'boolean' ? obj.showAlbum : fallback.showAlbum,
     showLocation: typeof obj.showLocation === 'boolean' ? obj.showLocation : fallback.showLocation
+  };
+}
+
+function normalizeMusic(raw: unknown, fallback: MusicSettings): MusicSettings {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return { ...fallback };
+  }
+  const obj = raw as Record<string, unknown>;
+  const volume =
+    typeof obj.volume === 'number' && Number.isFinite(obj.volume)
+      ? clamp(Math.round(obj.volume), 0, 100)
+      : fallback.volume;
+  const order =
+    typeof obj.order === 'string' && MUSIC_ORDERS.has(obj.order as MusicOrder)
+      ? (obj.order as MusicOrder)
+      : fallback.order;
+  return {
+    enabled: typeof obj.enabled === 'boolean' ? obj.enabled : fallback.enabled,
+    volume,
+    order
   };
 }
 
@@ -226,6 +271,9 @@ export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTI
     transitionDurationSec,
     kenBurns: typeof raw.kenBurns === 'boolean' ? raw.kenBurns : fallback.kenBurns,
     performanceMode,
+    livePhotoEnabled:
+      typeof raw.livePhotoEnabled === 'boolean' ? raw.livePhotoEnabled : fallback.livePhotoEnabled,
+    music: normalizeMusic(raw.music, fallback.music),
     overlay: normalizeOverlay(raw.overlay, fallback.overlay),
     maxResolution
   };

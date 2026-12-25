@@ -6,7 +6,7 @@ change: live-photo-transitions-music
 
 ## 1. Lược đồ cấu hình, quy hoạch USB và dịch vụ Media Server
 
-- [ ] 1.1 Mở rộng lược đồ cấu hình (`TransitionType` 16 chế độ, `livePhotoEnabled`, `music`) có tương thích ngược — verify: `npx vitest run tests/shared/settings-schema.test.ts`
+- [x] 1.1 Mở rộng lược đồ cấu hình (`TransitionType` 16 chế độ, `livePhotoEnabled`, `music`) có tương thích ngược — verify: `npx vitest run tests/shared/settings-schema.test.ts`
   - Requirements: REQ-SETTINGS-SYNC-007, REQ-TV-SLIDESHOW-030
   - Files: modify `shared/types.ts`, modify `shared/settings-schema.ts`, modify `tests/shared/settings-schema.test.ts`
   - Steps: viết test trong `tests/shared/settings-schema.test.ts` kiểm tra mặc định tương thích ngược (`livePhotoEnabled: true`, `music: { enabled: true, volume: 40, order: 'random' }`), kẹp âm lượng `0–100` và chấp nhận đủ 16 giá trị `TransitionType` → chạy thấy fail → cập nhật `shared/types.ts` và `shared/settings-schema.ts` → chạy xanh → commit

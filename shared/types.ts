@@ -4,7 +4,49 @@ export type FitMode = 'fit-blur' | 'fit-black' | 'fill';
 
 export type GapSize = 'none' | 'thin' | 'medium';
 
-export type TransitionType = 'fade' | 'slide' | 'push' | 'cross-zoom' | 'cut' | 'random';
+export type TransitionType =
+  | 'fade'
+  | 'slide'
+  | 'push'
+  | 'cross-zoom'
+  | 'fade-black'
+  | 'slide-vertical'
+  | 'wipe-horizontal'
+  | 'wipe-diagonal'
+  | 'curtain-split'
+  | 'iris-circle'
+  | 'blinds'
+  | 'flip-3d'
+  | 'cube-3d'
+  | 'blur-dissolve'
+  | 'cut'
+  | 'random';
+
+export type MusicOrder = 'random' | 'name-asc';
+
+export type MusicCommandAction = 'next' | 'prev' | 'toggle';
+
+export interface MusicSettings {
+  enabled: boolean;
+  volume: number;
+  order: MusicOrder;
+}
+
+export interface MusicTrack {
+  id: string;
+  relPath: string;
+  filename: string;
+  title: string;
+  sizeBytes: number;
+  mtimeMs: number;
+}
+
+export interface LivePhotoMeta {
+  relPath: string;
+  durationSec: number;
+  mtimeMs: number;
+  sizeBytes: number;
+}
 
 export type PerformanceMode = 'balanced' | 'ultra-smooth';
 
@@ -47,6 +89,8 @@ export interface Settings {
   transitionDurationSec: number;
   kenBurns: boolean;
   performanceMode: PerformanceMode;
+  livePhotoEnabled: boolean;
+  music: MusicSettings;
   overlay: OverlaySettings;
   maxResolution: MaxResolution;
 }
@@ -64,6 +108,7 @@ export interface PhotoItem {
   takenAt?: string;
   gps?: GpsCoords;
   location?: string;
+  livePhoto?: LivePhotoMeta;
   mtimeMs: number;
   sizeBytes: number;
 }
@@ -105,4 +150,10 @@ export interface PlannedSlideFrame extends SlideFrame {
   cellMaxResolution: ImageResolution;
 }
 
-export type SseEventName = 'settings:updated' | 'library:updated' | 'source:status' | 'ping';
+export type SseEventName =
+  | 'settings:updated'
+  | 'library:updated'
+  | 'source:status'
+  | 'music:updated'
+  | 'music:command'
+  | 'ping';

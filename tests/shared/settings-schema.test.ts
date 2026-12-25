@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ANIMATED_TRANSITION_TYPES,
   DEFAULT_SETTINGS,
   normalizeSettings,
   resolveSlideDurationSec
@@ -158,5 +159,54 @@ describe('settings schema', () => {
     const mid = resolveSlideDurationSec(randomBase, () => 0.5);
     expect(mid).toBeGreaterThanOrEqual(10);
     expect(mid).toBeLessThanOrEqual(30);
+  });
+
+  it('accepts all 16 transition modes and normalizes livePhotoEnabled and music with legacy defaults', () => {
+    expect(DEFAULT_SETTINGS.livePhotoEnabled).toBe(true);
+    expect(DEFAULT_SETTINGS.music).toEqual({
+      enabled: true,
+      volume: 40,
+      order: 'random'
+    });
+    expect(ANIMATED_TRANSITION_TYPES).toHaveLength(14);
+    for (const mode of [
+      ...ANIMATED_TRANSITION_TYPES,
+      'cut',
+      'random'
+    ]) {
+      expect(normalizeSettings({ transitionType: mode }).transitionType).toBe(mode);
+    }
+
+    expect(normalizeSettings({ transitionType: 'cube-3d' }).transitionType).toBe('cube-3d');
+    expect(normalizeSettings({ transitionType: 'iris-circle' }).transitionType).toBe('iris-circle');
+    expect(normalizeSettings({ transitionType: 'fade-black' }).transitionType).toBe('fade-black');
+    expect(normalizeSettings({ transitionType: 'blur-dissolve' }).transitionType).toBe('blur-dissolve');
+    expect(normalizeSettings({ transitionType: 'cube3d' }).transitionType).toBe(
+      DEFAULT_SETTINGS.transitionType
+    );
+
+    const legacy = normalizeSettings({ slideDurationSec: 15 });
+    expect(legacy.livePhotoEnabled).toBe(true);
+    expect(legacy.music).toEqual({ enabled: true, volume: 40, order: 'random' });
+
+    const custom = normalizeSettings({
+      livePhotoEnabled: false,
+      music: { enabled: false, volume: 72.6, order: 'name-asc' }
+    });
+    expect(custom.livePhotoEnabled).toBe(false);
+    expect(custom.music).toEqual({ enabled: false, volume: 73, order: 'name-asc' });
+
+    expect(normalizeSettings({ music: { volume: -20 } }).music.volume).toBe(0);
+    expect(normalizeSettings({ music: { volume: 180 } }).music.volume).toBe(100);
+    expect(normalizeSettings({ music: { volume: Number.NaN, order: 'shuffle-invalid' } }).music).toEqual({
+      enabled: true,
+      volume: 40,
+      order: 'random'
+    });
+
+    const a = normalizeSettings(undefined);
+    const b = normalizeSettings(undefined);
+    a.music.volume = 99;
+    expect(b.music.volume).toBe(40);
   });
 });

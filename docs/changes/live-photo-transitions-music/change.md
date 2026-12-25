@@ -1,7 +1,7 @@
 ---
 id: live-photo-transitions-music
 title: Hỗ trợ ảnh động Apple Live Photo, mở rộng hiệu ứng chuyển cảnh và nhạc nền MP3
-status: planned
+status: in-progress
 classification: architectural
 created: 2026-12-25
 domains: [media-server, tv-slideshow, settings-sync]
