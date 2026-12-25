@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-24",
+  "generated": "2026-12-25",
   "version": 1,
   "locale": "vi",
   "documents": [
@@ -74,6 +74,17 @@
           "media-server",
           "tv-slideshow",
           "settings-sync"
+        ]
+      },
+      {
+        "slug": "native-webos-tv-app",
+        "title": "Viết lại ứng dụng TV LG webOS dạng Native tăng độ mượt 60fps",
+        "status": "planned",
+        "tasks_total": 4,
+        "tasks_done": 0,
+        "domains": [
+          "tv-slideshow",
+          "media-server"
         ]
       },
       {

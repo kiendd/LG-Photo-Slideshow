@@ -4,3 +4,4 @@ dist/
 data/
 *.ipk
 .DS_Store
+tv-native/build*/
