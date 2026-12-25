@@ -575,4 +575,67 @@ describe('info overlay and keep-awake', () => {
       (globalThis as { document?: unknown }).document = prevDoc;
     }
   });
+
+  it('exposes Live Photo & music API helpers, SSE music handlers, and labels for 16 transitions', async () => {
+    FakeEventSource.instances = [];
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/api/music')) {
+        return {
+          ok: true,
+          json: async () => ({
+            tracks: [{ id: 't1', relPath: 'a.mp3', filename: 'a.mp3', title: 'a', sizeBytes: 10, mtimeMs: 1 }],
+            totalTracks: 1,
+            musicRootMode: 'music-dir',
+            revision: 'r1',
+            updatedAt: '2026-12-25T00:00:00Z'
+          })
+        };
+      }
+      return { ok: true, json: async () => ({ ok: true }) };
+    });
+
+    const client = new TvApiClient({
+      storage: createMemoryStorage(),
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      createEventSource: (url) => new FakeEventSource(url),
+      setTimeoutFn: (() => 1) as unknown as typeof setTimeout,
+      clearTimeoutFn: (() => {}) as unknown as typeof clearTimeout,
+      baseUrl: 'http://192.168.1.99:3456'
+    });
+
+    expect(client.getLivePhotoUrl('p1', 960)).toBe('http://192.168.1.99:3456/api/live/p1?format=mp4&max=960');
+    expect(client.getMusicTrackUrl('t1')).toBe('http://192.168.1.99:3456/api/music/t1');
+
+    const music = await client.getMusicList();
+    expect(music.totalTracks).toBe(1);
+
+    await client.sendMusicCommand('next');
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://192.168.1.99:3456/api/music/command',
+      expect.objectContaining({ method: 'POST' })
+    );
+
+    const commands: string[] = [];
+    let updatedCount = 0;
+    const disconnect = client.connectEvents({
+      onMusicUpdated: () => {
+        updatedCount += 1;
+      },
+      onMusicCommand: (cmd) => {
+        commands.push(cmd.action);
+      }
+    });
+    const es = FakeEventSource.instances[0];
+    es.emit('music:updated', { trackCount: 2 });
+    es.emit('music:command', { action: 'next' });
+    expect(updatedCount).toBe(1);
+    expect(commands).toEqual(['next']);
+    disconnect();
+
+    expect(formatSettingDisplay('transitionType', 'fade-black')).toBe('Fade qua đen');
+    expect(formatSettingDisplay('transitionType', 'iris-circle')).toBe('Vòng tròn Iris');
+    expect(formatSettingDisplay('transitionType', 'cube-3d')).toBe('Xoay khối 3D');
+    expect(formatSettingDisplay('transitionType', 'blur-dissolve')).toBe('Mờ chuyển tiếp');
+    expect(formatSettingDisplay('musicOrder', 'name-asc')).toBe('Theo tên bài');
+  });
 });

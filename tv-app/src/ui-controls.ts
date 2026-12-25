@@ -1,9 +1,11 @@
+import { ANIMATED_TRANSITION_TYPES } from '../../shared/settings-schema.js';
 import type {
   FitMode,
   FolderInfo,
   GapSize,
   LayoutMode,
   MaxResolution,
+  MusicOrder,
   PerformanceMode,
   Settings,
   SlideDurationMode,
@@ -15,9 +17,11 @@ import { focusFirst } from './remote.js';
 export const LAYOUT_ORDER: LayoutMode[] = ['smart-auto', 'single', 'pair', 'trio', 'grid4', 'mix'];
 const FIT_ORDER: FitMode[] = ['fit-blur', 'fit-black', 'fill'];
 const GAP_ORDER: GapSize[] = ['none', 'thin', 'medium'];
-const TRANSITION_ORDER: TransitionType[] = ['fade', 'slide', 'push', 'cross-zoom', 'cut', 'random'];
+const TRANSITION_ORDER: TransitionType[] = [...ANIMATED_TRANSITION_TYPES, 'cut', 'random'];
 const PERFORMANCE_ORDER: PerformanceMode[] = ['balanced', 'ultra-smooth'];
 const DURATION_MODES: SlideDurationMode[] = ['fixed', 'random'];
+const MUSIC_ORDERS: MusicOrder[] = ['random', 'name-asc'];
+const MUSIC_VOLUMES: number[] = [0, 20, 40, 60, 80, 100];
 const SORT_ORDER: SortOrder[] = ['random', 'name-asc', 'name-desc', 'date-desc', 'date-asc'];
 const SLIDE_DURATIONS: number[] = [5, 10, 15, 20, 30, 45, 60];
 const RANDOM_PRESETS: Array<[number, number]> = [
@@ -44,9 +48,19 @@ const LABELS: Record<string, string> = {
   thin: 'Mảnh',
   medium: 'Vừa',
   fade: 'Fade',
+  'fade-black': 'Fade qua đen',
   slide: 'Slide',
+  'slide-vertical': 'Trượt dọc',
   push: 'Push',
   'cross-zoom': 'Cross-Zoom',
+  'wipe-horizontal': 'Quét ngang',
+  'wipe-diagonal': 'Quét chéo',
+  'curtain-split': 'Mở rèm hai bên',
+  'iris-circle': 'Vòng tròn Iris',
+  blinds: 'Rèm sáo',
+  'flip-3d': 'Lật thẻ 3D',
+  'cube-3d': 'Xoay khối 3D',
+  'blur-dissolve': 'Mờ chuyển tiếp',
   cut: 'Cut',
   random: 'Ngẫu nhiên',
   'name-asc': 'Tên (A→Z)',
@@ -101,6 +115,12 @@ export function formatSettingDisplay(key: string, value: unknown): string {
   if (key === 'slideDurationMode') {
     return value === 'random' ? 'Ngẫu nhiên' : 'Cố định';
   }
+  if (key === 'musicOrder') {
+    return value === 'name-asc' ? 'Theo tên bài' : 'Ngẫu nhiên';
+  }
+  if (key === 'musicVolume') {
+    return `${String(value)}%`;
+  }
   if (typeof value === 'boolean') {
     return value ? 'Bật' : 'Tắt';
   }
@@ -127,6 +147,8 @@ export interface TvControlsCallbacks {
   onOpenServerSetup: () => void;
   onCloseAll: () => void;
   onExitApp: () => void;
+  onMusicNext?: () => void;
+  onMusicPrev?: () => void;
 }
 
 export class TvControlsUi {
@@ -167,6 +189,21 @@ export class TvControlsUi {
         onClick: () => {
           this.cb.onUpdateSettings({ layoutMode: cycleNextLayout(s.layoutMode) });
           this.showQuickBar();
+        }
+      },
+      {
+        label: `Nhạc: ${s.music.enabled ? 'Bật' : 'Tắt'}`,
+        onClick: () => {
+          this.cb.onUpdateSettings({
+            music: { ...s.music, enabled: !s.music.enabled }
+          });
+          this.showQuickBar();
+        }
+      },
+      {
+        label: '⏭ Bài tiếp',
+        onClick: () => {
+          if (this.cb.onMusicNext) this.cb.onMusicNext();
         }
       },
       { label: 'Cài đặt', onClick: () => this.cb.onOpenSettings() },
@@ -344,6 +381,22 @@ export class TvControlsUi {
     );
     addRow('Hiệu ứng Ken Burns', formatSettingDisplay('kenBurns', s.kenBurns), () =>
       this.cb.onUpdateSettings({ kenBurns: !s.kenBurns })
+    );
+    addRow('Live Photo (.MOV)', formatSettingDisplay('livePhotoEnabled', s.livePhotoEnabled), () =>
+      this.cb.onUpdateSettings({ livePhotoEnabled: !s.livePhotoEnabled })
+    );
+    addRow('Nhạc nền (MP3)', formatSettingDisplay('musicEnabled', s.music.enabled), () =>
+      this.cb.onUpdateSettings({ music: { ...s.music, enabled: !s.music.enabled } })
+    );
+    addRow('Âm lượng nhạc', formatSettingDisplay('musicVolume', s.music.volume), () =>
+      this.cb.onUpdateSettings({
+        music: { ...s.music, volume: cycleOptionValue(MUSIC_VOLUMES, s.music.volume) }
+      })
+    );
+    addRow('Thứ tự nhạc', formatSettingDisplay('musicOrder', s.music.order), () =>
+      this.cb.onUpdateSettings({
+        music: { ...s.music, order: cycleOptionValue(MUSIC_ORDERS, s.music.order) }
+      })
     );
     addRow('Chế độ hiệu năng', formatSettingDisplay('performanceMode', s.performanceMode), () =>
       this.cb.onUpdateSettings({

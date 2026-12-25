@@ -107,6 +107,151 @@ body {
   z-index: 1;
 }
 
+.stage-layer.enter-fade-black {
+  opacity: 0;
+  z-index: 3;
+}
+.stage-layer.exit-fade-black {
+  opacity: 0;
+  z-index: 1;
+}
+
+.stage-layer.enter-slide-vertical {
+  opacity: 1;
+  transform: translate3d(0, 100%, 0);
+  z-index: 3;
+}
+.stage-layer.exit-slide-vertical {
+  opacity: 0.4;
+  transform: translate3d(0, -30%, 0);
+  z-index: 1;
+}
+
+.stage-layer.enter-wipe-horizontal {
+  opacity: 1;
+  clip-path: inset(0 100% 0 0);
+  z-index: 3;
+}
+.stage-layer.active-wipe-horizontal {
+  clip-path: inset(0 0 0 0);
+}
+.stage-layer.exit-wipe-horizontal {
+  opacity: 0.85;
+  z-index: 1;
+}
+
+.stage-layer.enter-wipe-diagonal {
+  opacity: 1;
+  clip-path: polygon(0 0, 0 0, 0 0);
+  z-index: 3;
+}
+.stage-layer.active-wipe-diagonal {
+  clip-path: polygon(0 0, 200% 0, 0 200%);
+}
+.stage-layer.exit-wipe-diagonal {
+  opacity: 0.85;
+  z-index: 1;
+}
+
+.stage-layer.enter-curtain-split {
+  opacity: 1;
+  clip-path: inset(0 50% 0 50%);
+  z-index: 3;
+}
+.stage-layer.active-curtain-split {
+  clip-path: inset(0 0 0 0);
+}
+.stage-layer.exit-curtain-split {
+  opacity: 0.7;
+  z-index: 1;
+}
+
+.stage-layer.enter-iris-circle {
+  opacity: 1;
+  clip-path: circle(0% at 50% 50%);
+  z-index: 3;
+}
+.stage-layer.active-iris-circle {
+  clip-path: circle(150% at 50% 50%);
+}
+.stage-layer.exit-iris-circle {
+  opacity: 0.7;
+  z-index: 1;
+}
+
+.stage-layer.enter-blinds {
+  opacity: 1;
+  clip-path: inset(50% 0 50% 0);
+  transform: scaleY(1.06);
+  z-index: 3;
+}
+.stage-layer.active-blinds {
+  clip-path: inset(0 0 0 0);
+  transform: scaleY(1);
+}
+.stage-layer.exit-blinds {
+  opacity: 0.6;
+  z-index: 1;
+}
+
+.stage-layer.enter-flip-3d {
+  opacity: 0.15;
+  transform: perspective(1400px) rotateY(90deg);
+  z-index: 3;
+}
+.stage-layer.exit-flip-3d {
+  opacity: 0.15;
+  transform: perspective(1400px) rotateY(-90deg);
+  z-index: 1;
+}
+
+.stage-layer.enter-cube-3d {
+  opacity: 0.25;
+  transform: perspective(1600px) translate3d(55%, 0, 0) rotateY(70deg);
+  z-index: 3;
+}
+.stage-layer.exit-cube-3d {
+  opacity: 0.25;
+  transform: perspective(1600px) translate3d(-55%, 0, 0) rotateY(-70deg);
+  z-index: 1;
+}
+
+.stage-layer.enter-blur-dissolve {
+  opacity: 0;
+  transform: scale(1.09);
+  z-index: 3;
+}
+.stage-layer.exit-blur-dissolve {
+  opacity: 0;
+  transform: scale(1.06);
+  z-index: 1;
+}
+
+.cell-live-video {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 250ms ease;
+}
+
+.cell-live-video.playing {
+  opacity: 1;
+}
+
+.collage-grid.fit-fit-blur .cell-live-video,
+.collage-grid.fit-fit-black .cell-live-video {
+  object-fit: contain;
+}
+
+.collage-grid.fit-fill .cell-live-video {
+  object-fit: cover;
+}
+
 /* Collage CSS Grid (grid-gap for Chromium 68 compatibility) */
 .collage-grid {
   width: 100%;

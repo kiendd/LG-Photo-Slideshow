@@ -112,7 +112,7 @@ import {
   resolveCellMaxResolution,
   resolveTransition
 } from '../../tv-app/src/transitions.js';
-import { DEFAULT_SETTINGS } from '../../shared/settings-schema.js';
+import { ANIMATED_TRANSITION_TYPES, DEFAULT_SETTINGS } from '../../shared/settings-schema.js';
 
 describe('transitions and frame render spec', () => {
   it('resolves all 6 transition types, clamps durations, and maps gap sizes', () => {
@@ -426,5 +426,45 @@ describe('transitions and frame render spec', () => {
       (globalThis as { document?: unknown }).document = prevDoc;
       (globalThis as { window?: unknown }).window = prevWin;
     }
+  });
+
+  it('cycles random across all 14 animated transitions and attaches liveVideoSrc only when enabled', () => {
+    const picked = new Set<string>();
+    for (let i = 0; i < ANIMATED_TRANSITION_TYPES.length; i++) {
+      const r = i / ANIMATED_TRANSITION_TYPES.length;
+      picked.add(resolveTransition('random', () => r));
+    }
+    expect(picked.size).toBe(14);
+    for (const mode of ANIMATED_TRANSITION_TYPES) {
+      expect(resolveTransition(mode)).toBe(mode);
+      expect(picked.has(mode)).toBe(true);
+    }
+
+    const livePhoto = makePhoto('lp1', 'landscape', {
+      livePhoto: { relPath: 'lp1.MOV', durationSec: 2.2, mtimeMs: 1000, sizeBytes: 10000 }
+    });
+    const stillPhoto = makePhoto('st1', 'landscape');
+    const frame = { layout: 'pair' as const, photos: [livePhoto, stillPhoto] };
+
+    const enabledSpec = buildFrameRenderSpec(
+      frame,
+      { ...DEFAULT_SETTINGS, livePhotoEnabled: true },
+      (id, max) => `/img/${id}?max=${max}`,
+      Math.random,
+      undefined,
+      (id, max) => `/api/live/${id}?format=mp4&max=${max}`
+    );
+    expect(enabledSpec.cells[0].liveVideoSrc).toBe('/api/live/lp1?format=mp4&max=960');
+    expect(enabledSpec.cells[1].liveVideoSrc).toBeUndefined();
+
+    const disabledSpec = buildFrameRenderSpec(
+      frame,
+      { ...DEFAULT_SETTINGS, livePhotoEnabled: false },
+      (id, max) => `/img/${id}?max=${max}`,
+      Math.random,
+      undefined,
+      (id, max) => `/api/live/${id}?format=mp4&max=${max}`
+    );
+    expect(disabledSpec.cells[0].liveVideoSrc).toBeUndefined();
   });
 });

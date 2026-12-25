@@ -1,3 +1,4 @@
+import { ANIMATED_TRANSITION_TYPES } from '../../shared/settings-schema.js';
 import type {
   ConcreteLayout,
   FitMode,
@@ -20,6 +21,7 @@ export interface CellRenderSpec {
   id: string;
   src: string;
   blurSrc?: string;
+  liveVideoSrc?: string;
   alt: string;
   kenBurnsVariant: number;
 }
@@ -36,7 +38,7 @@ export interface FrameRenderSpec {
   cells: CellRenderSpec[];
 }
 
-const RANDOM_TRANSITIONS: ResolvedTransition[] = ['fade', 'slide', 'push', 'cross-zoom'];
+const RANDOM_TRANSITIONS: ResolvedTransition[] = ANIMATED_TRANSITION_TYPES.slice() as ResolvedTransition[];
 
 export function resolveTransition(
   type: TransitionType,
@@ -85,7 +87,8 @@ export function buildFrameRenderSpec(
   settings: Settings,
   getImageUrl: (id: string, maxRes: ImageResolution, variant?: ImageVariant) => string,
   rng: () => number = Math.random,
-  overrideMaxRes?: ImageResolution
+  overrideMaxRes?: ImageResolution,
+  getLivePhotoUrl?: (id: string, maxRes: 720 | 960 | 1280) => string
 ): FrameRenderSpec {
   const isUltraSmooth = settings.performanceMode === 'ultra-smooth';
   const transition = isUltraSmooth
@@ -117,6 +120,10 @@ export function buildFrameRenderSpec(
       blurSrc:
         settings.fitMode === 'fit-blur'
           ? getImageUrl(photo.id, cellMaxResolution, 'blur')
+          : undefined,
+      liveVideoSrc:
+        settings.livePhotoEnabled && photo.livePhoto && getLivePhotoUrl
+          ? getLivePhotoUrl(photo.id, 960)
           : undefined,
       alt: photo.filename,
       kenBurnsVariant: index % 2
@@ -168,7 +175,53 @@ function clearStageImages(stageEl: HTMLElement): void {
   for (let i = 0; i < imgs.length; i++) {
     releaseImageElement(imgs[i]);
   }
+  const videos = stageEl.querySelectorAll('video');
+  for (let i = 0; i < videos.length; i++) {
+    const v = videos[i] as HTMLVideoElement;
+    try {
+      v.pause();
+      v.removeAttribute('src');
+      if (typeof v.load === 'function') v.load();
+    } catch {
+      // Ignore video teardown errors on stubs
+    }
+  }
   stageEl.innerHTML = '';
+}
+
+function playLiveVideos(stageEl: HTMLElement): void {
+  const videos = stageEl.querySelectorAll('video');
+  for (let i = 0; i < videos.length; i++) {
+    const v = videos[i] as HTMLVideoElement;
+    const src = v.getAttribute('data-live-src');
+    if (!src) continue;
+    v.muted = true;
+    v.playsInline = true;
+    const hideVideo = () => {
+      v.className = 'cell-live-video';
+      try {
+        v.pause();
+        v.removeAttribute('src');
+        if (typeof v.load === 'function') v.load();
+      } catch {
+        // Ignore cleanup errors
+      }
+    };
+    v.onplaying = () => {
+      v.className = 'cell-live-video playing';
+    };
+    v.onended = hideVideo;
+    v.onerror = hideVideo;
+    v.src = src;
+    try {
+      const p = v.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(hideVideo);
+      }
+    } catch {
+      hideVideo();
+    }
+  }
 }
 
 function populateStage(stageEl: HTMLElement, spec: FrameRenderSpec): void {
@@ -203,6 +256,17 @@ function populateStage(stageEl: HTMLElement, spec: FrameRenderSpec): void {
     fg.src = cellSpec.src;
     fg.alt = cellSpec.alt;
     cell.appendChild(fg);
+
+    if (cellSpec.liveVideoSrc) {
+      const vid = document.createElement('video');
+      vid.className = 'cell-live-video';
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.setAttribute('muted', 'muted');
+      vid.setAttribute('playsinline', 'playsinline');
+      vid.setAttribute('data-live-src', cellSpec.liveVideoSrc);
+      cell.appendChild(vid);
+    }
 
     grid.appendChild(cell);
   }
@@ -338,6 +402,7 @@ export class SlideRenderer {
       clearStageImages(currentStage);
       this.activeIdx = nextIdx;
       this.transitioning = false;
+      playLiveVideos(nextStage);
       if (options.onTransitionComplete) options.onTransitionComplete();
     };
 
@@ -371,6 +436,7 @@ export class SlideRenderer {
       currentStage.style.transition = 'none';
       currentStage.className = 'stage-layer';
       clearStageImages(currentStage);
+      playLiveVideos(nextStage);
       if (options.onTransitionComplete) options.onTransitionComplete();
     };
 
@@ -382,8 +448,8 @@ export class SlideRenderer {
         if (seq !== this.renderSeq) return;
 
         const timing = `${ms}ms ${easing}`;
-        nextStage.style.transition = `transform ${timing}, opacity ${timing}`;
-        currentStage.style.transition = `transform ${timing}, opacity ${timing}`;
+        nextStage.style.transition = `transform ${timing}, opacity ${timing}, clip-path ${timing}`;
+        currentStage.style.transition = `transform ${timing}, opacity ${timing}, clip-path ${timing}`;
 
         if (typeof nextStage.addEventListener === 'function') {
           const onEnd = () => finalizeTransition();
@@ -395,7 +461,7 @@ export class SlideRenderer {
           };
         }
 
-        nextStage.className = 'stage-layer is-transitioning active';
+        nextStage.className = `stage-layer is-transitioning active active-${tName}`;
         currentStage.className = `stage-layer is-transitioning exit-${tName}`;
 
         this.transitionTimer = window.setTimeout(finalizeTransition, ms + 80);

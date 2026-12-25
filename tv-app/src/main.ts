@@ -5,6 +5,8 @@ import {
 } from '../../shared/settings-schema.js';
 import type {
   FolderInfo,
+  MusicCommandAction,
+  MusicTrack,
   PhotoItem,
   PlannedSlideFrame,
   Settings,
@@ -43,7 +45,8 @@ function buildFrameKey(frame: SlideFrame | PlannedSlideFrame, settings: Settings
     settings.fitMode,
     settings.gapSize,
     settings.performanceMode,
-    settings.kenBurns ? 'kb1' : 'kb0'
+    settings.kenBurns ? 'kb1' : 'kb0',
+    settings.livePhotoEnabled ? 'lp1' : 'lp0'
   ].join('|');
 }
 
@@ -98,6 +101,13 @@ class SlideshowApp {
   private renderInFlight = false;
   private disconnectEvents: (() => void) | null = null;
   private lastKnownModal: HTMLElement | null = null;
+
+  private musicTracks: MusicTrack[] = [];
+  private musicQueue: MusicTrack[] = [];
+  private musicPos = -1;
+  private musicErrorStreak = 0;
+  private audioEl: HTMLAudioElement | null = null;
+  private audioNeedsGesture = false;
 
   private readonly setupUi: SetupUi;
   private readonly controlsUi: TvControlsUi;
@@ -158,20 +168,26 @@ class SlideshowApp {
         },
         onExitApp: () => {
           this.closeApp();
-        }
+        },
+        onMusicNext: () => this.skipMusic(1),
+        onMusicPrev: () => this.skipMusic(-1)
       }
     );
   }
 
   init(): void {
     this.overlay.start();
-    window.addEventListener('keydown', (e) => this.handleKeyDown(e));
+    window.addEventListener('keydown', (e) => {
+      this.retryAudioIfBlocked();
+      this.handleKeyDown(e);
+    });
     window.addEventListener('mousemove', () => {
       if (this.uiMode === 'playing') {
         this.revealFloatingControls();
       }
     });
     this.stageEl.addEventListener('click', () => {
+      this.retryAudioIfBlocked();
       if (this.uiMode !== 'playing') return;
       this.hideFloatingControls();
       this.enterMenuPause();
@@ -237,6 +253,7 @@ class SlideshowApp {
       this.overlay.setUltraSmooth(this.settings.performanceMode === 'ultra-smooth');
       this.folders = folders;
       await this.refreshSlidesOrPhotos();
+      await this.refreshMusicTracks();
       this.controlsUi.refreshSettingsIfOpen();
     } catch {
       this.overlay.showToast('Mất kết nối tới server — đang thử kết nối lại...', 'warning', true);
@@ -268,6 +285,7 @@ class SlideshowApp {
         this.cursor.updateConfig(this.settings.sortOrder, this.settings.layoutMode);
         this.overlay.update(this.currentFrame, this.settings.overlay);
         this.controlsUi.refreshSettingsIfOpen();
+        this.syncMusicSettings(prev.music, this.settings.music);
 
         if (needRefetch) {
           void this.refreshSlidesOrPhotos();
@@ -281,6 +299,13 @@ class SlideshowApp {
       onSourceStatus: (status) => {
         this.sourceStatus = status;
         this.updateSourceBanner();
+        this.syncAudioWithSourceStatus();
+      },
+      onMusicUpdated: () => {
+        void this.refreshMusicTracks();
+      },
+      onMusicCommand: (cmd) => {
+        this.handleMusicCommand(cmd.action);
       }
     });
   }
@@ -424,7 +449,10 @@ class SlideshowApp {
     const spec = buildFrameRenderSpec(
       frame,
       { ...this.settings, slideDurationSec: frameDurationSec },
-      (id, max, variant) => this.api.getImageUrl(id, max, 'high', variant)
+      (id, max, variant) => this.api.getImageUrl(id, max, 'high', variant),
+      Math.random,
+      undefined,
+      (id, max) => this.api.getLivePhotoUrl(id, max)
     );
 
     const alreadyPrepared = this.renderer.isPrepared(key);
@@ -662,6 +690,7 @@ class SlideshowApp {
     this.overlay.setUltraSmooth(optimistic.performanceMode === 'ultra-smooth');
     this.cursor.updateConfig(optimistic.sortOrder, optimistic.layoutMode);
     this.overlay.update(this.currentFrame, optimistic.overlay);
+    this.syncMusicSettings(prev.music, optimistic.music);
 
     const needRefetch = requiresSlideRefetch(prev, optimistic);
 
@@ -738,10 +767,169 @@ class SlideshowApp {
     }
   }
 
+  private ensureAudioEl(): HTMLAudioElement | null {
+    if (this.audioEl) return this.audioEl;
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+      return null;
+    }
+    const el = document.createElement('audio');
+    el.preload = 'auto';
+    el.addEventListener('ended', () => {
+      this.musicErrorStreak = 0;
+      this.skipMusic(1);
+    });
+    el.addEventListener('error', () => {
+      this.musicErrorStreak += 1;
+      if (this.musicQueue.length > 0 && this.musicErrorStreak < this.musicQueue.length) {
+        this.skipMusic(1);
+      }
+    });
+    this.audioEl = el;
+    return el;
+  }
+
+  private rebuildMusicQueue(order: Settings['music']['order']): void {
+    const list = this.musicTracks.slice();
+    if (order === 'random') {
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = list[i];
+        list[i] = list[j];
+        list[j] = tmp;
+      }
+    } else {
+      list.sort((a, b) => a.filename.localeCompare(b.filename));
+    }
+    this.musicQueue = list;
+    this.musicPos = list.length > 0 ? 0 : -1;
+  }
+
+  private async refreshMusicTracks(): Promise<void> {
+    try {
+      const res = await this.api.getMusicList();
+      this.musicTracks = res.tracks;
+      const prevTrackId =
+        this.musicPos >= 0 && this.musicPos < this.musicQueue.length
+          ? this.musicQueue[this.musicPos].id
+          : null;
+      this.rebuildMusicQueue(this.settings.music.order);
+      if (prevTrackId) {
+        const found = this.musicQueue.findIndex((t) => t.id === prevTrackId);
+        if (found >= 0) this.musicPos = found;
+      }
+      this.musicErrorStreak = 0;
+      this.applyMusicPlayback();
+    } catch {
+      // Transient network failure; keep current track
+    }
+  }
+
+  private syncMusicSettings(prev: Settings['music'], next: Settings['music']): void {
+    const el = this.ensureAudioEl();
+    if (el) {
+      el.volume = Math.max(0, Math.min(1, next.volume / 100));
+    }
+    if (prev.order !== next.order) {
+      this.rebuildMusicQueue(next.order);
+    }
+    if (prev.enabled !== next.enabled || prev.order !== next.order) {
+      this.applyMusicPlayback();
+    }
+  }
+
+  private syncAudioWithSourceStatus(): void {
+    const el = this.audioEl;
+    if (!el) return;
+    if (this.sourceStatus && this.sourceStatus.state === 'disconnected') {
+      try {
+        el.pause();
+      } catch {
+        // ignore
+      }
+    } else if (this.sourceStatus && this.sourceStatus.state === 'ready') {
+      this.applyMusicPlayback();
+    }
+  }
+
+  private applyMusicPlayback(): void {
+    const el = this.ensureAudioEl();
+    if (!el) return;
+    el.volume = Math.max(0, Math.min(1, this.settings.music.volume / 100));
+
+    if (
+      !this.settings.music.enabled ||
+      this.musicQueue.length === 0 ||
+      (this.sourceStatus && this.sourceStatus.state === 'disconnected')
+    ) {
+      try {
+        el.pause();
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
+    if (this.musicPos < 0 || this.musicPos >= this.musicQueue.length) {
+      this.musicPos = 0;
+    }
+    const track = this.musicQueue[this.musicPos];
+    const targetUrl = this.api.getMusicTrackUrl(track.id);
+    if (el.getAttribute('data-track-id') !== track.id) {
+      el.setAttribute('data-track-id', track.id);
+      el.src = targetUrl;
+    }
+    try {
+      const p = el.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          this.audioNeedsGesture = true;
+        });
+      }
+    } catch {
+      this.audioNeedsGesture = true;
+    }
+  }
+
+  private retryAudioIfBlocked(): void {
+    if (!this.audioNeedsGesture) return;
+    this.audioNeedsGesture = false;
+    this.applyMusicPlayback();
+  }
+
+  private skipMusic(delta: 1 | -1): void {
+    if (this.musicQueue.length === 0) return;
+    const len = this.musicQueue.length;
+    this.musicPos = (((this.musicPos + delta) % len) + len) % len;
+    this.musicErrorStreak = 0;
+    const el = this.ensureAudioEl();
+    if (el) el.removeAttribute('data-track-id');
+    this.applyMusicPlayback();
+  }
+
+  private handleMusicCommand(action: MusicCommandAction): void {
+    if (action === 'next') {
+      this.skipMusic(1);
+    } else if (action === 'prev') {
+      this.skipMusic(-1);
+    } else if (action === 'toggle') {
+      void this.applyAndPersistSettings({
+        music: { ...this.settings.music, enabled: !this.settings.music.enabled }
+      });
+    }
+  }
+
   private closeApp(): void {
     this.stopTimer();
     this.overlay.stop();
     this.keepAwake.disable();
+    if (this.audioEl) {
+      try {
+        this.audioEl.pause();
+        this.audioEl.removeAttribute('src');
+      } catch {
+        // ignore
+      }
+    }
     if (this.disconnectEvents) this.disconnectEvents();
     const win = window as unknown as {
       webOS?: { platformBack?: () => void };

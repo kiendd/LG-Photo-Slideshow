@@ -2,6 +2,8 @@ import type {
   FolderInfo,
   ImageResolution,
   ImageVariant,
+  MusicCommandAction,
+  MusicTrack,
   PhotoItem,
   PlannedSlideFrame,
   Settings,
@@ -13,6 +15,14 @@ export interface SlidesResponse {
   totalPhotos: number;
   revision: string;
   status: SourceStatus;
+}
+
+export interface MusicListResponse {
+  tracks: MusicTrack[];
+  totalTracks: number;
+  musicRootMode: 'music-dir' | 'usb-wide' | 'none';
+  revision: string;
+  updatedAt: string;
 }
 
 export const SERVER_URL_STORAGE_KEY = 'lg-slideshow:serverUrl';
@@ -48,6 +58,8 @@ export interface SseHandlers {
   onSettings?: (settings: Settings) => void;
   onLibraryUpdated?: (info: { photoCount: number; folderCount: number; updatedAt: string }) => void;
   onSourceStatus?: (status: SourceStatus) => void;
+  onMusicUpdated?: (info: { trackCount: number; musicRootMode: string; updatedAt: string }) => void;
+  onMusicCommand?: (cmd: { action: MusicCommandAction; issuedAt?: string }) => void;
 }
 
 export function normalizeServerUrl(raw: string): string | null {
@@ -199,6 +211,29 @@ export class TvApiClient {
     return `${this.requireBase()}/api/image/${encodeURIComponent(photoId)}?${params.join('&')}`;
   }
 
+  getLivePhotoUrl(photoId: string, maxResolution: 720 | 960 | 1280 = 960): string {
+    return `${this.requireBase()}/api/live/${encodeURIComponent(photoId)}?format=mp4&max=${maxResolution}`;
+  }
+
+  async getMusicList(): Promise<MusicListResponse> {
+    const res = await this.fetchImpl(`${this.requireBase()}/api/music`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`Music list request failed: ${res.status}`);
+    return (await res.json()) as MusicListResponse;
+  }
+
+  getMusicTrackUrl(trackId: string): string {
+    return `${this.requireBase()}/api/music/${encodeURIComponent(trackId)}`;
+  }
+
+  async sendMusicCommand(action: MusicCommandAction): Promise<void> {
+    const res = await this.fetchImpl(`${this.requireBase()}/api/music/command`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action })
+    });
+    if (!res.ok) throw new Error(`Music command failed: ${res.status}`);
+  }
+
   getQrUrl(): string {
     return `${this.requireBase()}/api/qr.svg`;
   }
@@ -267,6 +302,26 @@ export class TvApiClient {
       es.addEventListener('source:status', (e) => {
         try {
           handlers.onSourceStatus?.(JSON.parse(e.data) as SourceStatus);
+        } catch {
+          // ignore malformed payload
+        }
+      });
+
+      es.addEventListener('music:updated', (e) => {
+        try {
+          handlers.onMusicUpdated?.(
+            JSON.parse(e.data) as { trackCount: number; musicRootMode: string; updatedAt: string }
+          );
+        } catch {
+          // ignore malformed payload
+        }
+      });
+
+      es.addEventListener('music:command', (e) => {
+        try {
+          handlers.onMusicCommand?.(
+            JSON.parse(e.data) as { action: MusicCommandAction; issuedAt?: string }
+          );
         } catch {
           // ignore malformed payload
         }
