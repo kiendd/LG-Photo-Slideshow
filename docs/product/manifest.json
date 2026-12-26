@@ -167,8 +167,8 @@
       {
         "slug": "smart-focal-crop",
         "title": "Căn khung thông minh theo khuôn mặt và trọng tâm chủ thể (Smart Focal Crop)",
-        "status": "draft",
-        "tasks_total": 0,
+        "status": "planned",
+        "tasks_total": 5,
         "tasks_done": 0,
         "domains": [
           "tv-slideshow",

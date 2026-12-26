@@ -27,7 +27,7 @@ Sinh lúc: 2026-12-26
 | `preset-first-settings-ui` | Giao diện Cài đặt ưu tiên Chế độ (Mode-First) trên TV và điện thoại | implemented | 5/5 | tv-slideshow |
 | `random-effects-options` | Tuỳ chọn ngẫu nhiên cho hiệu ứng chuyển cảnh, Ken Burns, thời lượng và đổi từng ô khung ghép | implemented | 7/7 | tv-slideshow, settings-sync |
 | `server-layout-planner` | Lập kế hoạch bố cục ghép ảnh thông minh trên Media Server | implemented | 3/3 | media-server, tv-slideshow |
-| `smart-focal-crop` | Căn khung thông minh theo khuôn mặt và trọng tâm chủ thể (Smart Focal Crop) | draft | 0/0 | tv-slideshow, media-server |
+| `smart-focal-crop` | Căn khung thông minh theo khuôn mặt và trọng tâm chủ thể (Smart Focal Crop) | planned | 0/5 | tv-slideshow, media-server |
 | `smart-layout-fill-and-live-settings` | Chế độ trình chiếu có sẵn, cân bằng Smart Auto, mặc định Fill toàn màn hình và áp dụng tức thì cài đặt | implemented | 7/7 | media-server, tv-slideshow, settings-sync |
 | `smooth-tv-transitions` | Khắc phục giật lag khi chuyển cảnh và tối ưu độ mượt slideshow trên TV LG | implemented | 4/4 | tv-slideshow, media-server, settings-sync |
 | `tv-memory-and-responsiveness` | Tối ưu quản lý bộ nhớ và độ nhạy điều khiển trên TV LG webOS | implemented | 4/4 | media-server, tv-slideshow |
