@@ -65,6 +65,16 @@
         ]
       },
       {
+        "slug": "fix-native-pending-frame-livelock",
+        "title": "Fix native pending frame livelock",
+        "status": "implemented",
+        "tasks_total": 1,
+        "tasks_done": 1,
+        "domains": [
+          "tv-slideshow"
+        ]
+      },
+      {
         "slug": "fix-settings-header-dpad-focus",
         "title": "Fix settings header dpad focus",
         "status": "implemented",
