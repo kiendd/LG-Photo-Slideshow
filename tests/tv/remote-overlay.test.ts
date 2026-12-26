@@ -3,6 +3,7 @@ import {
   TvApiClient,
   detectDefaultServerUrl,
   normalizeServerUrl,
+  reconcileSettings,
   type EventSourceLike,
   type StorageLike
 } from '../../tv-app/src/api.js';
@@ -108,7 +109,7 @@ describe('api client', () => {
     client.saveServerUrl('192.168.1.50:3456');
     expect(client.loadServerUrl()).toBe('http://192.168.1.50:3456');
     expect(client.getImageUrl('abc123', 1920)).toBe('http://192.168.1.50:3456/api/image/abc123?max=1920');
-    expect(client.getQrUrl()).toBe('http://192.168.1.50:3456/api/qr.svg');
+    expect(client.getQrUrl()).toContain('http://192.168.1.50:3456/api/qr.svg?deviceId=');
     expect(await client.testConnection('192.168.1.50:3456')).toBe(true);
 
     const connStates: string[] = [];
@@ -131,7 +132,7 @@ describe('api client', () => {
     scheduled.shift()?.();
 
     const es2 = FakeEventSource.instances[1];
-    expect(es2.url).toBe('http://192.168.1.50:3456/api/events');
+    expect(es2.url).toContain('http://192.168.1.50:3456/api/events?deviceId=');
     es2.onerror?.();
     expect(delays).toEqual([1000, 2000]);
 
@@ -175,10 +176,54 @@ describe('api client', () => {
     expect(res1.revision).toBe('rev1');
     const res2 = await client.getSlides(true);
     expect(res2.totalPhotos).toBe(0);
-    expect(calledUrls).toEqual([
-      'http://192.168.1.50:3456/api/slides',
-      'http://192.168.1.50:3456/api/slides?reshuffle=1'
-    ]);
+    expect(calledUrls[0]).toContain('http://192.168.1.50:3456/api/slides?deviceId=');
+    expect(calledUrls[1]).toContain('http://192.168.1.50:3456/api/slides?deviceId=');
+    expect(calledUrls[1]).toContain('reshuffle=1');
+  });
+
+  it('persists deviceId & local settings, filters foreign SSE events, builds per-device QR, and reconciles timestamps', () => {
+    FakeEventSource.instances = [];
+    const storage = createMemoryStorage();
+    const client = new TvApiClient({
+      storage,
+      fetchImpl: vi.fn(async () => ({ ok: true, json: async () => DEFAULT_SETTINGS })) as unknown as typeof fetch,
+      createEventSource: (url) => new FakeEventSource(url),
+      setTimeoutFn: (() => 1) as unknown as typeof setTimeout,
+      clearTimeoutFn: (() => {}) as unknown as typeof clearTimeout,
+      baseUrl: 'http://192.168.1.50:3456',
+      deviceId: 'webtv-123'
+    });
+
+    expect(client.getDeviceId()).toBe('webtv-123');
+    expect(client.getQrUrl()).toContain('deviceId=webtv-123');
+    expect(client.getConfigPageUrl()).toBe('http://192.168.1.50:3456/config?device=webtv-123');
+
+    client.saveLocalSettings({ ...DEFAULT_SETTINGS, slideDurationSec: 42 }, 5000);
+    const local = client.loadLocalSettings();
+    expect(local?.settings.slideDurationSec).toBe(42);
+    expect(local?.updatedAt).toBe(5000);
+
+    expect(reconcileSettings(false, 0, 100)).toBe('use-remote');
+    expect(reconcileSettings(true, 100, 200)).toBe('use-remote');
+    expect(reconcileSettings(true, 300, 200)).toBe('push-local');
+    expect(reconcileSettings(true, 200, 200)).toBe('keep-local');
+
+    const received: number[] = [];
+    const cmds: string[] = [];
+    const disconnect = client.connectEvents({
+      onSettings: (s) => received.push(s.slideDurationSec),
+      onMusicCommand: (c) => cmds.push(c.action)
+    });
+    const es = FakeEventSource.instances[0];
+    // Event for another device MUST be ignored
+    es.emit('settings:updated', { ...DEFAULT_SETTINGS, deviceId: 'mac-other', slideDurationSec: 99 });
+    es.emit('music:command', { action: 'prev', deviceId: 'mac-other' });
+    // Event for this device MUST be accepted
+    es.emit('settings:updated', { ...DEFAULT_SETTINGS, deviceId: 'webtv-123', slideDurationSec: 17 });
+    es.emit('music:command', { action: 'next', deviceId: 'webtv-123' });
+    expect(received).toEqual([17]);
+    expect(cmds).toEqual(['next']);
+    disconnect();
   });
 });
 

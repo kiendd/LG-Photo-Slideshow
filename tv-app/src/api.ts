@@ -26,8 +26,30 @@ export interface MusicListResponse {
 }
 
 export const SERVER_URL_STORAGE_KEY = 'lg-slideshow:serverUrl';
+export const DEVICE_ID_STORAGE_KEY = 'lg-slideshow:deviceId';
+export const LOCAL_SETTINGS_STORAGE_KEY = 'lg-slideshow:localSettings';
+export const LOCAL_UPDATED_AT_STORAGE_KEY = 'lg-slideshow:localSettingsUpdatedAt';
 const DEFAULT_PORT = '3456';
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 15000];
+
+export type SyncDecision = 'use-remote' | 'push-local' | 'keep-local';
+
+export function reconcileSettings(
+  hasLocal: boolean,
+  localUpdatedAt: number,
+  remoteUpdatedAt: number
+): SyncDecision {
+  if (!hasLocal) return 'use-remote';
+  if (remoteUpdatedAt > localUpdatedAt) return 'use-remote';
+  if (localUpdatedAt > remoteUpdatedAt) return 'push-local';
+  return 'keep-local';
+}
+
+function generateDeviceId(prefix = 'webtv'): string {
+  const rand = Math.floor(Math.random() * 0xffffff).toString(16);
+  const ts = Date.now().toString(36);
+  return `${prefix}-${ts}-${rand}`.slice(0, 32);
+}
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -49,17 +71,25 @@ export interface TvApiClientOptions {
   setTimeoutFn?: typeof setTimeout;
   clearTimeoutFn?: typeof clearTimeout;
   baseUrl?: string;
+  deviceId?: string;
+  deviceName?: string;
 }
 
 export type ConnectionState = 'connected' | 'reconnecting';
 
+export interface SettingsEnvelope extends Settings {
+  deviceId?: string;
+  deviceName?: string;
+  updatedAt?: number;
+}
+
 export interface SseHandlers {
   onConnectionChange?: (state: ConnectionState) => void;
-  onSettings?: (settings: Settings) => void;
+  onSettings?: (settings: SettingsEnvelope) => void;
   onLibraryUpdated?: (info: { photoCount: number; folderCount: number; updatedAt: string }) => void;
   onSourceStatus?: (status: SourceStatus) => void;
   onMusicUpdated?: (info: { trackCount: number; musicRootMode: string; updatedAt: string }) => void;
-  onMusicCommand?: (cmd: { action: MusicCommandAction; issuedAt?: string }) => void;
+  onMusicCommand?: (cmd: { action: MusicCommandAction; deviceId?: string; issuedAt?: string }) => void;
 }
 
 export function normalizeServerUrl(raw: string): string | null {
@@ -102,6 +132,8 @@ export class TvApiClient {
   private readonly setTimeoutFn: typeof setTimeout;
   private readonly clearTimeoutFn: typeof clearTimeout;
   private serverUrl: string | null = null;
+  private deviceId: string;
+  private deviceName: string;
 
   constructor(options: TvApiClientOptions = {}) {
     this.storage = options.storage ?? window.localStorage;
@@ -110,11 +142,62 @@ export class TvApiClient {
       options.createEventSource ?? ((url) => new EventSource(url) as unknown as EventSourceLike);
     this.setTimeoutFn = options.setTimeoutFn ?? window.setTimeout.bind(window);
     this.clearTimeoutFn = options.clearTimeoutFn ?? window.clearTimeout.bind(window);
+    this.deviceName = options.deviceName ?? 'Web TV';
+    if (options.deviceId) {
+      this.deviceId = options.deviceId;
+      this.storage.setItem(DEVICE_ID_STORAGE_KEY, options.deviceId);
+    } else {
+      const existing = this.storage.getItem(DEVICE_ID_STORAGE_KEY);
+      if (existing && existing.trim()) {
+        this.deviceId = existing.trim();
+      } else {
+        this.deviceId = generateDeviceId('webtv');
+        this.storage.setItem(DEVICE_ID_STORAGE_KEY, this.deviceId);
+      }
+    }
     if (options.baseUrl) {
       this.serverUrl = normalizeServerUrl(options.baseUrl);
     } else {
       this.serverUrl = this.loadServerUrl();
     }
+  }
+
+  getDeviceId(): string {
+    return this.deviceId;
+  }
+
+  getDeviceName(): string {
+    return this.deviceName;
+  }
+
+  loadLocalSettings(): { settings: Settings; updatedAt: number } | null {
+    const raw = this.storage.getItem(LOCAL_SETTINGS_STORAGE_KEY);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as Settings;
+      const tsRaw = this.storage.getItem(LOCAL_UPDATED_AT_STORAGE_KEY);
+      const updatedAt = tsRaw ? Number(tsRaw) || 0 : 0;
+      return { settings: parsed, updatedAt };
+    } catch {
+      return null;
+    }
+  }
+
+  saveLocalSettings(settings: Settings, updatedAt: number): void {
+    try {
+      this.storage.setItem(LOCAL_SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      this.storage.setItem(LOCAL_UPDATED_AT_STORAGE_KEY, String(updatedAt));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  private deviceQuery(includeName = false): string {
+    const params = [`deviceId=${encodeURIComponent(this.deviceId)}`];
+    if (includeName) {
+      params.push(`deviceName=${encodeURIComponent(this.deviceName)}`);
+    }
+    return params.join('&');
   }
 
   loadServerUrl(): string | null {
@@ -171,32 +254,43 @@ export class TvApiClient {
   }
 
   async getPhotos(): Promise<{ photos: PhotoItem[]; status: SourceStatus }> {
-    const res = await this.fetchImpl(`${this.requireBase()}/api/photos`, { cache: 'no-store' });
+    const res = await this.fetchImpl(`${this.requireBase()}/api/photos?${this.deviceQuery(true)}`, {
+      cache: 'no-store'
+    });
     if (!res.ok) throw new Error(`Photos request failed: ${res.status}`);
     return (await res.json()) as { photos: PhotoItem[]; status: SourceStatus };
   }
 
   async getSlides(reshuffle = false): Promise<SlidesResponse> {
-    const query = reshuffle ? '?reshuffle=1' : '';
-    const res = await this.fetchImpl(`${this.requireBase()}/api/slides${query}`, { cache: 'no-store' });
+    const params = [this.deviceQuery(true)];
+    if (reshuffle) params.push('reshuffle=1');
+    const res = await this.fetchImpl(`${this.requireBase()}/api/slides?${params.join('&')}`, {
+      cache: 'no-store'
+    });
     if (!res.ok) throw new Error(`Slides request failed: ${res.status}`);
     return (await res.json()) as SlidesResponse;
   }
 
-  async getSettings(): Promise<Settings> {
-    const res = await this.fetchImpl(`${this.requireBase()}/api/settings`, { cache: 'no-store' });
+  async getSettings(): Promise<SettingsEnvelope> {
+    const res = await this.fetchImpl(`${this.requireBase()}/api/settings?${this.deviceQuery(true)}`, {
+      cache: 'no-store'
+    });
     if (!res.ok) throw new Error(`Settings request failed: ${res.status}`);
-    return (await res.json()) as Settings;
+    return (await res.json()) as SettingsEnvelope;
   }
 
-  async updateSettings(patch: Partial<Settings>): Promise<Settings> {
-    const res = await this.fetchImpl(`${this.requireBase()}/api/settings`, {
+  async updateSettings(patch: Partial<Settings> & { updatedAt?: number }): Promise<SettingsEnvelope> {
+    const res = await this.fetchImpl(`${this.requireBase()}/api/settings?${this.deviceQuery(true)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch)
+      body: JSON.stringify({
+        ...patch,
+        deviceId: this.deviceId,
+        deviceName: this.deviceName
+      })
     });
     if (!res.ok) throw new Error(`Update settings failed: ${res.status}`);
-    return (await res.json()) as Settings;
+    return (await res.json()) as SettingsEnvelope;
   }
 
   getImageUrl(
@@ -235,11 +329,11 @@ export class TvApiClient {
   }
 
   getQrUrl(): string {
-    return `${this.requireBase()}/api/qr.svg`;
+    return `${this.requireBase()}/api/qr.svg?${this.deviceQuery(false)}`;
   }
 
   getConfigPageUrl(): string {
-    return `${this.requireBase()}/config`;
+    return `${this.requireBase()}/config?device=${encodeURIComponent(this.deviceId)}`;
   }
 
   connectEvents(handlers: SseHandlers): () => void {
@@ -274,7 +368,7 @@ export class TvApiClient {
     const open = () => {
       if (closed) return;
       cleanupCurrent();
-      es = this.createEventSource(`${base}/api/events`);
+      es = this.createEventSource(`${base}/api/events?${this.deviceQuery(true)}`);
 
       es.onopen = () => {
         attempt = 0;
@@ -283,7 +377,9 @@ export class TvApiClient {
 
       es.addEventListener('settings:updated', (e) => {
         try {
-          handlers.onSettings?.(JSON.parse(e.data) as Settings);
+          const payload = JSON.parse(e.data) as SettingsEnvelope;
+          if (payload.deviceId && payload.deviceId !== this.deviceId) return;
+          handlers.onSettings?.(payload);
         } catch {
           // ignore malformed payload
         }
@@ -319,9 +415,13 @@ export class TvApiClient {
 
       es.addEventListener('music:command', (e) => {
         try {
-          handlers.onMusicCommand?.(
-            JSON.parse(e.data) as { action: MusicCommandAction; issuedAt?: string }
-          );
+          const cmd = JSON.parse(e.data) as {
+            action: MusicCommandAction;
+            deviceId?: string;
+            issuedAt?: string;
+          };
+          if (cmd.deviceId && cmd.deviceId !== this.deviceId) return;
+          handlers.onMusicCommand?.(cmd);
         } catch {
           // ignore malformed payload
         }

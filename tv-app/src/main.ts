@@ -13,7 +13,7 @@ import type {
   SlideFrame,
   SourceStatus
 } from '../../shared/types.js';
-import { TvApiClient, detectDefaultServerUrl } from './api.js';
+import { TvApiClient, detectDefaultServerUrl, reconcileSettings } from './api.js';
 import { FrameHistory } from './collage.js';
 import { KeepAwakeController } from './keep-awake.js';
 import { InfoOverlayController, PauseCoordinator } from './overlay.js';
@@ -98,6 +98,8 @@ class SlideshowApp {
   private readonly emptyMessage = getEl('empty-message');
 
   private settings: Settings = normalizeSettings(DEFAULT_SETTINGS);
+  private hasLocalSettings = false;
+  private localSettingsUpdatedAt = 0;
   private folders: FolderInfo[] = [];
   private photos: PhotoItem[] = [];
   private plannedFrames: PlannedSlideFrame[] = [];
@@ -196,6 +198,14 @@ class SlideshowApp {
 
   init(): void {
     this.overlay.start();
+    const localSaved = this.api.loadLocalSettings();
+    if (localSaved) {
+      this.settings = normalizeSettings(localSaved.settings);
+      this.hasLocalSettings = true;
+      this.localSettingsUpdatedAt = localSaved.updatedAt;
+      this.overlay.setUltraSmooth(this.settings.performanceMode === 'ultra-smooth');
+      this.overlay.setShowProgressBar(this.settings.showProgressBar);
+    }
     window.addEventListener('keydown', (e) => {
       this.retryAudioIfBlocked();
       this.handleKeyDown(e);
@@ -264,11 +274,35 @@ class SlideshowApp {
 
   private async loadAllData(): Promise<void> {
     try {
-      const [settings, folders] = await Promise.all([
+      const [remoteEnv, folders] = await Promise.all([
         this.api.getSettings(),
         this.api.getFolders()
       ]);
-      this.settings = normalizeSettings(settings);
+      const remoteTs = typeof remoteEnv.updatedAt === 'number' ? remoteEnv.updatedAt : 0;
+      const decision = reconcileSettings(
+        this.hasLocalSettings,
+        this.localSettingsUpdatedAt,
+        remoteTs
+      );
+      if (decision === 'use-remote') {
+        this.settings = normalizeSettings(remoteEnv, this.settings);
+        this.hasLocalSettings = true;
+        this.localSettingsUpdatedAt = remoteTs;
+        this.api.saveLocalSettings(this.settings, this.localSettingsUpdatedAt);
+      } else if (decision === 'push-local') {
+        try {
+          const saved = await this.api.updateSettings({
+            ...this.settings,
+            updatedAt: this.localSettingsUpdatedAt
+          });
+          if (typeof saved.updatedAt === 'number') {
+            this.localSettingsUpdatedAt = saved.updatedAt;
+            this.api.saveLocalSettings(this.settings, this.localSettingsUpdatedAt);
+          }
+        } catch {
+          // Keep local settings even if push fails transiently
+        }
+      }
       this.overlay.setUltraSmooth(this.settings.performanceMode === 'ultra-smooth');
       this.overlay.setShowProgressBar(this.settings.showProgressBar);
       this.folders = folders;
@@ -299,6 +333,13 @@ class SlideshowApp {
       onSettings: (nextSettings) => {
         const prev = this.settings;
         const next = normalizeSettings(nextSettings, prev);
+        this.hasLocalSettings = true;
+        if (typeof nextSettings.updatedAt === 'number' && nextSettings.updatedAt > 0) {
+          this.localSettingsUpdatedAt = nextSettings.updatedAt;
+        } else {
+          this.localSettingsUpdatedAt = Date.now();
+        }
+        this.api.saveLocalSettings(next, this.localSettingsUpdatedAt);
         this.applySettingsLive(prev, next);
       },
       onLibraryUpdated: () => {
@@ -744,17 +785,27 @@ class SlideshowApp {
   private async applyAndPersistSettings(patch: Partial<Settings>): Promise<void> {
     const optimistic = normalizeSettings(patch, this.settings);
     const prev = this.settings;
+    this.hasLocalSettings = true;
+    this.localSettingsUpdatedAt = Date.now();
+    this.api.saveLocalSettings(optimistic, this.localSettingsUpdatedAt);
     const needRefetch = this.applySettingsLive(prev, optimistic, true);
 
     try {
-      const saved = await this.api.updateSettings(patch);
+      const saved = await this.api.updateSettings({
+        ...patch,
+        updatedAt: this.localSettingsUpdatedAt
+      });
       this.settings = normalizeSettings(saved, optimistic);
+      if (typeof saved.updatedAt === 'number' && saved.updatedAt > 0) {
+        this.localSettingsUpdatedAt = saved.updatedAt;
+      }
+      this.api.saveLocalSettings(this.settings, this.localSettingsUpdatedAt);
       if (needRefetch) {
         await this.refreshSlidesOrPhotos();
       }
       this.controlsUi.refreshSettingsIfOpen();
     } catch {
-      this.overlay.showToast('Không lưu được cấu hình lên server', 'warning', false);
+      this.overlay.showToast('Đã lưu cục bộ — sẽ đồng bộ khi server sẵn sàng', 'warning', false);
     }
   }
 

@@ -13,7 +13,7 @@ change: per-device-hybrid-settings
 
 ## 2. Web TV (`tv-app`) và trang điện thoại (`/config`)
 
-- [ ] 2.1 Lưu cục bộ `deviceId` + cấu hình + `updatedAt`, hoà giải timestamp, lọc SSE theo thiết bị và tạo QR riêng trên Web TV — verify: `npx vitest run tests/tv/remote-overlay.test.ts && npm run typecheck`
+- [x] 2.1 Lưu cục bộ `deviceId` + cấu hình + `updatedAt`, hoà giải timestamp, lọc SSE theo thiết bị và tạo QR riêng trên Web TV — verify: `npx vitest run tests/tv/remote-overlay.test.ts && npm run typecheck`
   - Requirements: REQ-TV-SLIDESHOW-040, REQ-TV-SLIDESHOW-041
   - Files: modify `tv-app/src/api.ts`, modify `tv-app/src/main.ts`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: thêm test cho `deviceId`, URL QR gắn thiết bị, lọc SSE bỏ qua thiết bị khác và `reconcileSettings` → chạy thấy fail → cài đặt → chạy xanh + typecheck → commit
