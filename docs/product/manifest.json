@@ -97,6 +97,16 @@
         ]
       },
       {
+        "slug": "fix-hide-root-placeholder-album",
+        "title": "Fix hide root placeholder album",
+        "status": "implemented",
+        "tasks_total": 1,
+        "tasks_done": 1,
+        "domains": [
+          "tv-slideshow"
+        ]
+      },
+      {
         "slug": "fix-settings-header-dpad-focus",
         "title": "Fix settings header dpad focus",
         "status": "implemented",
