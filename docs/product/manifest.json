@@ -105,6 +105,12 @@
           "title": "Tải nền nhẹ 2–3 khung sắp tới trên TV Web mà không vượt quá giới hạn DOM",
           "status": "active",
           "scenarios": 1
+        },
+        {
+          "id": "REQ-TV-SLIDESHOW-057",
+          "title": "Bộ nhận diện logo, biểu tượng trong suốt và màn hình chờ chuẩn phong cách LG webOS TV",
+          "status": "active",
+          "scenarios": 2
         }
       ]
     }
@@ -141,16 +147,6 @@
           "media-server",
           "tv-slideshow",
           "settings-sync"
-        ]
-      },
-      {
-        "slug": "lg-webos-brand-logo",
-        "title": "Thiết kế bộ nhận diện logo, biểu tượng và màn hình chờ chuẩn phong cách LG webOS TV",
-        "status": "implemented",
-        "tasks_total": 3,
-        "tasks_done": 3,
-        "domains": [
-          "tv-slideshow"
         ]
       },
       {
@@ -317,6 +313,11 @@
         "slug": "instant-background-preload",
         "archived": "2026-12-26",
         "path": "docs/changes/archive/2026-12-26-instant-background-preload"
+      },
+      {
+        "slug": "lg-webos-brand-logo",
+        "archived": "2026-12-26",
+        "path": "docs/changes/archive/2026-12-26-lg-webos-brand-logo"
       },
       {
         "slug": "tv-lifecycle-back-config-reset",

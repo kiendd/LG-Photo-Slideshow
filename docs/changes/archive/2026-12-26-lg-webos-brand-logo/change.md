@@ -1,9 +1,10 @@
 ---
 id: lg-webos-brand-logo
 title: Thiết kế bộ nhận diện logo, biểu tượng và màn hình chờ chuẩn phong cách LG webOS TV
-status: implemented
+status: archived
 classification: bounded
 created: 2026-12-26
+archived: 2026-12-26
 domains: [tv-slideshow]
 ---
 
@@ -55,10 +56,20 @@ Biểu tượng ứng dụng hiện tại được sinh bằng nét vẽ pixel �
 
 ### Shipped
 
+Bộ nhận diện chuẩn LG webOS Home Ribbon (`icon.png` `80×80` và `largeIcon.png` `130×130` nền trong suốt RGBA nét trắng đặt trên thẻ `iconColor: "#A50034"`), màn hình chờ khởi động `1920×1080` (`splashBackground.png`) đóng gói trong cả Native ARMv7 IPK lẫn Web IPK, cùng favicon và badge thương hiệu đồng bộ trên `/config`.
+
 ### Requirements merged
+
+- `REQ-TV-SLIDESHOW-057` → `product.tv-slideshow`
 
 ### Deviations from plan
 
+Không có lệch khỏi kế hoạch; đồng nhất khoảng hở lưới `36px` giữa thẻ xếp lớp trên cùng và các ô ảnh ghép sau khi duyệt ảnh preview.
+
 ### Commits
 
+- `36525a3..e20c238` (`36525a3`, `098977e`, `0057677`, `a4f858e`, `e20c238`, kèm commit archive).
+
 ### Follow-ups
+
+Không có (unassigned).

@@ -6,7 +6,7 @@ domain: tv-slideshow
 parent: product
 status: draft
 updated: 2026-12-26
-source_changes: [2026-12-26-fix-native-pending-frame-livelock, 2026-12-26-tv-lifecycle-back-config-reset, 2026-12-26-fix-hide-root-placeholder-album, 2026-12-26-instant-background-preload]
+source_changes: [2026-12-26-fix-native-pending-frame-livelock, 2026-12-26-tv-lifecycle-back-config-reset, 2026-12-26-fix-hide-root-placeholder-album, 2026-12-26-instant-background-preload, 2026-12-26-lg-webos-brand-logo]
 ---
 
 # TV Slideshow
@@ -102,6 +102,18 @@ TV Slideshow là ứng dụng trình chiếu ảnh chạy trên TV LG UN7350PTD 
 - **WHEN** một khung ảnh hoàn tất hiển thị trên ứng dụng TV Web
 - **THEN** hệ thống âm thầm tải nền `2–3` khung sắp tới ở mức ưu tiên thấp mà không tạo thêm quá `2` tầng khung giải mã đồng thời trong cây hiển thị
 
+### REQ-TV-SLIDESHOW-057: Bộ nhận diện logo, biểu tượng trong suốt và màn hình chờ chuẩn phong cách LG webOS TV
+**Status**: active
+**Statement**: Hệ thống PHẢI đóng gói và hiển thị thống nhất biểu tượng ứng dụng dạng vector màu trắng trên nền trong suốt (hình khung ảnh ghép xếp lớp kết hợp nút phát) ở kích thước `80×80` và `130×130` trên nền màu đỏ rượu đặc trưng LG (`#A50034`), kèm màn hình chờ khởi động `1920×1080` mang logo tối giản trên cả gói ứng dụng TV gốc lẫn TV Web, đồng thời hiển thị đồng bộ favicon và biểu tượng ứng dụng trên trang cấu hình điện thoại `/config`.
+
+#### Scenario: Hiển thị biểu tượng trên thanh Home Launcher của TV LG webOS
+- **WHEN** người dùng cài đặt gói ứng dụng TV gốc hoặc TV Web lên TV LG webOS và xem biểu tượng trên thanh Home Launcher
+- **THEN** thẻ ứng dụng hiển thị màu nền đỏ rượu `#A50034` với biểu tượng khung ảnh ghép + nút phát màu trắng trên nền trong suốt sắc nét ở cả cỡ `80×80` lẫn `130×130`, không lộ viền hộp vuông lệch màu
+
+#### Scenario: Khởi chạy ứng dụng trên TV và mở trang cấu hình điện thoại
+- **WHEN** người dùng mở ứng dụng trên TV LG hoặc mở trang cấu hình điện thoại `/config`
+- **THEN** TV hiển thị màn hình chờ `1920×1080` có logo tối giản thay cho màn đen trống, và trang `/config` hiển thị đồng bộ biểu tượng ứng dụng cùng favicon trên tab trình duyệt
+
 ## Behavior Details
 
 Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-system` và sẽ được hợp nhất khi đóng thay đổi.
@@ -129,6 +141,7 @@ Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-s
 | REQ-TV-SLIDESHOW-054 | server/src/scanner.ts, tv-app/src/overlay.ts, tv-native/src/models.cpp | tests/server/scanner.test.ts, tests/tv/remote-overlay.test.ts, tv-native/tests/core_tests.cpp |
 | REQ-TV-SLIDESHOW-055 | tv-native/src/models.hpp, tv-native/src/models.cpp, tv-native/src/image_loader.hpp, tv-native/src/image_loader.cpp, tv-native/src/main.cpp | tv-native/tests/core_tests.cpp |
 | REQ-TV-SLIDESHOW-056 | tv-app/src/collage.ts, tv-app/src/transitions.ts, tv-app/src/main.ts | tests/tv/collage-playlist.test.ts |
+| REQ-TV-SLIDESHOW-057 | scripts/generate-brand-assets.py, assets/brand/logo.svg, assets/brand/favicon.svg, assets/brand/icon.png, assets/brand/largeIcon.png, assets/brand/splashBackground.png, tv-native/webos/appinfo.json, tv-app/webos/appinfo.json, scripts/package-native-ipk.mjs, scripts/package-ipk.mjs, scripts/build.mjs, mobile-ui/public/index.html, mobile-ui/public/styles.css | tests/packaging/ipk-chrome68.test.ts, tests/packaging/native-ipk.test.ts |
 
 ## Open Questions
 
@@ -143,3 +156,4 @@ Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-s
 | 2026-12-26 | tv-lifecycle-back-config-reset | Tắt nhạc nền tức thì khi ẩn/thoát app, bắt phím Back webOS và lưu bền vững cấu hình trên sandbox TV (REQ-TV-SLIDESHOW-051..053) |
 | 2026-12-26 | fix-hide-root-placeholder-album | Bỏ gán và ẩn tên album giữ chỗ Root trên Media Server và lớp phủ TV (REQ-TV-SLIDESHOW-054) |
 | 2026-12-26 | instant-background-preload | Tải nền đón đầu đa tầng trên TV gốc (LRU 5 khung) và TV Web (prefetch không tăng DOM) (REQ-TV-SLIDESHOW-055..056) |
+| 2026-12-26 | lg-webos-brand-logo | Thiết kế bộ nhận diện logo vector trắng trên nền đỏ LG #A50034, màn hình chờ 1920×1080 và favicon/logo trang /config (REQ-TV-SLIDESHOW-057) |
