@@ -1,6 +1,9 @@
 import {
   ANIMATED_TRANSITION_TYPES,
   DISPLAY_PRESET_ORDER,
+  FRAME_UPDATE_MODES,
+  KEN_BURNS_MODES,
+  TRANSITION_DURATION_MODES,
   detectDisplayPreset,
   getDisplayPresetPatch
 } from '../../shared/settings-schema.js';
@@ -8,7 +11,9 @@ import type {
   DisplayPreset,
   FitMode,
   FolderInfo,
+  FrameUpdateMode,
   GapSize,
+  KenBurnsMode,
   LayoutMode,
   MaxResolution,
   MusicOrder,
@@ -16,6 +21,7 @@ import type {
   Settings,
   SlideDurationMode,
   SortOrder,
+  TransitionDurationMode,
   TransitionType
 } from '../../shared/types.js';
 import { focusFirst } from './remote.js';
@@ -23,7 +29,16 @@ import { focusFirst } from './remote.js';
 export const LAYOUT_ORDER: LayoutMode[] = ['smart-auto', 'single', 'pair', 'trio', 'grid4', 'mix'];
 const FIT_ORDER: FitMode[] = ['fit-blur', 'fit-black', 'fill'];
 const GAP_ORDER: GapSize[] = ['none', 'thin', 'medium'];
-const TRANSITION_ORDER: TransitionType[] = [...ANIMATED_TRANSITION_TYPES, 'cut', 'random'];
+const TRANSITION_ORDER: TransitionType[] = [
+  'random',
+  'random-gentle',
+  ...ANIMATED_TRANSITION_TYPES,
+  'cut'
+];
+const KEN_BURNS_ORDER: KenBurnsMode[] = KEN_BURNS_MODES.slice() as KenBurnsMode[];
+const TRANSITION_DURATION_MODE_ORDER: TransitionDurationMode[] =
+  TRANSITION_DURATION_MODES.slice() as TransitionDurationMode[];
+const FRAME_UPDATE_ORDER: FrameUpdateMode[] = FRAME_UPDATE_MODES.slice() as FrameUpdateMode[];
 const PERFORMANCE_ORDER: PerformanceMode[] = ['balanced', 'ultra-smooth'];
 const DURATION_MODES: SlideDurationMode[] = ['fixed', 'random'];
 const MUSIC_ORDERS: MusicOrder[] = ['random', 'name-asc'];
@@ -73,6 +88,14 @@ const LABELS: Record<string, string> = {
   'blur-dissolve': 'Mờ chuyển tiếp',
   cut: 'Cut',
   random: 'Ngẫu nhiên',
+  'random-gentle': 'Ngẫu nhiên êm dịu',
+  off: 'Tắt',
+  'zoom-in': 'Zoom vào',
+  'zoom-out': 'Zoom ra',
+  'pan-horizontal': 'Lia ngang',
+  'pan-vertical': 'Lia dọc',
+  'whole-frame': 'Đổi cả khung',
+  'single-cell': 'Đổi từng ô',
   'name-asc': 'Tên (A→Z)',
   'name-desc': 'Tên (Z→A)',
   'date-asc': 'Ngày chụp (cũ→mới)',
@@ -131,6 +154,15 @@ export function formatSettingDisplay(key: string, value: unknown): string {
   }
   if (key === 'slideDurationMode') {
     return value === 'random' ? 'Ngẫu nhiên' : 'Cố định';
+  }
+  if (key === 'transitionDurationMode') {
+    return value === 'random' ? 'Ngẫu nhiên (0,7–1,5s)' : 'Cố định';
+  }
+  if (key === 'kenBurnsMode') {
+    return LABELS[String(value)] ?? 'Ngẫu nhiên';
+  }
+  if (key === 'frameUpdateMode') {
+    return LABELS[String(value)] ?? 'Đổi cả khung';
   }
   if (key === 'musicOrder') {
     return value === 'name-asc' ? 'Theo tên bài' : 'Ngẫu nhiên';
@@ -500,6 +532,14 @@ export class TvControlsUi {
     topBackRow.appendChild(backBtn);
     card.appendChild(topBackRow);
 
+    if (s.performanceMode === 'ultra-smooth') {
+      const note = document.createElement('div');
+      note.className = 'ultra-smooth-note';
+      note.textContent =
+        'Lưu ý: Chế độ hiệu năng Siêu mượt đang tạm khoá chuyển cảnh về Fade nhẹ và tắt Ken Burns. Chuyển sang Cân bằng để dùng đầy đủ hiệu ứng ngẫu nhiên.';
+      card.appendChild(note);
+    }
+
     const grid = document.createElement('div');
     grid.className = 'settings-grid';
 
@@ -588,6 +628,14 @@ export class TvControlsUi {
     addRow('Bố cục ghép ảnh', formatSettingDisplay('layoutMode', s.layoutMode), () =>
       this.cb.onUpdateSettings({ layoutMode: cycleNextLayout(s.layoutMode) })
     );
+    addRow(
+      'Kiểu đổi ảnh khung ghép',
+      formatSettingDisplay('frameUpdateMode', s.frameUpdateMode),
+      () =>
+        this.cb.onUpdateSettings({
+          frameUpdateMode: cycleOptionValue(FRAME_UPDATE_ORDER, s.frameUpdateMode)
+        })
+    );
     addRow('Tỷ lệ hiển thị ảnh', formatSettingDisplay('fitMode', s.fitMode), () =>
       this.cb.onUpdateSettings({ fitMode: cycleOptionValue(FIT_ORDER, s.fitMode) })
     );
@@ -600,16 +648,30 @@ export class TvControlsUi {
       })
     );
     addRow(
-      'Tốc độ chuyển cảnh',
-      formatSettingDisplay('transitionDurationSec', s.transitionDurationSec),
+      'Chế độ tốc độ chuyển cảnh',
+      formatSettingDisplay('transitionDurationMode', s.transitionDurationMode),
       () =>
         this.cb.onUpdateSettings({
-          transitionDurationSec: cycleOptionValue(TRANSITION_DURATIONS, s.transitionDurationSec)
+          transitionDurationMode: cycleOptionValue(
+            TRANSITION_DURATION_MODE_ORDER,
+            s.transitionDurationMode
+          )
         })
     );
-    addRow('Hiệu ứng Ken Burns', formatSettingDisplay('kenBurns', s.kenBurns), () =>
-      this.cb.onUpdateSettings({ kenBurns: !s.kenBurns })
-    );
+    if (s.transitionDurationMode === 'fixed') {
+      addRow(
+        'Tốc độ chuyển cảnh',
+        formatSettingDisplay('transitionDurationSec', s.transitionDurationSec),
+        () =>
+          this.cb.onUpdateSettings({
+            transitionDurationSec: cycleOptionValue(TRANSITION_DURATIONS, s.transitionDurationSec)
+          })
+      );
+    }
+    addRow('Hiệu ứng Ken Burns', formatSettingDisplay('kenBurnsMode', s.kenBurnsMode), () => {
+      const nextMode = cycleOptionValue(KEN_BURNS_ORDER, s.kenBurnsMode);
+      this.cb.onUpdateSettings({ kenBurnsMode: nextMode, kenBurns: nextMode !== 'off' });
+    });
     addRow('Live Photo (.MOV)', formatSettingDisplay('livePhotoEnabled', s.livePhotoEnabled), () =>
       this.cb.onUpdateSettings({ livePhotoEnabled: !s.livePhotoEnabled })
     );

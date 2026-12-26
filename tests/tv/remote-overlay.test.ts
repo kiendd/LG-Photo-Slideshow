@@ -298,6 +298,12 @@ describe('tv controls helpers', () => {
     expect(formatSettingDisplay('performanceMode', 'ultra-smooth')).toBe('Siêu mượt');
     expect(formatSettingDisplay('slideDurationMode', 'fixed')).toBe('Cố định');
     expect(formatSettingDisplay('slideDurationMode', 'random')).toBe('Ngẫu nhiên');
+    expect(formatSettingDisplay('transitionType', 'random-gentle')).toBe('Ngẫu nhiên êm dịu');
+    expect(formatSettingDisplay('kenBurnsMode', 'pan-horizontal')).toBe('Lia ngang');
+    expect(formatSettingDisplay('kenBurnsMode', 'pan-vertical')).toBe('Lia dọc');
+    expect(formatSettingDisplay('transitionDurationMode', 'random')).toBe('Ngẫu nhiên (0,7–1,5s)');
+    expect(formatSettingDisplay('frameUpdateMode', 'single-cell')).toBe('Đổi từng ô');
+    expect(formatSettingDisplay('frameUpdateMode', 'whole-frame')).toBe('Đổi cả khung');
   });
 
   it('opens TvControlsUi on Mode-First hub with 4 cards and supports tiered handleBack', () => {
@@ -406,6 +412,20 @@ describe('tv controls helpers', () => {
       // Drilling into custom opens details; Back returns to hub first
       customCard!.onclick!();
       expect(ui.getSettingsView()).toBe('details');
+
+      // When performanceMode is ultra-smooth, warning note is shown in details view
+      cur = { ...cur, performanceMode: 'ultra-smooth' };
+      ui.refreshSettingsIfOpen();
+      const texts: string[] = [];
+      const collect = (n: FakeEl) => {
+        if (n.textContent) texts.push(n.textContent);
+        for (const c of n.children) collect(c);
+      };
+      collect(settingsOverlay);
+      expect(texts.some((t) => t.includes('Siêu mượt') && t.includes('Cân bằng'))).toBe(true);
+      expect(texts.some((t) => t.includes('Kiểu đổi ảnh khung ghép'))).toBe(true);
+      expect(texts.some((t) => t.includes('Chế độ tốc độ chuyển cảnh'))).toBe(true);
+
       expect(ui.handleBack()).toBe(true);
       expect(ui.getSettingsView()).toBe('hub');
     } finally {

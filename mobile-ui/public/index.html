@@ -150,6 +150,14 @@
           </select>
         </div>
         <div class="field">
+          <label for="frameUpdateMode">Kiểu đổi ảnh khung ghép (≥ 2 ảnh)</label>
+          <select id="frameUpdateMode">
+            <option value="whole-frame">Đổi cả khung (mặc định)</option>
+            <option value="single-cell">Đổi từng ô</option>
+            <option value="random">Ngẫu nhiên (xen kẽ đổi ô &amp; cả khung)</option>
+          </select>
+        </div>
+        <div class="field">
           <label for="fitMode">Tỷ lệ hiển thị ảnh</label>
           <select id="fitMode">
             <option value="fill">Lấp đầy (cắt gọn — mặc định)</option>
@@ -169,9 +177,14 @@
 
       <section class="card">
         <h2>Hiệu ứng chuyển cảnh</h2>
+        <div id="ultra-smooth-note" class="warn-note hidden">
+          Chế độ hiệu năng <strong>Siêu mượt</strong> đang tạm khoá chuyển cảnh về Fade nhẹ và tắt Ken Burns. Chọn <strong>Cân bằng</strong> để dùng đầy đủ hiệu ứng ngẫu nhiên.
+        </div>
         <div class="field">
           <label for="transitionType">Kiểu chuyển cảnh</label>
           <select id="transitionType">
+            <option value="random">Ngẫu nhiên (toàn bộ 14 hiệu ứng)</option>
+            <option value="random-gentle">Ngẫu nhiên êm dịu (5 hiệu ứng mượt)</option>
             <option value="fade">Fade (mờ dần)</option>
             <option value="fade-black">Fade qua đen</option>
             <option value="slide">Slide (trượt ngang)</option>
@@ -187,17 +200,30 @@
             <option value="cube-3d">Xoay khối 3D</option>
             <option value="blur-dissolve">Mờ chuyển tiếp</option>
             <option value="cut">Cut (không hiệu ứng)</option>
-            <option value="random">Ngẫu nhiên (toàn bộ 14 hiệu ứng)</option>
           </select>
         </div>
         <div class="field">
+          <label for="transitionDurationMode">Chế độ thời lượng chuyển cảnh</label>
+          <select id="transitionDurationMode">
+            <option value="fixed">Cố định</option>
+            <option value="random">Ngẫu nhiên (0,7s – 1,5s)</option>
+          </select>
+        </div>
+        <div class="field" id="transition-duration-fixed-field">
           <label for="transitionDurationSec">Thời lượng chuyển cảnh: <strong id="transitionDurationLabel">1.0s</strong></label>
           <input type="range" id="transitionDurationSec" min="0.5" max="2.0" step="0.1" />
         </div>
-        <label class="toggle-row">
-          <span>Chuyển động Ken Burns</span>
-          <input type="checkbox" id="kenBurns" />
-        </label>
+        <div class="field">
+          <label for="kenBurnsMode">Chuyển động Ken Burns</label>
+          <select id="kenBurnsMode">
+            <option value="random">Ngẫu nhiên (6 kiểu phóng &amp; lia đa hướng)</option>
+            <option value="off">Tắt</option>
+            <option value="zoom-in">Zoom vào</option>
+            <option value="zoom-out">Zoom ra</option>
+            <option value="pan-horizontal">Lia ngang</option>
+            <option value="pan-vertical">Lia dọc</option>
+          </select>
+        </div>
         <div class="field" style="margin-top: 12px;">
           <label for="performanceMode">Chế độ hiệu năng (TV)</label>
           <select id="performanceMode">

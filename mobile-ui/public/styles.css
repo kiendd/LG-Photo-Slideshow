@@ -157,6 +157,17 @@ input[type="range"] {
   display: none !important;
 }
 
+.warn-note {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background-color: rgba(180, 110, 16, 0.22);
+  color: #fde68a;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 .range-row {
   display: flex;
   align-items: center;

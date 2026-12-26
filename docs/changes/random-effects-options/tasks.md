@@ -23,7 +23,7 @@ change: random-effects-options
   - Files: modify `tv-app/src/collage.ts`, modify `tv-app/src/transitions.ts`, modify `tv-app/public/styles.css`, modify `tv-app/src/main.ts`, modify `tests/tv/collage-playlist.test.ts`
   - Steps: viết test đỏ cho `CollageSwapPlanner` (chọn ô không lặp, không trùng ảnh đang hiện, chế độ `random`, giới hạn chuỗi trong `smart-auto`/`mix`, fallback thư viện nhỏ) và `buildFrameRenderSpec` (`random-gentle`, 6 hướng Ken Burns, thời lượng random `0.7–1.5s`) → chạy thấy fail → cài đặt tối thiểu kèm CSS Chromium 68 → chạy xanh → commit
 
-- [ ] 2.2 Cập nhật giao diện Cài đặt TV Web và trang `/config` với đầy đủ tuỳ chọn mới và cảnh báo chế độ Siêu mượt — verify: `npx vitest run tests/tv/remote-overlay.test.ts tests/server/api-sync.test.ts`
+- [x] 2.2 Cập nhật giao diện Cài đặt TV Web và trang `/config` với đầy đủ tuỳ chọn mới và cảnh báo chế độ Siêu mượt — verify: `npx vitest run tests/tv/remote-overlay.test.ts tests/server/api-sync.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-043, REQ-TV-SLIDESHOW-044, REQ-TV-SLIDESHOW-045, REQ-TV-SLIDESHOW-046, REQ-SETTINGS-SYNC-013
   - Files: modify `tv-app/src/ui-controls.ts`, modify `mobile-ui/public/index.html`, modify `mobile-ui/public/styles.css`, modify `mobile-ui/src/main.ts`, modify `tests/tv/remote-overlay.test.ts`, modify `tests/server/api-sync.test.ts`
   - Steps: viết test đỏ cho thứ tự `Ngẫu nhiên` / `Ngẫu nhiên êm dịu`, 6 chế độ Ken Burns, chế độ thời lượng chuyển cảnh `Ngẫu nhiên`, `Kiểu đổi ảnh khung ghép` và ghi chú cảnh báo khi bật *Siêu mượt* → chạy thấy fail → cập nhật UI → chạy xanh → commit

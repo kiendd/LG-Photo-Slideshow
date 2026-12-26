@@ -10,7 +10,9 @@ import type {
   DisplayPreset,
   FitMode,
   FolderInfo,
+  FrameUpdateMode,
   GapSize,
+  KenBurnsMode,
   LayoutMode,
   MaxResolution,
   MusicOrder,
@@ -19,6 +21,7 @@ import type {
   SlideDurationMode,
   SortOrder,
   SourceStatus,
+  TransitionDurationMode,
   TransitionType
 } from '../../shared/types.js';
 
@@ -56,12 +59,16 @@ const slideDurationMaxEl = byId<HTMLInputElement>('slideDurationMaxSec');
 const sortOrderEl = byId<HTMLSelectElement>('sortOrder');
 const maxResolutionEl = byId<HTMLSelectElement>('maxResolution');
 const layoutModeEl = byId<HTMLSelectElement>('layoutMode');
+const frameUpdateModeEl = byId<HTMLSelectElement>('frameUpdateMode');
 const fitModeEl = byId<HTMLSelectElement>('fitMode');
 const gapSizeEl = byId<HTMLSelectElement>('gapSize');
 const transitionTypeEl = byId<HTMLSelectElement>('transitionType');
+const transitionDurationModeEl = byId<HTMLSelectElement>('transitionDurationMode');
+const transitionDurationFixedField = byId<HTMLDivElement>('transition-duration-fixed-field');
 const transitionDurationEl = byId<HTMLInputElement>('transitionDurationSec');
 const transitionDurationLabel = byId<HTMLElement>('transitionDurationLabel');
-const kenBurnsEl = byId<HTMLInputElement>('kenBurns');
+const kenBurnsModeEl = byId<HTMLSelectElement>('kenBurnsMode');
+const ultraSmoothNoteEl = byId<HTMLDivElement>('ultra-smooth-note');
 const performanceModeEl = byId<HTMLSelectElement>('performanceMode');
 const livePhotoEnabledEl = byId<HTMLInputElement>('livePhotoEnabled');
 const musicSummaryEl = byId<HTMLParagraphElement>('music-summary');
@@ -179,13 +186,17 @@ function renderForm(): void {
   maxResolutionEl.value = String(settings.maxResolution);
   livePhotoEnabledEl.checked = settings.livePhotoEnabled;
   layoutModeEl.value = settings.layoutMode;
+  frameUpdateModeEl.value = settings.frameUpdateMode;
   fitModeEl.value = settings.fitMode;
   gapSizeEl.value = settings.gapSize;
   transitionTypeEl.value = settings.transitionType;
+  transitionDurationModeEl.value = settings.transitionDurationMode;
+  transitionDurationFixedField.classList.toggle('hidden', settings.transitionDurationMode === 'random');
   transitionDurationEl.value = String(settings.transitionDurationSec);
   transitionDurationLabel.textContent = `${settings.transitionDurationSec.toFixed(1)}s`;
-  kenBurnsEl.checked = settings.kenBurns;
+  kenBurnsModeEl.value = settings.kenBurnsMode;
   performanceModeEl.value = settings.performanceMode;
+  ultraSmoothNoteEl.classList.toggle('hidden', settings.performanceMode !== 'ultra-smooth');
   musicEnabledEl.checked = settings.music.enabled;
   musicVolumeEl.value = String(settings.music.volume);
   musicVolumeLabel.textContent = `${settings.music.volume}%`;
@@ -405,6 +416,9 @@ function bindEvents(): void {
   layoutModeEl.onchange = () => {
     void savePatch({ layoutMode: layoutModeEl.value as LayoutMode });
   };
+  frameUpdateModeEl.onchange = () => {
+    void savePatch({ frameUpdateMode: frameUpdateModeEl.value as FrameUpdateMode });
+  };
   fitModeEl.onchange = () => {
     void savePatch({ fitMode: fitModeEl.value as FitMode });
   };
@@ -414,14 +428,20 @@ function bindEvents(): void {
   transitionTypeEl.onchange = () => {
     void savePatch({ transitionType: transitionTypeEl.value as TransitionType });
   };
+  transitionDurationModeEl.onchange = () => {
+    void savePatch({
+      transitionDurationMode: transitionDurationModeEl.value as TransitionDurationMode
+    });
+  };
   transitionDurationEl.oninput = () => {
     transitionDurationLabel.textContent = `${Number(transitionDurationEl.value).toFixed(1)}s`;
   };
   transitionDurationEl.onchange = () => {
     void savePatch({ transitionDurationSec: Number(transitionDurationEl.value) });
   };
-  kenBurnsEl.onchange = () => {
-    void savePatch({ kenBurns: kenBurnsEl.checked });
+  kenBurnsModeEl.onchange = () => {
+    const mode = kenBurnsModeEl.value as KenBurnsMode;
+    void savePatch({ kenBurnsMode: mode, kenBurns: mode !== 'off' });
   };
   performanceModeEl.onchange = () => {
     void savePatch({ performanceMode: performanceModeEl.value as PerformanceMode });

@@ -297,6 +297,11 @@ describe('companion HTTP server integration', () => {
       expect(mobileHtml).toContain('data-display-preset="custom"');
       expect(mobileHtml).toContain('id="detailed-settings-group"');
       expect(mobileHtml).toContain('id="deviceSelect"');
+      expect(mobileHtml).toContain('value="random-gentle"');
+      expect(mobileHtml).toContain('id="frameUpdateMode"');
+      expect(mobileHtml).toContain('id="transitionDurationMode"');
+      expect(mobileHtml).toContain('id="kenBurnsMode"');
+      expect(mobileHtml).toContain('id="ultra-smooth-note"');
 
       // PUT /api/settings persists random duration range and showLocation
       const durPut = await fetch(`${baseUrl}/api/settings`, {
