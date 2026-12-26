@@ -18,7 +18,7 @@
 
     <section class="card">
       <div class="card-head">
-        <h2>Chế độ trình chiếu nhanh</h2>
+        <h2>Chế độ trình chiếu</h2>
         <span id="preset-badge" class="badge">Slideshow gia đình</span>
       </div>
       <div class="mode-grid">
@@ -34,6 +34,10 @@
           <strong>Tiệc / Trưng bày</strong>
           <span>8s • Smart Auto • ẩn lớp phủ</span>
         </button>
+        <button type="button" class="mode-btn" data-display-preset="custom">
+          <strong>Tuỳ chỉnh chi tiết…</strong>
+          <span>Mở chỉnh lẻ thời gian, bố cục, hiệu ứng, lớp phủ</span>
+        </button>
       </div>
     </section>
 
@@ -44,127 +48,6 @@
         <input type="checkbox" id="includeSubfolders" />
       </label>
       <div id="folders-list" class="folders-list"></div>
-    </section>
-
-    <section class="card">
-      <h2>Trình chiếu</h2>
-      <div class="field">
-        <label for="slideDurationMode">Chế độ thời gian mỗi khung</label>
-        <select id="slideDurationMode">
-          <option value="fixed">Cố định</option>
-          <option value="random">Ngẫu nhiên theo khoảng (VD: 10–30s)</option>
-        </select>
-      </div>
-      <div class="field" id="fixed-duration-field">
-        <label for="slideDurationSec">Thời gian mỗi khung (giây)</label>
-        <input type="number" id="slideDurationSec" min="3" max="3600" step="1" />
-      </div>
-      <div class="field hidden" id="random-duration-fields">
-        <label>Khoảng ngẫu nhiên (giây)</label>
-        <div class="range-row">
-          <input type="number" id="slideDurationMinSec" min="3" max="3600" step="1" aria-label="Tối thiểu" />
-          <span class="range-sep">–</span>
-          <input type="number" id="slideDurationMaxSec" min="3" max="3600" step="1" aria-label="Tối đa" />
-        </div>
-        <div class="preset-row">
-          <button type="button" class="preset-btn" data-min="5" data-max="15">5–15s</button>
-          <button type="button" class="preset-btn" data-min="10" data-max="30">10–30s</button>
-          <button type="button" class="preset-btn" data-min="15" data-max="45">15–45s</button>
-          <button type="button" class="preset-btn" data-min="20" data-max="60">20–60s</button>
-        </div>
-      </div>
-      <div class="field">
-        <label for="sortOrder">Thứ tự phát</label>
-        <select id="sortOrder">
-          <option value="random">Ngẫu nhiên</option>
-          <option value="name-asc">Tên tệp (A → Z)</option>
-          <option value="name-desc">Tên tệp (Z → A)</option>
-          <option value="date-desc">Ngày chụp (mới → cũ)</option>
-          <option value="date-asc">Ngày chụp (cũ → mới)</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="maxResolution">Độ phân giải ảnh tối đa</label>
-        <select id="maxResolution">
-          <option value="1920">1080p (1920px — nhẹ, nhanh)</option>
-          <option value="3840">4K (3840px — sắc nét)</option>
-        </select>
-      </div>
-      <label class="toggle-row">
-        <span>Phát ảnh động Apple Live Photo (.MOV)</span>
-        <input type="checkbox" id="livePhotoEnabled" />
-      </label>
-    </section>
-
-    <section class="card">
-      <h2>Khung hình &amp; Ghép ảnh</h2>
-      <div class="field">
-        <label for="layoutMode">Bố cục ghép ảnh</label>
-        <select id="layoutMode">
-          <option value="smart-auto">Smart Auto (tự ghép ảnh dọc)</option>
-          <option value="single">1 ảnh toàn khung</option>
-          <option value="pair">2 ảnh song song</option>
-          <option value="trio">3 ảnh (1 lớn + 2 nhỏ)</option>
-          <option value="grid4">Lưới 4 ảnh (2×2)</option>
-          <option value="mix">Mix ngẫu nhiên</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="fitMode">Tỷ lệ hiển thị ảnh</label>
-        <select id="fitMode">
-          <option value="fill">Lấp đầy (cắt gọn — mặc định)</option>
-          <option value="fit-blur">Khớp khung + nền mờ</option>
-          <option value="fit-black">Khớp khung + viền đen</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="gapSize">Khoảng cách viền ngăn cách</label>
-        <select id="gapSize">
-          <option value="none">Không viền</option>
-          <option value="thin">Mảnh</option>
-          <option value="medium">Vừa</option>
-        </select>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>Hiệu ứng chuyển cảnh</h2>
-      <div class="field">
-        <label for="transitionType">Kiểu chuyển cảnh</label>
-        <select id="transitionType">
-          <option value="fade">Fade (mờ dần)</option>
-          <option value="fade-black">Fade qua đen</option>
-          <option value="slide">Slide (trượt ngang)</option>
-          <option value="slide-vertical">Trượt dọc</option>
-          <option value="push">Push (đẩy khung)</option>
-          <option value="cross-zoom">Cross-Zoom</option>
-          <option value="wipe-horizontal">Quét ngang</option>
-          <option value="wipe-diagonal">Quét chéo</option>
-          <option value="curtain-split">Mở rèm hai bên</option>
-          <option value="iris-circle">Vòng tròn Iris</option>
-          <option value="blinds">Rèm sáo</option>
-          <option value="flip-3d">Lật thẻ 3D</option>
-          <option value="cube-3d">Xoay khối 3D</option>
-          <option value="blur-dissolve">Mờ chuyển tiếp</option>
-          <option value="cut">Cut (không hiệu ứng)</option>
-          <option value="random">Ngẫu nhiên (toàn bộ 14 hiệu ứng)</option>
-        </select>
-      </div>
-      <div class="field">
-        <label for="transitionDurationSec">Thời lượng chuyển cảnh: <strong id="transitionDurationLabel">1.0s</strong></label>
-        <input type="range" id="transitionDurationSec" min="0.5" max="2.0" step="0.1" />
-      </div>
-      <label class="toggle-row">
-        <span>Chuyển động Ken Burns</span>
-        <input type="checkbox" id="kenBurns" />
-      </label>
-      <div class="field" style="margin-top: 12px;">
-        <label for="performanceMode">Chế độ hiệu năng (TV)</label>
-        <select id="performanceMode">
-          <option value="balanced">Cân bằng (Ken Burns + hiệu ứng đầy đủ)</option>
-          <option value="ultra-smooth">Siêu mượt (chỉ Fade nhẹ, tắt Ken Burns)</option>
-        </select>
-      </div>
     </section>
 
     <section class="card">
@@ -191,29 +74,154 @@
       </div>
     </section>
 
-    <section class="card">
-      <h2>Lớp phủ thông tin</h2>
-      <label class="toggle-row">
-        <span>Hiện thanh tiến trình thời gian</span>
-        <input type="checkbox" id="showProgressBar" />
-      </label>
-      <label class="toggle-row">
-        <span>Hiện đồng hồ hiện tại</span>
-        <input type="checkbox" id="showClock" />
-      </label>
-      <label class="toggle-row">
-        <span>Hiện ngày chụp ảnh</span>
-        <input type="checkbox" id="showDate" />
-      </label>
-      <label class="toggle-row">
-        <span>Hiện tên album / thư mục</span>
-        <input type="checkbox" id="showAlbum" />
-      </label>
-      <label class="toggle-row">
-        <span>Hiện địa điểm chụp (GPS)</span>
-        <input type="checkbox" id="showLocation" />
-      </label>
-    </section>
+    <div id="detailed-settings-group" class="detailed-group hidden">
+      <p class="detailed-banner">Đang mở phần <strong>Tuỳ chỉnh chi tiết</strong> — mọi thay đổi sẽ tự lưu lên TV.</p>
+
+      <section class="card">
+        <h2>Trình chiếu</h2>
+        <div class="field">
+          <label for="slideDurationMode">Chế độ thời gian mỗi khung</label>
+          <select id="slideDurationMode">
+            <option value="fixed">Cố định</option>
+            <option value="random">Ngẫu nhiên theo khoảng (VD: 10–30s)</option>
+          </select>
+        </div>
+        <div class="field" id="fixed-duration-field">
+          <label for="slideDurationSec">Thời gian mỗi khung (giây)</label>
+          <input type="number" id="slideDurationSec" min="3" max="3600" step="1" />
+        </div>
+        <div class="field hidden" id="random-duration-fields">
+          <label>Khoảng ngẫu nhiên (giây)</label>
+          <div class="range-row">
+            <input type="number" id="slideDurationMinSec" min="3" max="3600" step="1" aria-label="Tối thiểu" />
+            <span class="range-sep">–</span>
+            <input type="number" id="slideDurationMaxSec" min="3" max="3600" step="1" aria-label="Tối đa" />
+          </div>
+          <div class="preset-row">
+            <button type="button" class="preset-btn" data-min="5" data-max="15">5–15s</button>
+            <button type="button" class="preset-btn" data-min="10" data-max="30">10–30s</button>
+            <button type="button" class="preset-btn" data-min="15" data-max="45">15–45s</button>
+            <button type="button" class="preset-btn" data-min="20" data-max="60">20–60s</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="sortOrder">Thứ tự phát</label>
+          <select id="sortOrder">
+            <option value="random">Ngẫu nhiên</option>
+            <option value="name-asc">Tên tệp (A → Z)</option>
+            <option value="name-desc">Tên tệp (Z → A)</option>
+            <option value="date-desc">Ngày chụp (mới → cũ)</option>
+            <option value="date-asc">Ngày chụp (cũ → mới)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="maxResolution">Độ phân giải ảnh tối đa</label>
+          <select id="maxResolution">
+            <option value="1920">1080p (1920px — nhẹ, nhanh)</option>
+            <option value="3840">4K (3840px — sắc nét)</option>
+          </select>
+        </div>
+        <label class="toggle-row">
+          <span>Phát ảnh động Apple Live Photo (.MOV)</span>
+          <input type="checkbox" id="livePhotoEnabled" />
+        </label>
+      </section>
+
+      <section class="card">
+        <h2>Khung hình &amp; Ghép ảnh</h2>
+        <div class="field">
+          <label for="layoutMode">Bố cục ghép ảnh</label>
+          <select id="layoutMode">
+            <option value="smart-auto">Smart Auto (tự ghép ảnh dọc)</option>
+            <option value="single">1 ảnh toàn khung</option>
+            <option value="pair">2 ảnh song song</option>
+            <option value="trio">3 ảnh (1 lớn + 2 nhỏ)</option>
+            <option value="grid4">Lưới 4 ảnh (2×2)</option>
+            <option value="mix">Mix ngẫu nhiên</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fitMode">Tỷ lệ hiển thị ảnh</label>
+          <select id="fitMode">
+            <option value="fill">Lấp đầy (cắt gọn — mặc định)</option>
+            <option value="fit-blur">Khớp khung + nền mờ</option>
+            <option value="fit-black">Khớp khung + viền đen</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="gapSize">Khoảng cách viền ngăn cách</label>
+          <select id="gapSize">
+            <option value="none">Không viền</option>
+            <option value="thin">Mảnh</option>
+            <option value="medium">Vừa</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Hiệu ứng chuyển cảnh</h2>
+        <div class="field">
+          <label for="transitionType">Kiểu chuyển cảnh</label>
+          <select id="transitionType">
+            <option value="fade">Fade (mờ dần)</option>
+            <option value="fade-black">Fade qua đen</option>
+            <option value="slide">Slide (trượt ngang)</option>
+            <option value="slide-vertical">Trượt dọc</option>
+            <option value="push">Push (đẩy khung)</option>
+            <option value="cross-zoom">Cross-Zoom</option>
+            <option value="wipe-horizontal">Quét ngang</option>
+            <option value="wipe-diagonal">Quét chéo</option>
+            <option value="curtain-split">Mở rèm hai bên</option>
+            <option value="iris-circle">Vòng tròn Iris</option>
+            <option value="blinds">Rèm sáo</option>
+            <option value="flip-3d">Lật thẻ 3D</option>
+            <option value="cube-3d">Xoay khối 3D</option>
+            <option value="blur-dissolve">Mờ chuyển tiếp</option>
+            <option value="cut">Cut (không hiệu ứng)</option>
+            <option value="random">Ngẫu nhiên (toàn bộ 14 hiệu ứng)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="transitionDurationSec">Thời lượng chuyển cảnh: <strong id="transitionDurationLabel">1.0s</strong></label>
+          <input type="range" id="transitionDurationSec" min="0.5" max="2.0" step="0.1" />
+        </div>
+        <label class="toggle-row">
+          <span>Chuyển động Ken Burns</span>
+          <input type="checkbox" id="kenBurns" />
+        </label>
+        <div class="field" style="margin-top: 12px;">
+          <label for="performanceMode">Chế độ hiệu năng (TV)</label>
+          <select id="performanceMode">
+            <option value="balanced">Cân bằng (Ken Burns + hiệu ứng đầy đủ)</option>
+            <option value="ultra-smooth">Siêu mượt (chỉ Fade nhẹ, tắt Ken Burns)</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Lớp phủ thông tin</h2>
+        <label class="toggle-row">
+          <span>Hiện thanh tiến trình thời gian</span>
+          <input type="checkbox" id="showProgressBar" />
+        </label>
+        <label class="toggle-row">
+          <span>Hiện đồng hồ hiện tại</span>
+          <input type="checkbox" id="showClock" />
+        </label>
+        <label class="toggle-row">
+          <span>Hiện ngày chụp ảnh</span>
+          <input type="checkbox" id="showDate" />
+        </label>
+        <label class="toggle-row">
+          <span>Hiện tên album / thư mục</span>
+          <input type="checkbox" id="showAlbum" />
+        </label>
+        <label class="toggle-row">
+          <span>Hiện địa điểm chụp (GPS)</span>
+          <input type="checkbox" id="showLocation" />
+        </label>
+      </section>
+    </div>
 
     <p id="sync-note" class="sync-note">Mọi thay đổi được đồng bộ trực tiếp lên TV trong mạng LAN.</p>
   </main>

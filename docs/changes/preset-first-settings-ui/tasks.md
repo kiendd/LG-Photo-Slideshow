@@ -23,7 +23,7 @@ change: preset-first-settings-ui
   - Files: modify `tv-app/src/ui-controls.ts`, modify `tv-app/src/main.ts`, modify `tv-app/public/styles.css`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: viết test cho `TvControlsUi` view `hub`/`details`, đổi chế độ ngay, drill-down và `handleBack()` → chạy thấy fail → cài đặt tương thích Chromium 68 (chỉ `grid-gap`, không `aspect-ratio`/`backdrop-filter`/`filter: blur(`) → chạy xanh + typecheck → commit
 
-- [ ] 2.2 Nâng cấp `/config` trên điện thoại với 4 thẻ chế độ nổi bật, giữ mở Thư mục & Nhạc nền và tự thu gọn/mở rộng nhóm tuỳ chỉnh chi tiết — verify: `npx vitest run tests/server/api-sync.test.ts && npm run typecheck && npm run build`
+- [x] 2.2 Nâng cấp `/config` trên điện thoại với 4 thẻ chế độ nổi bật, giữ mở Thư mục & Nhạc nền và tự thu gọn/mở rộng nhóm tuỳ chỉnh chi tiết — verify: `npx vitest run tests/server/api-sync.test.ts && npm run typecheck && npm run build`
   - Requirements: REQ-TV-SLIDESHOW-039
   - Files: modify `mobile-ui/public/index.html`, modify `mobile-ui/public/styles.css`, modify `mobile-ui/src/main.ts`, modify `tests/server/api-sync.test.ts`
   - Steps: cập nhật assertion `/config` HTML trong `api-sync.test.ts` → cập nhật `index.html`, `styles.css`, `main.ts` với 4 thẻ đầu trang + `#detailed-settings-group` tự thu gọn theo chế độ → chạy test, typecheck và build xanh → commit

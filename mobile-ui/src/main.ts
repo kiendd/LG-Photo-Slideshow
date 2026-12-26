@@ -34,9 +34,12 @@ function byId<T extends HTMLElement>(id: string): T {
 
 let settings: Settings = normalizeSettings(DEFAULT_SETTINGS);
 let folders: FolderInfo[] = [];
+let detailedExpanded = false;
+let lastDetectedPreset: ActiveDisplayPreset = 'slideshow';
 
 const statusBadge = byId<HTMLSpanElement>('status-badge');
 const presetBadge = byId<HTMLSpanElement>('preset-badge');
+const detailedGroup = byId<HTMLDivElement>('detailed-settings-group');
 const syncNote = byId<HTMLParagraphElement>('sync-note');
 const foldersList = byId<HTMLDivElement>('folders-list');
 const includeSubfoldersEl = byId<HTMLInputElement>('includeSubfolders');
@@ -190,12 +193,20 @@ function renderForm(): void {
   showLocationEl.checked = settings.overlay.showLocation;
 
   const activePreset = detectDisplayPreset(settings);
+  lastDetectedPreset = activePreset;
   presetBadge.textContent = PRESET_LABELS[activePreset];
   presetBadge.className = activePreset === 'custom' ? 'badge warn' : 'badge ready';
+  detailedGroup.classList.toggle('hidden', !detailedExpanded);
   const modeBtns = document.querySelectorAll('[data-display-preset]');
   for (let i = 0; i < modeBtns.length; i++) {
     const btn = modeBtns[i] as HTMLButtonElement;
-    btn.classList.toggle('active', btn.dataset.displayPreset === activePreset);
+    const key = btn.dataset.displayPreset;
+    if (key === 'custom') {
+      btn.classList.toggle('expanded', activePreset === 'custom' || detailedExpanded);
+      btn.classList.remove('active');
+    } else {
+      btn.classList.toggle('active', key === activePreset);
+    }
   }
   renderFolders();
 }
@@ -227,6 +238,7 @@ async function loadInitial(): Promise<void> {
   ]);
   renderStatus((await statusRes.json()) as SourceStatus);
   settings = normalizeSettings(await settingsRes.json());
+  detailedExpanded = detectDisplayPreset(settings) === 'custom';
   const folderData = (await foldersRes.json()) as { folders: FolderInfo[] };
   folders = folderData.folders;
   if (musicRes && musicRes.ok) {
@@ -272,10 +284,18 @@ function bindEvents(): void {
   for (let i = 0; i < modeBtns.length; i++) {
     const btn = modeBtns[i] as HTMLButtonElement;
     btn.onclick = () => {
-      const preset = btn.dataset.displayPreset as DisplayPreset | undefined;
-      if (preset) {
-        void savePatch(getDisplayPresetPatch(preset));
+      const preset = btn.dataset.displayPreset as ActiveDisplayPreset | undefined;
+      if (!preset) return;
+      if (preset === 'custom') {
+        detailedExpanded = true;
+        renderForm();
+        if (typeof detailedGroup.scrollIntoView === 'function') {
+          detailedGroup.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        return;
       }
+      detailedExpanded = false;
+      void savePatch(getDisplayPresetPatch(preset as DisplayPreset));
     };
   }
   const presetBtns = document.querySelectorAll('.preset-btn[data-min]');
@@ -366,7 +386,14 @@ function subscribeSse(): void {
   const es = new EventSource('/api/events');
   es.addEventListener('settings:updated', (e) => {
     try {
+      const prevPreset = lastDetectedPreset;
       settings = normalizeSettings(JSON.parse((e as MessageEvent<string>).data), settings);
+      const nextPreset = detectDisplayPreset(settings);
+      if (nextPreset === 'custom') {
+        detailedExpanded = true;
+      } else if (prevPreset === 'custom') {
+        detailedExpanded = false;
+      }
       renderForm();
     } catch {
       // ignore malformed event

@@ -240,3 +240,26 @@ input[type="range"] {
 .mode-btn.active span {
   color: #dbeafe;
 }
+
+.mode-btn.expanded {
+  border-color: #f59e0b;
+  background-color: #452c0c;
+}
+
+.mode-btn.expanded span {
+  color: #fde68a;
+}
+
+.detailed-group {
+  margin-top: 4px;
+}
+
+.detailed-banner {
+  font-size: 13px;
+  color: #fde68a;
+  background-color: #2c1e0b;
+  border: 1px solid #92400e;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}

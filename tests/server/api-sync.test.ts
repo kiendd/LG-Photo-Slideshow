@@ -270,6 +270,8 @@ describe('companion HTTP server integration', () => {
       expect(mobileHtml).toContain('id="slideDurationMinSec"');
       expect(mobileHtml).toContain('id="slideDurationMaxSec"');
       expect(mobileHtml).toContain('id="showLocation"');
+      expect(mobileHtml).toContain('data-display-preset="custom"');
+      expect(mobileHtml).toContain('id="detailed-settings-group"');
 
       // PUT /api/settings persists random duration range and showLocation
       const durPut = await fetch(`${baseUrl}/api/settings`, {
