@@ -136,6 +136,25 @@ void testSettingsAndDuration() {
   // Suppress stale remote echoes while a local PUT is in flight
   assert(!lgs::shouldAcceptRemoteSettings(1));
   assert(lgs::shouldAcceptRemoteSettings(0));
+
+  // Per-device reconciliation & envelope parsing & SSE device filtering
+  assert(lgs::reconcileDeviceSettings(false, 0, 100) == lgs::SyncDecision::UseRemote);
+  assert(lgs::reconcileDeviceSettings(true, 100, 200) == lgs::SyncDecision::UseRemote);
+  assert(lgs::reconcileDeviceSettings(true, 300, 200) == lgs::SyncDecision::PushLocal);
+  assert(lgs::reconcileDeviceSettings(true, 200, 200) == lgs::SyncDecision::KeepLocal);
+
+  auto env = lgs::parseSettingsEnvelope(
+      R"({"deviceId":"mac-sim","deviceName":"macOS Simulator","updatedAt":1700000001234,"slideDurationSec":22,"layoutMode":"grid4"})");
+  assert(env.deviceId == "mac-sim");
+  assert(env.deviceName == "macOS Simulator");
+  assert(env.updatedAt == 1700000001234LL);
+  assert(env.settings.slideDurationSec == 22);
+  assert(env.settings.layoutMode == "grid4");
+
+  assert(lgs::isEventForDevice("", "mac-sim"));
+  assert(lgs::isEventForDevice("mac-sim", "mac-sim"));
+  assert(!lgs::isEventForDevice("tv-living", "mac-sim"));
+  assert(lgs::urlEncode("macOS Simulator") == "macOS%20Simulator");
 }
 
 void testSlidesParsing() {
@@ -234,6 +253,21 @@ void testConfigStoreAndUrl() {
   lgs::ConfigStore store(path);
   assert(store.loadServerUrl().empty());
   assert(store.saveServerUrl("192.168.1.25:3456"));
+  assert(store.loadServerUrl() == "http://192.168.1.25:3456");
+
+  // Device identity + local settings round-trip inside ConfigStore
+  std::string devId = store.loadOrCreateDeviceId("test");
+  assert(devId.rfind("test-", 0) == 0);
+  assert(store.loadOrCreateDeviceId("test") == devId);
+  assert(!store.loadLocalSettings().hasLocal);
+  lgs::Settings localCfg;
+  lgs::applyDisplayPreset(localCfg, lgs::DisplayPreset::DigitalFrame);
+  assert(store.saveLocalSettings(localCfg, 1700000005000LL));
+  auto loadedLocal = store.loadLocalSettings();
+  assert(loadedLocal.hasLocal);
+  assert(loadedLocal.updatedAt == 1700000005000LL);
+  assert(loadedLocal.settings.layoutMode == "single");
+  assert(loadedLocal.settings.slideDurationSec == 60);
   assert(store.loadServerUrl() == "http://192.168.1.25:3456");
   std::remove(path.c_str());
 }

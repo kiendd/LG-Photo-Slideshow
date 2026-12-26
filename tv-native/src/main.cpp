@@ -198,8 +198,25 @@ int main(int argc, char* argv[]) {
 
   ConfigStore configStore(defaultConfigFilePath());
   std::string serverUrl = cliServerOverride.empty() ? configStore.loadServerUrl() : cliServerOverride;
+#ifdef __APPLE__
+  const std::string deviceId = configStore.loadOrCreateDeviceId("mac");
+  const std::string deviceName = configStore.loadDeviceName("macOS Simulator");
+#else
+  const std::string deviceId = configStore.loadOrCreateDeviceId("lgtv");
+  const std::string deviceName = configStore.loadDeviceName("LG TV");
+#endif
+  const std::string deviceQuery =
+      "deviceId=" + urlEncode(deviceId) + "&deviceName=" + urlEncode(deviceName);
+  auto nowEpochMs = []() -> int64_t {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::system_clock::now().time_since_epoch())
+        .count();
+  };
 
-  Settings settings;
+  LocalSettingsSnapshot localSnap = configStore.loadLocalSettings();
+  Settings settings = localSnap.hasLocal ? localSnap.settings : Settings{};
+  bool hasLocalSettings = localSnap.hasLocal;
+  int64_t localSettingsUpdatedAt = localSnap.updatedAt;
   std::vector<PlannedFrame> frames;
   int frameIndex = -1;
   FrameHistory history(200);
@@ -265,6 +282,7 @@ int main(int argc, char* argv[]) {
   SlidesResponse fetchedSlides;
   bool hasFetchedSlides = false;
   Settings fetchedSettings;
+  int64_t fetchedSettingsUpdatedAt = 0;
   bool hasFetchedSettings = false;
   std::vector<FolderInfo> folders;
   std::vector<FolderInfo> fetchedFolders;
@@ -335,7 +353,7 @@ int main(int argc, char* argv[]) {
     const std::string base = serverUrl;
     fetchThread = std::thread([&, base, reshuffleOnly]() {
       if (!reshuffleOnly) {
-        auto sResp = httpGet(base + "/api/settings", 5000);
+        auto sResp = httpGet(base + "/api/settings?" + deviceQuery, 5000);
         if (sResp.ok() && shouldAcceptRemoteSettings(settingsWritesInFlight.load())) {
           std::string body(sResp.body.begin(), sResp.body.end());
           Settings baseSettings;
@@ -343,13 +361,14 @@ int main(int argc, char* argv[]) {
             std::lock_guard<std::mutex> lock(dataMutex);
             baseSettings = settings;
           }
-          auto parsed = parseSettingsJson(body, baseSettings);
+          auto env = parseSettingsEnvelope(body, baseSettings);
           std::lock_guard<std::mutex> lock(dataMutex);
-          fetchedSettings = parsed;
+          fetchedSettings = env.settings;
+          fetchedSettingsUpdatedAt = env.updatedAt;
           hasFetchedSettings = true;
         }
       }
-      const std::string q = reshuffleOnly ? "?reshuffle=1" : "";
+      const std::string q = reshuffleOnly ? ("?" + deviceQuery + "&reshuffle=1") : ("?" + deviceQuery);
       auto slResp = httpGet(base + "/api/slides" + q, 8000);
       if (slResp.ok()) {
         std::string body(slResp.body.begin(), slResp.body.end());
@@ -385,7 +404,7 @@ int main(int argc, char* argv[]) {
     if (fetchThread.joinable()) fetchThread.join();
     const std::string base = serverUrl;
     fetchThread = std::thread([&, base, reshuffleOnly]() {
-      const std::string q = reshuffleOnly ? "?reshuffle=1" : "";
+      const std::string q = reshuffleOnly ? ("?" + deviceQuery + "&reshuffle=1") : ("?" + deviceQuery);
       auto slResp = httpGet(base + "/api/slides" + q, 8000);
       if (slResp.ok()) {
         std::string body(slResp.body.begin(), slResp.body.end());
@@ -406,14 +425,14 @@ int main(int argc, char* argv[]) {
       glDeleteTextures(1, &qrTex);
       qrTex = 0;
     }
-    qrUrl = serverUrl + "/config";
+    qrUrl = serverUrl + "/config?device=" + urlEncode(deviceId);
     qrTex = TextRenderer::buildQrTexture(qrUrl, 8);
     mode = AppMode::Playing;
     clearToast();
     loader.clearQueue();
     pendingLiveKeys.clear();
     sse.start(
-        serverUrl + "/api/events",
+        serverUrl + "/api/events?" + deviceQuery,
         [&](const std::string& ev, const std::string& data) {
           std::lock_guard<std::mutex> lock(sseMutex);
           sseEvents.emplace_back(ev, data);
@@ -491,7 +510,7 @@ int main(int argc, char* argv[]) {
   };
 
   auto sendSettingsPutAsync = [&](const std::string& body, bool reloadSlidesAfter) {
-    const std::string url = serverUrl + "/api/settings";
+    const std::string url = serverUrl + "/api/settings?" + deviceQuery;
     const uint64_t mySeq = ++settingsWriteSeq;
     settingsWritesInFlight.fetch_add(1);
     std::thread([&, url, body, mySeq, reloadSlidesAfter]() {
@@ -509,8 +528,13 @@ int main(int argc, char* argv[]) {
   auto persistSettingsAsync = [&](const Settings& nextSettings, bool reloadSlidesAfter = false) {
     Settings prev = settings;
     settings = nextSettings;
+    hasLocalSettings = true;
+    localSettingsUpdatedAt = nowEpochMs();
+    configStore.saveLocalSettings(settings, localSettingsUpdatedAt);
     syncLiveDisplaySettings(prev);
-    sendSettingsPutAsync(serializeSettingsPatch(settings), reloadSlidesAfter);
+    sendSettingsPutAsync(
+        serializeSettingsPatch(settings, localSettingsUpdatedAt, deviceId, deviceName),
+        reloadSlidesAfter);
   };
 
   Settings settingsBeforePanel;
@@ -518,9 +542,14 @@ int main(int argc, char* argv[]) {
   auto applySettingsAction = [&](const SettingsAction& act) {
     if (act.settingsChanged) {
       Settings prev = panelSnapshotValid ? settingsBeforePanel : settings;
+      hasLocalSettings = true;
+      localSettingsUpdatedAt = nowEpochMs();
+      configStore.saveLocalSettings(settings, localSettingsUpdatedAt);
       audio.applySettings(settings.music);
       syncLiveDisplaySettings(prev);
-      sendSettingsPutAsync(serializeSettingsPatch(settings), act.requiresSlidesReload);
+      sendSettingsPutAsync(
+          serializeSettingsPatch(settings, localSettingsUpdatedAt, deviceId, deviceName),
+          act.requiresSlidesReload);
       settingsBeforePanel = settings;
       panelSnapshotValid = true;
     } else if (act.requiresSlidesReload) {
@@ -711,8 +740,15 @@ int main(int argc, char* argv[]) {
           if (!shouldAcceptRemoteSettings(settingsWritesInFlight.load())) {
             continue;
           }
+          auto env = parseSettingsEnvelope(data, settings);
+          if (!isEventForDevice(env.deviceId, deviceId)) {
+            continue;
+          }
           Settings prev = settings;
-          settings = parseSettingsJson(data, settings);
+          settings = env.settings;
+          hasLocalSettings = true;
+          localSettingsUpdatedAt = env.updatedAt > 0 ? env.updatedAt : nowEpochMs();
+          configStore.saveLocalSettings(settings, localSettingsUpdatedAt);
           settingsBeforePanel = settings;
           panelSnapshotValid = true;
           audio.applySettings(settings.music);
@@ -728,6 +764,10 @@ int main(int argc, char* argv[]) {
         } else if (ev == "music:updated") {
           needReloadMusic = true;
         } else if (ev == "music:command") {
+          auto env = parseSettingsEnvelope(data, settings);
+          if (!isEventForDevice(env.deviceId, deviceId)) {
+            continue;
+          }
           if (data.find("\"next\"") != std::string::npos) {
             audio.commandNext();
           } else if (data.find("\"prev\"") != std::string::npos) {
@@ -767,13 +807,26 @@ int main(int argc, char* argv[]) {
     {
       std::lock_guard<std::mutex> lock(dataMutex);
       if (hasFetchedSettings) {
-        Settings prev = settings;
-        settings = fetchedSettings;
-        settingsBeforePanel = settings;
-        panelSnapshotValid = true;
-        audio.applySettings(settings.music);
-        settingsPanel.clamp(settings, folders);
-        syncLiveDisplaySettings(prev);
+        auto decision = reconcileDeviceSettings(
+            hasLocalSettings, localSettingsUpdatedAt, fetchedSettingsUpdatedAt);
+        if (decision == SyncDecision::UseRemote) {
+          Settings prev = settings;
+          settings = fetchedSettings;
+          hasLocalSettings = true;
+          localSettingsUpdatedAt = fetchedSettingsUpdatedAt > 0
+                                       ? fetchedSettingsUpdatedAt
+                                       : nowEpochMs();
+          configStore.saveLocalSettings(settings, localSettingsUpdatedAt);
+          settingsBeforePanel = settings;
+          panelSnapshotValid = true;
+          audio.applySettings(settings.music);
+          settingsPanel.clamp(settings, folders);
+          syncLiveDisplaySettings(prev);
+        } else if (decision == SyncDecision::PushLocal) {
+          sendSettingsPutAsync(
+              serializeSettingsPatch(settings, localSettingsUpdatedAt, deviceId, deviceName),
+              true);
+        }
         hasFetchedSettings = false;
       }
       if (hasFetchedFolders) {

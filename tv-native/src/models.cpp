@@ -186,6 +186,57 @@ bool shouldAcceptRemoteSettings(int inFlightWrites) {
   return inFlightWrites <= 0;
 }
 
+SyncDecision reconcileDeviceSettings(bool hasLocal,
+                                     int64_t localUpdatedAt,
+                                     int64_t remoteUpdatedAt) {
+  if (!hasLocal) return SyncDecision::UseRemote;
+  if (remoteUpdatedAt > localUpdatedAt) return SyncDecision::UseRemote;
+  if (localUpdatedAt > remoteUpdatedAt) return SyncDecision::PushLocal;
+  return SyncDecision::KeepLocal;
+}
+
+SettingsSyncEnvelope parseSettingsEnvelope(const std::string& jsonText, const Settings& fallback) {
+  SettingsSyncEnvelope env;
+  env.settings = parseSettingsJson(jsonText, fallback);
+  try {
+    auto j = json::parse(jsonText);
+    if (j.is_object()) {
+      if (j.contains("deviceId") && j["deviceId"].is_string()) {
+        env.deviceId = j["deviceId"].get<std::string>();
+      }
+      if (j.contains("deviceName") && j["deviceName"].is_string()) {
+        env.deviceName = j["deviceName"].get<std::string>();
+      }
+      if (j.contains("updatedAt") && j["updatedAt"].is_number()) {
+        env.updatedAt = j["updatedAt"].get<int64_t>();
+      }
+    }
+  } catch (...) {
+  }
+  return env;
+}
+
+bool isEventForDevice(const std::string& eventDeviceId, const std::string& myDeviceId) {
+  return eventDeviceId.empty() || eventDeviceId == myDeviceId;
+}
+
+std::string urlEncode(const std::string& value) {
+  static const char kHex[] = "0123456789ABCDEF";
+  std::string out;
+  out.reserve(value.size() * 3);
+  for (unsigned char c : value) {
+    if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+        c == '-' || c == '_' || c == '.' || c == '~') {
+      out.push_back(static_cast<char>(c));
+    } else {
+      out.push_back('%');
+      out.push_back(kHex[(c >> 4) & 0x0F]);
+      out.push_back(kHex[c & 0x0F]);
+    }
+  }
+  return out;
+}
+
 SourceStatus parseStatusJson(const std::string& jsonText) {
   SourceStatus st;
   try {
@@ -374,8 +425,14 @@ const std::vector<TransitionType>& animatedTransitions() {
   return kAnimated;
 }
 
-std::string serializeSettingsPatch(const Settings& s) {
+std::string serializeSettingsPatch(const Settings& s,
+                                   int64_t updatedAt,
+                                   const std::string& deviceId,
+                                   const std::string& deviceName) {
   json j;
+  if (!deviceId.empty()) j["deviceId"] = deviceId;
+  if (!deviceName.empty()) j["deviceName"] = deviceName;
+  if (updatedAt > 0) j["updatedAt"] = updatedAt;
   j["folders"] = s.folders;
   j["includeSubfolders"] = s.includeSubfolders;
   j["slideDurationSec"] = clampInt(s.slideDurationSec, 3, 3600);

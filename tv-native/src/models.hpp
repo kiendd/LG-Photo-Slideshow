@@ -125,14 +125,33 @@ struct Rect {
   float h = 0.0f;
 };
 
+enum class SyncDecision { UseRemote, PushLocal, KeepLocal };
+
+struct SettingsSyncEnvelope {
+  Settings settings;
+  std::string deviceId;
+  std::string deviceName;
+  int64_t updatedAt = 0;
+};
+
 Settings parseSettingsJson(const std::string& jsonText, const Settings& fallback = Settings{});
+SettingsSyncEnvelope parseSettingsEnvelope(const std::string& jsonText,
+                                           const Settings& fallback = Settings{});
+SyncDecision reconcileDeviceSettings(bool hasLocal,
+                                     int64_t localUpdatedAt,
+                                     int64_t remoteUpdatedAt);
+bool isEventForDevice(const std::string& eventDeviceId, const std::string& myDeviceId);
+std::string urlEncode(const std::string& value);
 bool shouldAcceptRemoteSettings(int inFlightWrites);
 SlidesResponse parseSlidesJson(const std::string& jsonText);
 SourceStatus parseStatusJson(const std::string& jsonText);
 std::vector<FolderInfo> parseFoldersJson(const std::string& jsonText);
 std::vector<MusicTrack> parseMusicListJson(const std::string& jsonText);
 bool parseLslpPacket(const uint8_t* data, size_t len, LslpPacket& out);
-std::string serializeSettingsPatch(const Settings& s);
+std::string serializeSettingsPatch(const Settings& s,
+                                   int64_t updatedAt = 0,
+                                   const std::string& deviceId = "",
+                                   const std::string& deviceName = "");
 
 const std::vector<TransitionType>& animatedTransitions();
 int resolveSlideDurationSec(const Settings& s, const std::function<double()>& rng = nullptr);

@@ -25,7 +25,7 @@ change: per-device-hybrid-settings
 
 ## 3. Native TV & macOS Simulator (`tv-native`)
 
-- [ ] 3.1 Mở rộng `ConfigStore`, thêm hàm hoà giải/envelope/lọc thiết bị trong `models` và nối đồng bộ cục bộ + QR riêng trong `main.cpp` — verify: `cmake --build tv-native/build-mac && ctest --test-dir tv-native/build-mac --output-on-failure && npm run build:native`
+- [x] 3.1 Mở rộng `ConfigStore`, thêm hàm hoà giải/envelope/lọc thiết bị trong `models` và nối đồng bộ cục bộ + QR riêng trong `main.cpp` — verify: `cmake --build tv-native/build-mac && ctest --test-dir tv-native/build-mac --output-on-failure && npm run build:native`
   - Requirements: REQ-TV-SLIDESHOW-040, REQ-TV-SLIDESHOW-041
   - Files: modify `tv-native/src/config_store.hpp`, modify `tv-native/src/config_store.cpp`, modify `tv-native/src/models.hpp`, modify `tv-native/src/models.cpp`, modify `tv-native/src/main.cpp`, modify `tv-native/tests/core_tests.cpp`
   - Steps: thêm test host trong `core_tests.cpp` → build thấy fail → cài đặt → chạy `ctest` và cross-compile ARMv7 xanh → commit
