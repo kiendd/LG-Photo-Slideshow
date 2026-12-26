@@ -13,7 +13,7 @@ change: smart-auto-live-balance
 
 ## 2. Giao diện TV Web, `/config` & TV Native
 
-- [ ] 2.1 Thêm tuỳ chọn *Cân bằng Smart Auto* trên ứng dụng TV Web (`tv-app/`) và trang điện thoại `/config` (`mobile-ui/`) — verify: `npx vitest run tests/tv/remote-overlay.test.ts tests/server/api-sync.test.ts`
+- [x] 2.1 Thêm tuỳ chọn *Cân bằng Smart Auto* trên ứng dụng TV Web (`tv-app/`) và trang điện thoại `/config` (`mobile-ui/`) — verify: `npx vitest run tests/tv/remote-overlay.test.ts tests/server/api-sync.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-049, REQ-SETTINGS-SYNC-014
   - Files: modify `tv-app/src/main.ts`, modify `tv-app/src/ui-controls.ts`, modify `mobile-ui/public/index.html`, modify `mobile-ui/src/main.ts`, modify `tests/tv/remote-overlay.test.ts`, modify `tests/server/api-sync.test.ts`
   - Steps: viết test đỏ cho dòng *Cân bằng Smart Auto* và DOM `#smartAutoBalance` → chạy thấy fail → cập nhật UI & `requiresSlideRefetch` → chạy xanh → commit

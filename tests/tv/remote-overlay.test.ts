@@ -304,6 +304,9 @@ describe('tv controls helpers', () => {
     expect(formatSettingDisplay('transitionDurationMode', 'random')).toBe('Ngẫu nhiên (0,7–1,5s)');
     expect(formatSettingDisplay('frameUpdateMode', 'single-cell')).toBe('Đổi từng ô');
     expect(formatSettingDisplay('frameUpdateMode', 'whole-frame')).toBe('Đổi cả khung');
+    expect(formatSettingDisplay('smartAutoBalance', 'balanced')).toBe('Cân bằng');
+    expect(formatSettingDisplay('smartAutoBalance', 'collage-first')).toBe('Ưu tiên ghép nhiều ảnh');
+    expect(formatSettingDisplay('smartAutoBalance', 'single-first')).toBe('Ưu tiên 1 ảnh lớn');
   });
 
   it('opens TvControlsUi on Mode-First hub with 4 cards and supports tiered handleBack', () => {

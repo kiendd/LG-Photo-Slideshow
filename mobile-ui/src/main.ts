@@ -19,6 +19,7 @@ import type {
   PerformanceMode,
   Settings,
   SlideDurationMode,
+  SmartAutoBalance,
   SortOrder,
   SourceStatus,
   TransitionDurationMode,
@@ -59,6 +60,7 @@ const slideDurationMaxEl = byId<HTMLInputElement>('slideDurationMaxSec');
 const sortOrderEl = byId<HTMLSelectElement>('sortOrder');
 const maxResolutionEl = byId<HTMLSelectElement>('maxResolution');
 const layoutModeEl = byId<HTMLSelectElement>('layoutMode');
+const smartAutoBalanceEl = byId<HTMLSelectElement>('smartAutoBalance');
 const frameUpdateModeEl = byId<HTMLSelectElement>('frameUpdateMode');
 const fitModeEl = byId<HTMLSelectElement>('fitMode');
 const gapSizeEl = byId<HTMLSelectElement>('gapSize');
@@ -186,6 +188,7 @@ function renderForm(): void {
   maxResolutionEl.value = String(settings.maxResolution);
   livePhotoEnabledEl.checked = settings.livePhotoEnabled;
   layoutModeEl.value = settings.layoutMode;
+  smartAutoBalanceEl.value = settings.smartAutoBalance;
   frameUpdateModeEl.value = settings.frameUpdateMode;
   fitModeEl.value = settings.fitMode;
   gapSizeEl.value = settings.gapSize;
@@ -415,6 +418,9 @@ function bindEvents(): void {
   };
   layoutModeEl.onchange = () => {
     void savePatch({ layoutMode: layoutModeEl.value as LayoutMode });
+  };
+  smartAutoBalanceEl.onchange = () => {
+    void savePatch({ smartAutoBalance: smartAutoBalanceEl.value as SmartAutoBalance });
   };
   frameUpdateModeEl.onchange = () => {
     void savePatch({ frameUpdateMode: frameUpdateModeEl.value as FrameUpdateMode });

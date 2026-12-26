@@ -3,6 +3,7 @@ import {
   DISPLAY_PRESET_ORDER,
   FRAME_UPDATE_MODES,
   KEN_BURNS_MODES,
+  SMART_AUTO_BALANCES,
   TRANSITION_DURATION_MODES,
   detectDisplayPreset,
   getDisplayPresetPatch
@@ -20,6 +21,7 @@ import type {
   PerformanceMode,
   Settings,
   SlideDurationMode,
+  SmartAutoBalance,
   SortOrder,
   TransitionDurationMode,
   TransitionType
@@ -39,6 +41,8 @@ const KEN_BURNS_ORDER: KenBurnsMode[] = KEN_BURNS_MODES.slice() as KenBurnsMode[
 const TRANSITION_DURATION_MODE_ORDER: TransitionDurationMode[] =
   TRANSITION_DURATION_MODES.slice() as TransitionDurationMode[];
 const FRAME_UPDATE_ORDER: FrameUpdateMode[] = FRAME_UPDATE_MODES.slice() as FrameUpdateMode[];
+const SMART_AUTO_BALANCE_ORDER: SmartAutoBalance[] =
+  SMART_AUTO_BALANCES.slice() as SmartAutoBalance[];
 const PERFORMANCE_ORDER: PerformanceMode[] = ['balanced', 'ultra-smooth'];
 const DURATION_MODES: SlideDurationMode[] = ['fixed', 'random'];
 const MUSIC_ORDERS: MusicOrder[] = ['random', 'name-asc'];
@@ -96,6 +100,8 @@ const LABELS: Record<string, string> = {
   'pan-vertical': 'Lia dọc',
   'whole-frame': 'Đổi cả khung',
   'single-cell': 'Đổi từng ô',
+  'collage-first': 'Ưu tiên ghép nhiều ảnh',
+  'single-first': 'Ưu tiên 1 ảnh lớn',
   'name-asc': 'Tên (A→Z)',
   'name-desc': 'Tên (Z→A)',
   'date-asc': 'Ngày chụp (cũ→mới)',
@@ -163,6 +169,13 @@ export function formatSettingDisplay(key: string, value: unknown): string {
   }
   if (key === 'frameUpdateMode') {
     return LABELS[String(value)] ?? 'Đổi cả khung';
+  }
+  if (key === 'smartAutoBalance') {
+    return value === 'collage-first'
+      ? 'Ưu tiên ghép nhiều ảnh'
+      : value === 'single-first'
+        ? 'Ưu tiên 1 ảnh lớn'
+        : 'Cân bằng';
   }
   if (key === 'musicOrder') {
     return value === 'name-asc' ? 'Theo tên bài' : 'Ngẫu nhiên';
@@ -627,6 +640,14 @@ export class TvControlsUi {
     );
     addRow('Bố cục ghép ảnh', formatSettingDisplay('layoutMode', s.layoutMode), () =>
       this.cb.onUpdateSettings({ layoutMode: cycleNextLayout(s.layoutMode) })
+    );
+    addRow(
+      'Cân bằng Smart Auto',
+      formatSettingDisplay('smartAutoBalance', s.smartAutoBalance),
+      () =>
+        this.cb.onUpdateSettings({
+          smartAutoBalance: cycleOptionValue(SMART_AUTO_BALANCE_ORDER, s.smartAutoBalance)
+        })
     );
     addRow(
       'Kiểu đổi ảnh khung ghép',

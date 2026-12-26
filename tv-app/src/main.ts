@@ -33,6 +33,7 @@ function requiresSlideRefetch(prev: Settings, next: Settings): boolean {
     prev.includeSubfolders !== next.includeSubfolders ||
     prev.sortOrder !== next.sortOrder ||
     prev.layoutMode !== next.layoutMode ||
+    prev.smartAutoBalance !== next.smartAutoBalance ||
     prev.maxResolution !== next.maxResolution
   );
 }
