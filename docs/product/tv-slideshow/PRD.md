@@ -5,7 +5,8 @@ type: domain
 domain: tv-slideshow
 parent: product
 status: draft
-updated: 2026-12-24
+updated: 2026-12-26
+source_changes: [2026-12-26-fix-native-pending-frame-livelock]
 ---
 
 # TV Slideshow
@@ -29,6 +30,14 @@ TV Slideshow là ứng dụng trình chiếu ảnh chạy trên TV LG UN7350PTD 
 
 ## Requirements
 
+### REQ-TV-SLIDESHOW-050: Không treo vòng lặp tải khung và tự phục hồi khi khung tiếp theo tải chậm hoặc lỗi
+**Status**: active
+**Statement**: Hệ thống PHẢI giữ yên bộ đếm thời gian ở cuối khung hiện tại (không quay lại từ đầu và không phát sinh yêu cầu chuyển khung lặp vô hạn) trong khi đang chờ tải khung hoặc ô ảnh tiếp theo trên ứng dụng TV gốc, bảo đảm khung ưu tiên chờ hiển thị không bị loại khỏi bộ đệm tải nền, và tự thử lại hoặc bỏ qua khung lỗi kèm thông báo ngắn gọn không che toàn màn hình.
+
+#### Scenario: Khung tiếp theo tải chậm hơn thời lượng slide hoặc tải lỗi
+- **WHEN** slideshow hết thời lượng hiển thị và đang hiển thị *"Đang tải khung tiếp theo..."* nhưng khung tiếp theo tải chậm hơn thời lượng khung hoặc giải mã thất bại
+- **THEN** bộ đếm thời gian giữ ở mức đầy mà không chạy lại trên cùng slide, khung ưu tiên không bị xoá mất khỏi hàng đợi tải nền, và nếu tải/giải mã thất bại thì ứng dụng tự chuyển sang khung hợp lệ tiếp theo (hoặc hiển thị thông báo lỗi ngắn và thử lại sau vài giây nếu không có khung thay thế)
+
 ## Behavior Details
 
 Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-system` và sẽ được hợp nhất khi đóng thay đổi.
@@ -49,6 +58,7 @@ Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-s
 
 | Requirement | Code | Tests |
 |---|---|---|
+| REQ-TV-SLIDESHOW-050 | tv-native/src/models.hpp, tv-native/src/models.cpp, tv-native/src/image_loader.hpp, tv-native/src/image_loader.cpp, tv-native/src/main.cpp | tv-native/tests/core_tests.cpp |
 
 ## Open Questions
 
@@ -59,3 +69,4 @@ Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-s
 | Date | Change | Summary |
 |---|---|---|
 | 2026-12-24 | initial-slideshow-system | Khởi tạo khung PRD domain TV Slideshow (draft) |
+| 2026-12-26 | fix-native-pending-frame-livelock | Ngăn vòng lặp bộ đếm thời gian khi chờ tải khung và tự phục hồi khi tải/giải mã lỗi trên ứng dụng TV gốc (REQ-TV-SLIDESHOW-050) |

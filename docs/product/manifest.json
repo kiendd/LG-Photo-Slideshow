@@ -47,9 +47,16 @@
       "parent": "product",
       "status": "draft",
       "title": "TV Slideshow",
-      "updated": "2026-12-24",
+      "updated": "2026-12-26",
       "implements": [],
-      "requirements": []
+      "requirements": [
+        {
+          "id": "REQ-TV-SLIDESHOW-050",
+          "title": "Không treo vòng lặp tải khung và tự phục hồi khi khung tiếp theo tải chậm hoặc lỗi",
+          "status": "active",
+          "scenarios": 1
+        }
+      ]
     }
   ],
   "changes": {
@@ -57,16 +64,6 @@
       {
         "slug": "compact-split-overlay",
         "title": "Tách riêng đồng hồ và dòng thông tin ảnh sát hai góc dưới màn hình TV",
-        "status": "implemented",
-        "tasks_total": 1,
-        "tasks_done": 1,
-        "domains": [
-          "tv-slideshow"
-        ]
-      },
-      {
-        "slug": "fix-native-pending-frame-livelock",
-        "title": "Fix native pending frame livelock",
         "status": "implemented",
         "tasks_total": 1,
         "tasks_done": 1,
@@ -245,6 +242,12 @@
         ]
       }
     ],
-    "archived": []
+    "archived": [
+      {
+        "slug": "fix-native-pending-frame-livelock",
+        "archived": "2026-12-26",
+        "path": "docs/changes/archive/2026-12-26-fix-native-pending-frame-livelock"
+      }
+    ]
   }
 }
