@@ -87,6 +87,15 @@ struct Settings {
   OverlaySettings overlay;
 };
 
+struct FocalPoint {
+  float x = 0.5f;
+  float y = 0.5f;
+  float topY = 0.5f;
+  float bottomY = 0.5f;
+  bool hasFaces = false;
+  bool valid = false;
+};
+
 struct PhotoItem {
   std::string id;
   std::string filename;
@@ -97,6 +106,7 @@ struct PhotoItem {
   std::string location;
   bool hasLivePhoto = false;
   float liveDurationSec = 0.0f;
+  FocalPoint focal;
 };
 
 struct SourceStatus {

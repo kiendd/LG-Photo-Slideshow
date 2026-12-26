@@ -12,15 +12,24 @@ add_library(qrcodegen STATIC
 )
 target_include_directories(qrcodegen PUBLIC third_party)
 
+add_library(facedetection STATIC
+  third_party/libfacedetection/facedetectcnn.cpp
+  third_party/libfacedetection/facedetectcnn-data.cpp
+  third_party/libfacedetection/facedetectcnn-model.cpp
+)
+target_include_directories(facedetection PUBLIC third_party/libfacedetection)
+target_compile_options(facedetection PRIVATE -O2)
+
 add_library(slideshow_core STATIC
   src/models.cpp
   src/settings_panel.cpp
   src/config_store.cpp
   src/net.cpp
+  src/focal_analyzer.cpp
 )
-target_include_directories(slideshow_core PUBLIC src third_party)
+target_include_directories(slideshow_core PUBLIC src third_party third_party/libfacedetection)
 find_package(Threads REQUIRED)
-target_link_libraries(slideshow_core PUBLIC qrcodegen Threads::Threads)
+target_link_libraries(slideshow_core PUBLIC qrcodegen facedetection Threads::Threads)
 
 enable_testing()
 add_executable(core_tests tests/core_tests.cpp)

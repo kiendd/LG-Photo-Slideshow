@@ -349,6 +349,19 @@ SlidesResponse parseSlidesJson(const std::string& jsonText) {
                 p.liveDurationSec = lp["durationSec"].get<float>();
               }
             }
+            if (pj.contains("focal") && pj["focal"].is_object()) {
+              const auto& fc = pj["focal"];
+              if (fc.contains("x") && fc["x"].is_number() &&
+                  fc.contains("y") && fc["y"].is_number()) {
+                p.focal.x = clampFloat(fc["x"].get<float>(), 0.0f, 1.0f);
+                p.focal.y = clampFloat(fc["y"].get<float>(), 0.0f, 1.0f);
+                p.focal.topY = p.focal.y;
+                p.focal.bottomY = p.focal.y;
+                p.focal.hasFaces = fc.contains("source") && fc["source"].is_string() &&
+                                   fc["source"].get<std::string>() == "face";
+                p.focal.valid = true;
+              }
+            }
             f.photos.push_back(std::move(p));
           }
         }

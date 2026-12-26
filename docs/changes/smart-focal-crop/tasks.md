@@ -18,7 +18,7 @@ change: smart-focal-crop
 
 ## 2. Ứng dụng TV Gốc (`tv-native/`) Face CNN, Saliency & GPU UV Framing
 
-- [ ] 2.1 Nhúng `libfacedetection` (BSD-3), cài đặt `focal_analyzer.{hpp,cpp}` (`analyzeFocalPoint`, `computeSaliencyFocalPoint`, `computeFillCropUv`), mở rộng `models.{hpp,cpp}` và `CMakeLists.txt` — verify: `cmake -S tv-native -B tv-native/build-mac -DBUILD_TV_APP=ON && cmake --build tv-native/build-mac --target core_tests && ctest --test-dir tv-native/build-mac --output-on-failure`
+- [x] 2.1 Nhúng `libfacedetection` (BSD-3), cài đặt `focal_analyzer.{hpp,cpp}` (`analyzeFocalPoint`, `computeSaliencyFocalPoint`, `computeFillCropUv`), mở rộng `models.{hpp,cpp}` và `CMakeLists.txt` — verify: `cmake -S tv-native -B tv-native/build-mac -DBUILD_TV_APP=ON && cmake --build tv-native/build-mac --target core_tests && ctest --test-dir tv-native/build-mac --output-on-failure`
   - Requirements: REQ-TV-SLIDESHOW-047, REQ-TV-SLIDESHOW-048
   - Files: create `tv-native/third_party/libfacedetection/facedetectcnn.h`, create `tv-native/third_party/libfacedetection/facedetectcnn.cpp`, create `tv-native/third_party/libfacedetection/facedetectcnn-data.cpp`, create `tv-native/third_party/libfacedetection/facedetectcnn-model.cpp`, create `tv-native/src/focal_analyzer.hpp`, create `tv-native/src/focal_analyzer.cpp`, modify `tv-native/src/models.hpp`, modify `tv-native/src/models.cpp`, modify `tv-native/CMakeLists.txt`, modify `tv-native/tests/core_tests.cpp`
   - Steps: tải 4 tệp BSD-3 `libfacedetection` → viết test đỏ trong `core_tests.cpp` cho `computeFillCropUv` (ảnh dọc có mặt ở nửa dưới, headroom, crop ngang), saliency fallback, gọi `analyzeFocalPoint` và parse `focal` JSON → chạy thấy fail → cài đặt tối thiểu → chạy xanh → commit

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "config_store.hpp"
+#include "focal_analyzer.hpp"
 #include "models.hpp"
 #include "net.hpp"
 #include "qrcodegen.h"
@@ -826,6 +827,74 @@ void testRandomEffectsAndSwapPlanner() {
   assert(hasSwap && hasDurMode && hasNotice);
 }
 
+void testSmartFocalCrop() {
+  // Portrait 3:4 beach photo (face in lower half y=0.66) on 16:9 TV frame
+  lgs::FocalPoint beachFace{0.52f, 0.66f, 0.60f, 0.72f, true, true};
+  auto uvBeach = lgs::computeFillCropUv(1536, 2048, 1920.0f, 1080.0f, beachFace);
+  const float cropH = (1536.0f / 2048.0f) / (1920.0f / 1080.0f);  // ~0.422
+  assert(approx(uvBeach.v1 - uvBeach.v0, cropH, 0.005f));
+  assert(uvBeach.v0 > 0.45f);  // shifted down well past centered 0.289
+  assert(uvBeach.v0 <= beachFace.topY - 0.02f);  // headroom protected
+  assert(uvBeach.v1 >= beachFace.bottomY);       // chin/face fully inside crop
+
+  // Close-up face near top clamps safely to v0 = 0
+  lgs::FocalPoint topFace{0.5f, 0.14f, 0.08f, 0.20f, true, true};
+  auto uvTop = lgs::computeFillCropUv(1536, 2048, 1920.0f, 1080.0f, topFace);
+  assert(uvTop.v0 >= 0.0f && approx(uvTop.v0, 0.0f, 0.001f));
+  assert(uvTop.v1 <= 1.0f);
+
+  // Landscape 16:9 photo cropped into narrow portrait pair cell pans horizontally toward focal.x
+  lgs::FocalPoint rightSubj{0.85f, 0.5f, 0.5f, 0.5f, false, true};
+  auto uvHoriz = lgs::computeFillCropUv(1920, 1080, 960.0f, 1080.0f, rightSubj);
+  assert(uvHoriz.u0 > 0.45f && uvHoriz.u1 <= 1.0f);
+
+  // Saliency fallback on uniform vs off-center contrast image
+  std::vector<uint8_t> flat(64 * 64 * 4, 128);
+  auto fFlat = lgs::computeSaliencyFocalPoint(flat.data(), 64, 64);
+  assert(fFlat.valid && !fFlat.hasFaces);
+  assert(approx(fFlat.x, 0.5f, 0.05f) && approx(fFlat.y, 0.5f, 0.05f));
+
+  std::vector<uint8_t> contrast(64 * 64 * 4, 100);
+  for (int y = 42; y < 58; ++y) {
+    for (int x = 36; x < 54; ++x) {
+      size_t idx = (static_cast<size_t>(y) * 64u + static_cast<size_t>(x)) * 4u;
+      uint8_t v = ((x + y) % 2 == 0) ? 240 : 25;
+      contrast[idx + 0] = v;
+      contrast[idx + 1] = static_cast<uint8_t>(v * 0.6f);
+      contrast[idx + 2] = static_cast<uint8_t>(v * 0.4f);
+      contrast[idx + 3] = 255;
+    }
+  }
+  auto fOff = lgs::computeSaliencyFocalPoint(contrast.data(), 64, 64);
+  assert(fOff.x > 0.58f && fOff.y > 0.62f);
+
+  // Smoke test CNN analyzeFocalPoint on synthetic 320x240 RGBA
+  std::vector<uint8_t> synth(320 * 240 * 4, 90);
+  auto fCnn = lgs::analyzeFocalPoint(synth.data(), 320, 240);
+  assert(fCnn.valid);
+  assert(fCnn.x >= 0.0f && fCnn.x <= 1.0f);
+  assert(fCnn.y >= 0.0f && fCnn.y <= 1.0f);
+
+  // parseSlidesJson parses optional focal payload
+  auto slides = lgs::parseSlidesJson(R"({
+    "frames": [{
+      "layout": "single",
+      "cellMaxResolution": 1920,
+      "photos": [{
+        "id": "b1",
+        "filename": "beach.jpg",
+        "width": 1536,
+        "height": 2048,
+        "focal": { "x": 0.52, "y": 0.68, "source": "attention" }
+      }]
+    }]
+  })");
+  assert(slides.frames.size() == 1);
+  assert(slides.frames[0].photos[0].focal.valid);
+  assert(approx(slides.frames[0].photos[0].focal.x, 0.52f, 0.01f));
+  assert(approx(slides.frames[0].photos[0].focal.y, 0.68f, 0.01f));
+}
+
 }  // namespace
 
 int main() {
@@ -839,6 +908,7 @@ int main() {
   testTransitionsMusicAndLslp();
   testFullSettingsFoldersAndPanel();
   testRandomEffectsAndSwapPlanner();
+  testSmartFocalCrop();
   std::cout << "All slideshow_core tests passed!" << std::endl;
   return 0;
 }

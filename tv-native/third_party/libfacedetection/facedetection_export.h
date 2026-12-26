@@ -1,0 +1,3 @@
+#pragma once
+#define FACEDETECTCNN_EXPORT
+#define FACEDETECTION_EXPORT
