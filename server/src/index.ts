@@ -3,6 +3,7 @@ import { createAppServer } from './app.js';
 import { DiskLruCache } from './cache.js';
 import { DEFAULT_DISCOVERY_PORT, DiscoveryServer } from './discovery.js';
 import { SseHub } from './events.js';
+import { FocalAnalyzer } from './focal-analyzer.js';
 import { LocationResolver } from './geocoder.js';
 import { getLanIpv4Addresses } from './network.js';
 import { LivePhotoProcessor } from './live-photo.js';
@@ -63,6 +64,12 @@ async function main(): Promise<void> {
   });
   await locationResolver.load();
 
+  const focalAnalyzer = new FocalAnalyzer({
+    dataDir,
+    yieldMs: 120
+  });
+  await focalAnalyzer.load();
+
   const prewarmer = new CachePrewarmer({
     watcher,
     settingsStore,
@@ -85,6 +92,7 @@ async function main(): Promise<void> {
     sseHub,
     prewarmer,
     locationResolver,
+    focalAnalyzer,
     tvDistDir,
     mobileDistDir
   });
@@ -124,6 +132,7 @@ async function main(): Promise<void> {
   const shutdown = () => {
     console.log('\nShutting down...');
     void discoveryServer.stop();
+    focalAnalyzer.stop();
     locationResolver.stop();
     prewarmer.stop();
     sseHub.closeAll();

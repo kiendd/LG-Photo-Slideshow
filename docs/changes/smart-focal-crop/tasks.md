@@ -6,7 +6,7 @@ change: smart-focal-crop
 
 ## 1. Media Server Focal Analyzer & TV Web `object-position`
 
-- [ ] 1.1 Thêm `FocalPoint` vào `shared/types.ts`, cài đặt `server/src/focal-analyzer.ts` (phân tích nền chỉ đọc + cache `data/focal-cache.json`) và nối vào `server/src/app.ts`, `server/src/index.ts` — verify: `npx vitest run tests/server/focal-analyzer.test.ts`
+- [x] 1.1 Thêm `FocalPoint` vào `shared/types.ts`, cài đặt `server/src/focal-analyzer.ts` (phân tích nền chỉ đọc + cache `data/focal-cache.json`) và nối vào `server/src/app.ts`, `server/src/index.ts` — verify: `npx vitest run tests/server/focal-analyzer.test.ts`
   - Requirements: REQ-MEDIA-SERVER-021
   - Files: modify `shared/types.ts`, create `server/src/focal-analyzer.ts`, modify `server/src/app.ts`, modify `server/src/index.ts`, create `tests/server/focal-analyzer.test.ts`
   - Steps: viết test đỏ cho `computeSaliencyFocalPoint`, cache bền vững & vô hiệu hoá theo `mtimeMs`, không chặn `/api/slides` → chạy thấy fail → cài đặt tối thiểu → chạy xanh → commit

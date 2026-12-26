@@ -13,6 +13,7 @@ import type {
   SourceStatus
 } from '../../shared/types.js';
 import type { SseHub } from './events.js';
+import type { FocalAnalyzer } from './focal-analyzer.js';
 import type { LocationResolver } from './geocoder.js';
 import { planSlideFrames } from './layout-planner.js';
 import {
@@ -34,6 +35,7 @@ export interface AppServerDeps {
   sseHub: SseHub;
   prewarmer?: CachePrewarmer;
   locationResolver?: LocationResolver;
+  focalAnalyzer?: FocalAnalyzer;
   tvDistDir: string;
   mobileDistDir: string;
   publicBaseUrl?: string;
@@ -152,13 +154,18 @@ export function createAppServer(deps: AppServerDeps): Server {
     sseHub,
     prewarmer,
     locationResolver,
+    focalAnalyzer,
     tvDistDir,
     mobileDistDir
   } = deps;
 
   const enrichPhotos = (photos: PhotoItem[]): PhotoItem[] => {
-    if (!locationResolver) return photos;
-    return photos.map((p) => locationResolver.enrichPhoto(p));
+    const snap = watcher.getSnapshot();
+    const photoRoot = snap.photoRoot || '';
+    return photos.map((raw) => {
+      const withLoc = locationResolver ? locationResolver.enrichPhoto(raw) : raw;
+      return focalAnalyzer ? focalAnalyzer.enrichPhoto(withLoc, photoRoot) : withLoc;
+    });
   };
 
   const buildStatusPayload = (): SourceStatus => {
@@ -209,6 +216,7 @@ export function createAppServer(deps: AppServerDeps): Server {
       deviceId,
       snapshot.updatedAt,
       locationResolver ? locationResolver.getRevision() : 0,
+      focalAnalyzer ? focalAnalyzer.getRevision() : 0,
       JSON.stringify(settings.folders),
       settings.includeSubfolders ? '1' : '0',
       settings.sortOrder,

@@ -116,6 +116,12 @@ export interface Settings {
   maxResolution: MaxResolution;
 }
 
+export interface FocalPoint {
+  x: number;
+  y: number;
+  source?: 'face' | 'attention';
+}
+
 export interface PhotoItem {
   id: string;
   relPath: string;
@@ -129,6 +135,7 @@ export interface PhotoItem {
   takenAt?: string;
   gps?: GpsCoords;
   location?: string;
+  focal?: FocalPoint;
   livePhoto?: LivePhotoMeta;
   mtimeMs: number;
   sizeBytes: number;
