@@ -53,6 +53,13 @@ class ImageLoader {
                     FitMode fitMode,
                     bool highPriority);
 
+  void requestSingleCell(const std::string& key,
+                         const std::string& baseUrl,
+                         const PhotoItem& photo,
+                         int cellMaxRes,
+                         FitMode fitMode,
+                         bool highPriority);
+
   std::shared_ptr<DecodedFrame> popCompleted(const std::string& key);
   bool hasCompleted(const std::string& key) const;
   void clearQueue();

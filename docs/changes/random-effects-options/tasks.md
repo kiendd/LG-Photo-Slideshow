@@ -35,7 +35,7 @@ change: random-effects-options
   - Files: modify `tv-native/src/models.hpp`, modify `tv-native/src/models.cpp`, modify `tv-native/src/settings_panel.hpp`, modify `tv-native/src/settings_panel.cpp`, modify `tv-native/tests/core_tests.cpp`
   - Steps: viết test đỏ trong `core_tests.cpp` cho parse/serialize tương thích ngược, bộ chọn không lặp, `CollageSwapPlanner` và `SettingsPanelState` (lưới 17 ô bắt đầu bằng *Ngẫu nhiên* & *Ngẫu nhiên êm dịu*, các dòng mới, dòng cảnh báo *Siêu mượt*) → chạy thấy fail → cài đặt tối thiểu → chạy xanh → commit
 
-- [ ] 3.2 Cài đặt 6 hướng Ken Burns, chuyển cảnh GPU theo 1 ô (`GlRenderer::commitCellSwap`), tải nền 1 ô ảnh, vẽ lưới 17 hiệu ứng và nối luồng chính `main.cpp` — verify: `npm run build:sim && ctest --test-dir tv-native/build-mac --output-on-failure`
+- [x] 3.2 Cài đặt 6 hướng Ken Burns, chuyển cảnh GPU theo 1 ô (`GlRenderer::commitCellSwap`), tải nền 1 ô ảnh, vẽ lưới 17 hiệu ứng và nối luồng chính `main.cpp` — verify: `npm run build:sim && ctest --test-dir tv-native/build-mac --output-on-failure`
   - Requirements: REQ-TV-SLIDESHOW-043, REQ-TV-SLIDESHOW-044, REQ-TV-SLIDESHOW-045, REQ-TV-SLIDESHOW-046
   - Files: modify `tv-native/src/image_loader.hpp`, modify `tv-native/src/image_loader.cpp`, modify `tv-native/src/gl_renderer.hpp`, modify `tv-native/src/gl_renderer.cpp`, modify `tv-native/src/text_renderer.cpp`, modify `tv-native/src/main.cpp`
   - Steps: bổ sung tải đơn ô trong `ImageLoader` → cài đặt `commitCellSwap` bằng cặp FBO sẵn có kết hợp `glScissor` và 6 hướng Ken Burns an toàn Fill trong `GlRenderer` → vẽ lưới 4×5 (17 ô) và dòng ghi chú màu hổ phách trong `TextRenderer` → nối `CollageSwapPlanner` + `FrameHistory` vào `main.cpp` → build simulator và chạy `ctest` xanh → commit

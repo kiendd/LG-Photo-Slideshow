@@ -351,6 +351,8 @@ void GlRenderer::setViewport(int screenW, int screenH) {
 }
 
 void GlRenderer::shutdown() {
+  destroyTextureCell(swappingPrevCell_);
+  swappingCellIndex_ = -1;
   destroyGpuFrame(current_);
   destroyGpuFrame(previous_);
   hasCurrent_ = false;
@@ -415,17 +417,26 @@ void GlRenderer::releaseCellLive(TextureCell& cell) {
   cell.liveLastFrame = -1;
 }
 
+void GlRenderer::destroyTextureCell(TextureCell& cell) {
+  releaseCellLive(cell);
+  if (cell.mainTex) {
+    glDeleteTextures(1, &cell.mainTex);
+    cell.mainTex = 0;
+  }
+  if (cell.blurTex) {
+    glDeleteTextures(1, &cell.blurTex);
+    cell.blurTex = 0;
+  }
+  cell.mainW = 0;
+  cell.mainH = 0;
+  cell.blurW = 0;
+  cell.blurH = 0;
+  cell.kbElapsedSec = 0.0f;
+}
+
 void GlRenderer::destroyGpuFrame(GpuFrame& f) {
   for (auto& cell : f.cells) {
-    releaseCellLive(cell);
-    if (cell.mainTex) {
-      glDeleteTextures(1, &cell.mainTex);
-      cell.mainTex = 0;
-    }
-    if (cell.blurTex) {
-      glDeleteTextures(1, &cell.blurTex);
-      cell.blurTex = 0;
-    }
+    destroyTextureCell(cell);
   }
   f.cells.clear();
 }
@@ -434,15 +445,20 @@ void GlRenderer::commitFrame(const std::shared_ptr<DecodedFrame>& decoded,
                              const Settings& settings,
                              float frameDurationSec,
                              TransitionType resolvedTransition,
+                             float resolvedTransDurationSec,
+                             const std::vector<int>& cellKbVariants,
                              bool immediate) {
   if (!decoded) return;
+
+  destroyTextureCell(swappingPrevCell_);
+  swappingCellIndex_ = -1;
 
   GpuFrame next;
   next.layout = decoded->frame.layout;
   next.fitMode = decoded->fitMode;
   next.gapPx = static_cast<float>(gapSizeToPx(settings.gapSize));
   bool ultraSmooth = settings.performanceMode == PerformanceMode::UltraSmooth;
-  next.kenBurns = ultraSmooth ? false : settings.kenBurns;
+  next.kenBurns = ultraSmooth ? false : (settings.kenBurns && settings.kenBurnsMode != KenBurnsMode::Off);
   next.kenBurnsDurationSec = std::max(4.0f, frameDurationSec + 2.0f);
   next.kbElapsedSec = 0.0f;
 
@@ -459,7 +475,10 @@ void GlRenderer::commitFrame(const std::shared_ptr<DecodedFrame>& decoded,
       tc.blurW = src.blur.width;
       tc.blurH = src.blur.height;
     }
-    tc.kbVariant = static_cast<int>(i % 2);
+    tc.kbVariant = (i < cellKbVariants.size() && cellKbVariants[i] >= 0)
+                       ? cellKbVariants[i]
+                       : static_cast<int>(i % 6);
+    tc.kbElapsedSec = 0.0f;
     next.cells.push_back(tc);
   }
   if (next.cells.empty()) {
@@ -472,8 +491,8 @@ void GlRenderer::commitFrame(const std::shared_ptr<DecodedFrame>& decoded,
                                                                       : TransitionType::Fade)
                          : resolvedTransition;
 
-  bool animate = hasCurrent_ && !immediate && t != TransitionType::Cut &&
-                 settings.transitionDurationSec > 0.05f;
+  float clampedDur = std::max(0.5f, std::min(2.0f, resolvedTransDurationSec));
+  bool animate = hasCurrent_ && !immediate && t != TransitionType::Cut && clampedDur > 0.05f;
   if (!animate) {
     destroyGpuFrame(previous_);
     destroyGpuFrame(current_);
@@ -494,7 +513,62 @@ void GlRenderer::commitFrame(const std::shared_ptr<DecodedFrame>& decoded,
   transitioning_ = true;
   activeTransition_ = t;
   transitionElapsedSec_ = 0.0f;
-  transitionDurationSec_ = std::max(0.5f, std::min(2.0f, settings.transitionDurationSec));
+  transitionDurationSec_ = clampedDur;
+}
+
+void GlRenderer::commitCellSwap(size_t cellIdx,
+                                const DecodedCell& newCell,
+                                const Settings& settings,
+                                float frameDurationSec,
+                                TransitionType resolvedTransition,
+                                float resolvedTransDurationSec,
+                                int kbVariant,
+                                bool immediate) {
+  if (!hasCurrent_ || cellIdx >= current_.cells.size() || !newCell.main.valid()) return;
+
+  destroyTextureCell(swappingPrevCell_);
+  destroyGpuFrame(previous_);
+  hasPrevious_ = false;
+
+  swappingPrevCell_ = current_.cells[cellIdx];
+  TextureCell replacement;
+  replacement.photoId = newCell.photoId;
+  replacement.mainTex = uploadTexture(newCell.main);
+  replacement.mainW = newCell.main.width;
+  replacement.mainH = newCell.main.height;
+  if (newCell.blur.valid()) {
+    replacement.blurTex = uploadTexture(newCell.blur);
+    replacement.blurW = newCell.blur.width;
+    replacement.blurH = newCell.blur.height;
+  }
+  replacement.kbVariant = kbVariant >= 0 ? kbVariant : static_cast<int>(cellIdx % 6);
+  replacement.kbElapsedSec = 0.0f;
+  current_.cells[cellIdx] = replacement;
+
+  bool ultraSmooth = settings.performanceMode == PerformanceMode::UltraSmooth;
+  current_.kenBurns =
+      ultraSmooth ? false : (settings.kenBurns && settings.kenBurnsMode != KenBurnsMode::Off);
+  current_.kenBurnsDurationSec = std::max(4.0f, frameDurationSec + 2.0f);
+
+  TransitionType t = ultraSmooth
+                         ? (resolvedTransition == TransitionType::Cut ? TransitionType::Cut
+                                                                      : TransitionType::Fade)
+                         : resolvedTransition;
+  float clampedDur = std::max(0.5f, std::min(2.0f, resolvedTransDurationSec));
+  bool animate = !immediate && t != TransitionType::Cut && clampedDur > 0.05f && fboReady_ && transProgram_;
+  if (!animate) {
+    destroyTextureCell(swappingPrevCell_);
+    swappingCellIndex_ = -1;
+    transitioning_ = false;
+    transitionElapsedSec_ = 0.0f;
+    return;
+  }
+
+  swappingCellIndex_ = static_cast<int>(cellIdx);
+  transitioning_ = true;
+  activeTransition_ = t;
+  transitionElapsedSec_ = 0.0f;
+  transitionDurationSec_ = clampedDur;
 }
 
 void GlRenderer::attachLiveClip(size_t cellIdx, const std::shared_ptr<DecodedLiveClip>& clip) {
@@ -512,7 +586,8 @@ void GlRenderer::applyLiveSettings(const Settings& settings, float frameDuration
   current_.fitMode = settings.fitMode;
   current_.gapPx = static_cast<float>(gapSizeToPx(settings.gapSize));
   bool ultraSmooth = settings.performanceMode == PerformanceMode::UltraSmooth;
-  current_.kenBurns = ultraSmooth ? false : settings.kenBurns;
+  current_.kenBurns =
+      ultraSmooth ? false : (settings.kenBurns && settings.kenBurnsMode != KenBurnsMode::Off);
   current_.kenBurnsDurationSec = std::max(4.0f, frameDurationSec + 2.0f);
   if (!settings.livePhotoEnabled) {
     for (auto& cell : current_.cells) {
@@ -539,6 +614,8 @@ void GlRenderer::update(float dtSec, bool paused) {
       transitionElapsedSec_ = transitionDurationSec_;
       destroyGpuFrame(previous_);
       hasPrevious_ = false;
+      destroyTextureCell(swappingPrevCell_);
+      swappingCellIndex_ = -1;
     }
     return;
   }
@@ -562,9 +639,12 @@ void GlRenderer::update(float dtSec, bool paused) {
     }
   }
 
-  // Advance Ken Burns once transition completes (hold gently while Live Photo plays)
+  // Advance Ken Burns per cell once transition completes (hold gently while Live Photo plays)
   if (!anyLivePlaying && current_.kenBurns) {
     current_.kbElapsedSec = std::min(current_.kenBurnsDurationSec, current_.kbElapsedSec + dtSec);
+    for (auto& cell : current_.cells) {
+      cell.kbElapsedSec = std::min(current_.kenBurnsDurationSec, cell.kbElapsedSec + dtSec);
+    }
   }
 }
 
@@ -634,6 +714,115 @@ void GlRenderer::drawTexturedQuad(GLuint tex,
   glDisableVertexAttribArray(static_cast<GLuint>(texLocUv_));
 }
 
+void GlRenderer::renderCellQuad(const TextureCell& cell,
+                                const Rect& cellRect,
+                                FitMode fitMode,
+                                bool kenBurns,
+                                float kbDurationSec,
+                                float alpha,
+                                float vpW,
+                                float vpH) {
+  auto drawQuadVp = [&](GLuint tex, float x, float y, float w, float h,
+                        float u0, float v0, float u1, float v1) {
+    if (!texProgram_ || !tex || w <= 0.0f || h <= 0.0f) return;
+    const float verts[] = {x, y, x + w, y, x, y + h, x + w, y + h};
+    const float uvs[] = {u0, v0, u1, v0, u0, v1, u1, v1};
+    glUseProgram(texProgram_);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glUniform1i(texLocSampler_, 0);
+    glUniform2f(texLocViewport_, vpW, vpH);
+    glUniform4f(texLocColor_, 1.0f, 1.0f, 1.0f, alpha);
+    glUniform1f(texLocIsMask_, 0.0f);
+    glEnableVertexAttribArray(static_cast<GLuint>(texLocPos_));
+    glEnableVertexAttribArray(static_cast<GLuint>(texLocUv_));
+    glVertexAttribPointer(static_cast<GLuint>(texLocPos_), 2, GL_FLOAT, GL_FALSE, 0, verts);
+    glVertexAttribPointer(static_cast<GLuint>(texLocUv_), 2, GL_FLOAT, GL_FALSE, 0, uvs);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glDisableVertexAttribArray(static_cast<GLuint>(texLocPos_));
+    glDisableVertexAttribArray(static_cast<GLuint>(texLocUv_));
+  };
+
+  if (fitMode == FitMode::FitBlur && cell.blurTex) {
+    float cellAr = cellRect.w / std::max(1.0f, cellRect.h);
+    float imgAr = static_cast<float>(cell.blurW) / std::max(1.0f, static_cast<float>(cell.blurH));
+    float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
+    if (imgAr > cellAr) {
+      float crop = cellAr / imgAr;
+      u0 = (1.0f - crop) * 0.5f;
+      u1 = 1.0f - u0;
+    } else {
+      float crop = imgAr / cellAr;
+      v0 = (1.0f - crop) * 0.5f;
+      v1 = 1.0f - v0;
+    }
+    drawQuadVp(cell.blurTex, cellRect.x, cellRect.y, cellRect.w, cellRect.h, u0, v0, u1, v1);
+  }
+
+  const bool playingLive = (cell.liveTex != 0 && !cell.liveFinished);
+  const GLuint fgTex = playingLive ? cell.liveTex : cell.mainTex;
+  const int fgW = playingLive ? cell.liveW : cell.mainW;
+  const int fgH = playingLive ? cell.liveH : cell.mainH;
+
+  float kbScale = 1.0f;
+  float kbPanX = 0.0f;
+  float kbPanY = 0.0f;
+  if (!playingLive && kenBurns && kbDurationSec > 0.0f) {
+    float p = easeInOutCubic(std::max(0.0f, std::min(1.0f, cell.kbElapsedSec / kbDurationSec)));
+    const int v = ((cell.kbVariant % 6) + 6) % 6;
+    if (fitMode == FitMode::Fill) {
+      // Overscan >= 1.08 guarantees zero exposed black edges across all 6 motion directions
+      switch (v) {
+        case 0: kbScale = 1.08f + 0.10f * p; break;
+        case 1: kbScale = 1.18f - 0.10f * p; break;
+        case 2: kbScale = 1.14f; kbPanX = (-0.028f + 0.056f * p) * cellRect.w; break;
+        case 3: kbScale = 1.14f; kbPanX = (0.028f - 0.056f * p) * cellRect.w; break;
+        case 4: kbScale = 1.14f; kbPanY = (-0.026f + 0.052f * p) * cellRect.h; break;
+        case 5: kbScale = 1.14f; kbPanY = (0.026f - 0.052f * p) * cellRect.h; break;
+      }
+    } else {
+      switch (v) {
+        case 0: kbScale = 1.00f + 0.08f * p; break;
+        case 1: kbScale = 1.08f - 0.08f * p; break;
+        case 2: kbScale = 1.06f; kbPanX = (-0.018f + 0.036f * p) * cellRect.w; break;
+        case 3: kbScale = 1.06f; kbPanX = (0.018f - 0.036f * p) * cellRect.w; break;
+        case 4: kbScale = 1.06f; kbPanY = (-0.018f + 0.036f * p) * cellRect.h; break;
+        case 5: kbScale = 1.06f; kbPanY = (0.018f - 0.036f * p) * cellRect.h; break;
+      }
+    }
+  }
+
+  float cellAr = cellRect.w / std::max(1.0f, cellRect.h);
+  float imgAr = static_cast<float>(fgW) / std::max(1.0f, static_cast<float>(fgH));
+  float dw = cellRect.w;
+  float dh = cellRect.h;
+  float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
+
+  if (fitMode == FitMode::Fill) {
+    if (imgAr > cellAr) {
+      float crop = cellAr / imgAr;
+      u0 = (1.0f - crop) * 0.5f;
+      u1 = 1.0f - u0;
+    } else {
+      float crop = imgAr / cellAr;
+      v0 = (1.0f - crop) * 0.5f;
+      v1 = 1.0f - v0;
+    }
+  } else {
+    if (imgAr > cellAr) {
+      dh = cellRect.w / imgAr;
+    } else {
+      dw = cellRect.h * imgAr;
+    }
+  }
+
+  float scaledW = dw * kbScale;
+  float scaledH = dh * kbScale;
+  float dx = cellRect.x + (cellRect.w - scaledW) * 0.5f + kbPanX;
+  float dy = cellRect.y + (cellRect.h - scaledH) * 0.5f + kbPanY;
+  drawQuadVp(fgTex, dx, dy, scaledW, scaledH, u0, v0, u1, v1);
+}
+
 void GlRenderer::renderGpuFrame(const GpuFrame& f, float offsetX, float scale, float alpha) {
   if (f.cells.empty() || alpha <= 0.001f) return;
   const auto rects = computeCellRects(f.layout, static_cast<float>(screenW_),
@@ -659,96 +848,96 @@ void GlRenderer::renderGpuFrame(const GpuFrame& f, float offsetX, float scale, f
   const size_t count = std::min(rects.size(), f.cells.size());
   for (size_t i = 0; i < count; ++i) {
     const Rect cellRect = xform(rects[i]);
-    const auto& cell = f.cells[i];
-
     int sx = static_cast<int>(std::floor(cellRect.x));
     int sy = static_cast<int>(std::floor(sh - (cellRect.y + cellRect.h)));
     int swi = static_cast<int>(std::ceil(cellRect.w));
     int shi = static_cast<int>(std::ceil(cellRect.h));
     if (swi <= 0 || shi <= 0) continue;
     glScissor(sx, sy, swi, shi);
-
-    if (f.fitMode == FitMode::FitBlur && cell.blurTex) {
-      float cellAr = cellRect.w / std::max(1.0f, cellRect.h);
-      float imgAr = static_cast<float>(cell.blurW) / std::max(1.0f, static_cast<float>(cell.blurH));
-      float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
-      if (imgAr > cellAr) {
-        float crop = cellAr / imgAr;
-        u0 = (1.0f - crop) * 0.5f;
-        u1 = 1.0f - u0;
-      } else {
-        float crop = imgAr / cellAr;
-        v0 = (1.0f - crop) * 0.5f;
-        v1 = 1.0f - v0;
-      }
-      drawTexturedQuad(cell.blurTex, cellRect.x, cellRect.y, cellRect.w, cellRect.h,
-                       u0, v0, u1, v1, alpha);
-    }
-
-    const bool playingLive = (cell.liveTex != 0 && !cell.liveFinished);
-    const GLuint fgTex = playingLive ? cell.liveTex : cell.mainTex;
-    const int fgW = playingLive ? cell.liveW : cell.mainW;
-    const int fgH = playingLive ? cell.liveH : cell.mainH;
-
-    float kbScale = 1.0f;
-    float kbPanX = 0.0f;
-    float kbPanY = 0.0f;
-    if (!playingLive && f.kenBurns && f.kenBurnsDurationSec > 0.0f) {
-      float p = easeInOutCubic(f.kbElapsedSec / f.kenBurnsDurationSec);
-      if (f.fitMode == FitMode::Fill) {
-        // Overscan >= 1.06 guarantees zero exposed black edges during pan
-        if (cell.kbVariant == 0) {
-          kbScale = 1.06f + 0.09f * p;
-          kbPanX = -0.014f * p * cellRect.w;
-          kbPanY = -0.008f * p * cellRect.h;
-        } else {
-          kbScale = 1.15f - 0.09f * p;
-          kbPanX = (0.014f * (1.0f - p)) * cellRect.w;
-          kbPanY = (-0.008f + 0.016f * p) * cellRect.h;
-        }
-      } else {
-        if (cell.kbVariant == 0) {
-          kbScale = 1.0f + 0.08f * p;
-          kbPanX = -0.012f * p * cellRect.w;
-          kbPanY = -0.008f * p * cellRect.h;
-        } else {
-          kbScale = 1.08f - 0.08f * p;
-          kbPanX = (0.012f * (1.0f - p)) * cellRect.w;
-          kbPanY = (-0.008f + 0.016f * p) * cellRect.h;
-        }
-      }
-    }
-
-    float cellAr = cellRect.w / std::max(1.0f, cellRect.h);
-    float imgAr = static_cast<float>(fgW) / std::max(1.0f, static_cast<float>(fgH));
-    float dw = cellRect.w;
-    float dh = cellRect.h;
-    float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
-
-    if (f.fitMode == FitMode::Fill) {
-      if (imgAr > cellAr) {
-        float crop = cellAr / imgAr;
-        u0 = (1.0f - crop) * 0.5f;
-        u1 = 1.0f - u0;
-      } else {
-        float crop = imgAr / cellAr;
-        v0 = (1.0f - crop) * 0.5f;
-        v1 = 1.0f - v0;
-      }
-    } else {
-      if (imgAr > cellAr) {
-        dh = cellRect.w / imgAr;
-      } else {
-        dw = cellRect.h * imgAr;
-      }
-    }
-
-    float scaledW = dw * kbScale;
-    float scaledH = dh * kbScale;
-    float dx = cellRect.x + (cellRect.w - scaledW) * 0.5f + kbPanX;
-    float dy = cellRect.y + (cellRect.h - scaledH) * 0.5f + kbPanY;
-    drawTexturedQuad(fgTex, dx, dy, scaledW, scaledH, u0, v0, u1, v1, alpha);
+    renderCellQuad(f.cells[i], cellRect, f.fitMode, f.kenBurns, f.kenBurnsDurationSec, alpha, sw, sh);
   }
+  glDisable(GL_SCISSOR_TEST);
+}
+
+void GlRenderer::renderCellSwapShader(float progress, const Rect& cellRect) {
+  const float sw = static_cast<float>(screenW_);
+  const float sh = static_cast<float>(screenH_);
+  const Rect local{0.0f, 0.0f, cellRect.w, cellRect.h};
+
+  // Render outgoing single cell into prevFbo_ using cell-local viewport
+  glBindFramebuffer(GL_FRAMEBUFFER, prevFbo_);
+  glViewport(0, 0, screenW_, screenH_);
+  glDisable(GL_SCISSOR_TEST);
+  glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+  glClear(GL_COLOR_BUFFER_BIT);
+  renderCellQuad(swappingPrevCell_, local, current_.fitMode, current_.kenBurns,
+                 current_.kenBurnsDurationSec, 1.0f, cellRect.w, cellRect.h);
+
+  // Render incoming single cell into currFbo_ using cell-local viewport
+  glBindFramebuffer(GL_FRAMEBUFFER, currFbo_);
+  glViewport(0, 0, screenW_, screenH_);
+  glDisable(GL_SCISSOR_TEST);
+  glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+  glClear(GL_COLOR_BUFFER_BIT);
+  renderCellQuad(current_.cells[static_cast<size_t>(swappingCellIndex_)], local,
+                 current_.fitMode, current_.kenBurns, current_.kenBurnsDurationSec, 1.0f,
+                 cellRect.w, cellRect.h);
+
+  // Draw unchanged collage cells directly onto main framebuffer
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glViewport(0, 0, screenW_, screenH_);
+  glDisable(GL_SCISSOR_TEST);
+  glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+  glClear(GL_COLOR_BUFFER_BIT);
+
+  const auto rects = computeCellRects(current_.layout, sw, sh, current_.gapPx);
+  const size_t count = std::min(rects.size(), current_.cells.size());
+  glEnable(GL_SCISSOR_TEST);
+  for (size_t i = 0; i < count; ++i) {
+    if (static_cast<int>(i) == swappingCellIndex_) continue;
+    const Rect r = rects[i];
+    int sx = static_cast<int>(std::floor(r.x));
+    int sy = static_cast<int>(std::floor(sh - (r.y + r.h)));
+    int swi = static_cast<int>(std::ceil(r.w));
+    int shi = static_cast<int>(std::ceil(r.h));
+    if (swi <= 0 || shi <= 0) continue;
+    glScissor(sx, sy, swi, shi);
+    renderCellQuad(current_.cells[i], r, current_.fitMode, current_.kenBurns,
+                   current_.kenBurnsDurationSec, 1.0f, sw, sh);
+  }
+
+  // Scissor transProgram_ strictly to swapping cellRect
+  int csx = static_cast<int>(std::floor(cellRect.x));
+  int csy = static_cast<int>(std::floor(sh - (cellRect.y + cellRect.h)));
+  int csw = static_cast<int>(std::ceil(cellRect.w));
+  int csh = static_cast<int>(std::ceil(cellRect.h));
+  glScissor(csx, csy, std::max(1, csw), std::max(1, csh));
+
+  float x0 = (cellRect.x / sw) * 2.0f - 1.0f;
+  float x1 = ((cellRect.x + cellRect.w) / sw) * 2.0f - 1.0f;
+  float y0 = 1.0f - (cellRect.y / sh) * 2.0f;
+  float y1 = 1.0f - ((cellRect.y + cellRect.h) / sh) * 2.0f;
+  const float verts[] = {x0, y0, x1, y0, x0, y1, x1, y1};
+  const float uvs[] = {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f};
+
+  glUseProgram(transProgram_);
+  glActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, prevFboTex_);
+  glUniform1i(transLocPrev_, 0);
+  glActiveTexture(GL_TEXTURE1);
+  glBindTexture(GL_TEXTURE_2D, currFboTex_);
+  glUniform1i(transLocCurr_, 1);
+  glUniform1f(transLocProgress_, progress);
+  glUniform1f(transLocMode_, static_cast<float>(transitionModeIndex(activeTransition_)));
+  glUniform1f(transLocAspect_, cellRect.w / std::max(1.0f, cellRect.h));
+  glEnableVertexAttribArray(static_cast<GLuint>(transLocPos_));
+  glEnableVertexAttribArray(static_cast<GLuint>(transLocUv_));
+  glVertexAttribPointer(static_cast<GLuint>(transLocPos_), 2, GL_FLOAT, GL_FALSE, 0, verts);
+  glVertexAttribPointer(static_cast<GLuint>(transLocUv_), 2, GL_FLOAT, GL_FALSE, 0, uvs);
+  glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+  glDisableVertexAttribArray(static_cast<GLuint>(transLocPos_));
+  glDisableVertexAttribArray(static_cast<GLuint>(transLocUv_));
+  glActiveTexture(GL_TEXTURE0);
   glDisable(GL_SCISSOR_TEST);
 }
 
@@ -812,6 +1001,17 @@ void GlRenderer::render() {
   glClear(GL_COLOR_BUFFER_BIT);
 
   if (!hasCurrent_) return;
+
+  if (transitioning_ && swappingCellIndex_ >= 0 &&
+      static_cast<size_t>(swappingCellIndex_) < current_.cells.size() && fboReady_ && transProgram_) {
+    const auto rects = computeCellRects(current_.layout, static_cast<float>(screenW_),
+                                        static_cast<float>(screenH_), current_.gapPx);
+    if (static_cast<size_t>(swappingCellIndex_) < rects.size()) {
+      float p = easeOutCubic(transitionProgress());
+      renderCellSwapShader(p, rects[static_cast<size_t>(swappingCellIndex_)]);
+      return;
+    }
+  }
 
   if (!transitioning_ || !hasPrevious_) {
     renderGpuFrame(current_, 0.0f, 1.0f, 1.0f);

@@ -749,11 +749,12 @@ void TextRenderer::drawSettingsModal(GlRenderer& gl,
     drawText(gl, "Chọn kiểu chuyển cảnh (bấm OK xác nhận, Back quay lại):",
              cx + padX, bodyY, 0.66f, 0.80f, 0.87f, 0.95f);
     const auto& grid = SettingsPanelState::gridTransitions();
-    const float gTop = bodyY + 52.0f;
-    const float gap = 16.0f;
+    const int gridCount = static_cast<int>(grid.size());
+    const float gTop = bodyY + 46.0f;
+    const float gap = 12.0f;
     const float gw = (bodyW - 3.0f * gap) / 4.0f;
-    const float gh = 116.0f;
-    for (int i = 0; i < 16; ++i) {
+    const float gh = 94.0f;
+    for (int i = 0; i < gridCount; ++i) {
       int r = i / 4;
       int c = i % 4;
       float gx = cx + padX + static_cast<float>(c) * (gw + gap);
@@ -769,9 +770,9 @@ void TextRenderer::drawSettingsModal(GlRenderer& gl,
                        selected ? 0.82f : (focused ? 0.38f : 0.21f),
                        1.0f);
       std::string lbl = (selected ? "✓ " : "") + transitionTypeToLabel(grid[static_cast<size_t>(i)]);
-      lbl = truncateText(lbl, 0.68f, gw - 24.0f);
-      float lw = measureText(lbl, 0.68f);
-      drawText(gl, lbl, gx + (gw - lw) * 0.5f, gy + 42.0f, 0.68f, 0.98f, 0.98f, 0.99f);
+      lbl = truncateText(lbl, 0.62f, gw - 22.0f);
+      float lw = measureText(lbl, 0.62f);
+      drawText(gl, lbl, gx + (gw - lw) * 0.5f, gy + 32.0f, 0.62f, 0.98f, 0.98f, 0.99f);
       outHits.gridCells.push_back({std::to_string(i), lbl, {gx, gy, gw, gh}, selected});
     }
     return;
@@ -795,6 +796,14 @@ void TextRenderer::drawSettingsModal(GlRenderer& gl,
     if (focused) {
       gl.drawSolidRect(cx + padX - 3.0f, ry - 3.0f, rowW + 6.0f, rowH + 6.0f,
                        0.38f, 0.65f, 0.98f, 1.0f);
+    }
+    const bool isPerfNotice = (row.id == "perf_notice");
+    if (isPerfNotice) {
+      gl.drawSolidRect(cx + padX, ry, rowW, rowH, 0.42f, 0.25f, 0.06f, 0.95f);
+      std::string shownLabel = truncateText(row.label, 0.56f, rowW - 44.0f);
+      drawText(gl, shownLabel, cx + padX + 22.0f, ry + 22.0f, 0.56f, 0.99f, 0.88f, 0.52f);
+      outHits.rows.push_back({row.id, row.label, {cx + padX, ry, rowW, rowH}, focused});
+      continue;
     }
     gl.drawSolidRect(cx + padX, ry, rowW, rowH,
                      focused ? 0.14f : 0.09f,

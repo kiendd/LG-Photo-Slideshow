@@ -89,6 +89,19 @@ void ImageLoader::requestFrame(const std::string& key,
   cv_.notify_one();
 }
 
+void ImageLoader::requestSingleCell(const std::string& key,
+                                    const std::string& baseUrl,
+                                    const PhotoItem& photo,
+                                    int cellMaxRes,
+                                    FitMode fitMode,
+                                    bool highPriority) {
+  PlannedFrame single;
+  single.layout = "single";
+  single.cellMaxResolution = cellMaxRes > 0 ? cellMaxRes : 1920;
+  single.photos.push_back(photo);
+  requestFrame(key, baseUrl, single, fitMode, highPriority);
+}
+
 bool ImageLoader::hasCompleted(const std::string& key) const {
   std::lock_guard<std::mutex> lock(mutex_);
   for (const auto& c : completed_) {

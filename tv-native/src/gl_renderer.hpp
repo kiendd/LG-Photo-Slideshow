@@ -26,6 +26,7 @@ struct TextureCell {
   int liveLastFrame = -1;
   bool liveFinished = false;
   int kbVariant = 0;
+  float kbElapsedSec = 0.0f;
 };
 
 struct GpuFrame {
@@ -51,7 +52,18 @@ class GlRenderer {
                    const Settings& settings,
                    float frameDurationSec,
                    TransitionType resolvedTransition,
+                   float resolvedTransDurationSec,
+                   const std::vector<int>& cellKbVariants,
                    bool immediate);
+
+  void commitCellSwap(size_t cellIdx,
+                      const DecodedCell& newCell,
+                      const Settings& settings,
+                      float frameDurationSec,
+                      TransitionType resolvedTransition,
+                      float resolvedTransDurationSec,
+                      int kbVariant,
+                      bool immediate);
 
   void attachLiveClip(size_t cellIdx, const std::shared_ptr<DecodedLiveClip>& clip);
   void applyLiveSettings(const Settings& settings, float frameDurationSec);
@@ -91,9 +103,19 @@ class GlRenderer {
   void releaseCellLive(TextureCell& cell);
   void createTransitionFbos();
   void destroyTransitionFbos();
+  void destroyTextureCell(TextureCell& cell);
   void destroyGpuFrame(GpuFrame& f);
+  void renderCellQuad(const TextureCell& cell,
+                      const Rect& cellRect,
+                      FitMode fitMode,
+                      bool kenBurns,
+                      float kbDurationSec,
+                      float alpha,
+                      float vpW,
+                      float vpH);
   void renderGpuFrame(const GpuFrame& f, float offsetX, float scale, float alpha);
   void renderTransitionShader(float progress);
+  void renderCellSwapShader(float progress, const Rect& cellRect);
 
   int screenW_ = 1920;
   int screenH_ = 1080;
@@ -135,6 +157,9 @@ class GlRenderer {
   TransitionType activeTransition_ = TransitionType::Fade;
   float transitionElapsedSec_ = 0.0f;
   float transitionDurationSec_ = 0.9f;
+
+  int swappingCellIndex_ = -1;
+  TextureCell swappingPrevCell_;
 };
 
 }  // namespace lgs

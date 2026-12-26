@@ -38,15 +38,6 @@ std::string buildFrameKey(const PlannedFrame& f, const Settings& s) {
   return key;
 }
 
-TransitionType pickTransition(TransitionType configured) {
-  if (configured != TransitionType::Random) return configured;
-  const auto& pool = animatedTransitions();
-  if (pool.empty()) return TransitionType::Fade;
-  static thread_local std::mt19937 rng(std::random_device{}());
-  std::uniform_int_distribution<size_t> dist(0, pool.size() - 1);
-  return pool[dist(rng)];
-}
-
 bool hitTest(const Rect& r, float mx, float my) {
   return mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;
 }
@@ -227,6 +218,16 @@ int main(int argc, char* argv[]) {
   bool hasPendingFrame = false;
   bool pendingImmediate = false;
   float pendingWaitSec = 0.0f;
+
+  CollageSwapPlanner swapPlanner;
+  bool hasLastTransition = false;
+  TransitionType lastResolvedTransition = TransitionType::Fade;
+  int lastKbVariant = -1;
+  bool hasPendingSwap = false;
+  std::string pendingSwapKey;
+  size_t pendingSwapCellIdx = 0;
+  PlannedFrame pendingSwapFrame;
+  bool pendingSwapImmediate = false;
 
   SourceStatus sourceStatus;
   std::string toastMsg;
@@ -447,6 +448,7 @@ int main(int argc, char* argv[]) {
   };
 
   auto queueFrameToShow = [&](const PlannedFrame& f, bool immediate) {
+    hasPendingSwap = false;
     std::string key = buildFrameKey(f, settings);
     pendingFrame = f;
     pendingFrameKey = key;
@@ -466,12 +468,42 @@ int main(int argc, char* argv[]) {
 
   auto showNext = [&](bool fromRemote) {
     if (frames.empty()) return;
-    bool immediate = fromRemote && (renderer.isTransitioning() || hasPendingFrame);
+    bool immediate = fromRemote && (renderer.isTransitioning() || hasPendingFrame || hasPendingSwap);
     auto fromHist = history.forward();
     if (fromHist.has_value()) {
+      swapPlanner.reset();
       queueFrameToShow(*fromHist, immediate);
       return;
     }
+
+    if (hasCurrentFrame && currentFrame.photos.size() >= 2 &&
+        settings.frameUpdateMode != FrameUpdateMode::WholeFrame && !serverUrl.empty()) {
+      std::vector<PhotoItem> pool;
+      for (const auto& fr : frames) {
+        for (const auto& p : fr.photos) pool.push_back(p);
+      }
+      auto sw = swapPlanner.planNextStep(
+          currentFrame, pool, settings.frameUpdateMode, settings.layoutMode);
+      if (sw.isSwap && sw.cellIndex >= 0 &&
+          static_cast<size_t>(sw.cellIndex) < currentFrame.photos.size()) {
+        hasPendingFrame = false;
+        size_t cIdx = static_cast<size_t>(sw.cellIndex);
+        const auto& photo = sw.nextFrame.photos[cIdx];
+        int res = sw.nextFrame.cellMaxResolution > 0 ? sw.nextFrame.cellMaxResolution : 1280;
+        pendingSwapKey = "swap|" + photo.id + "|" + std::to_string(res) + "|" +
+                         std::to_string(static_cast<int>(settings.fitMode));
+        pendingSwapCellIdx = cIdx;
+        pendingSwapFrame = sw.nextFrame;
+        pendingSwapImmediate = immediate;
+        hasPendingSwap = true;
+        pendingWaitSec = 0.0f;
+        history.push(sw.nextFrame);
+        loader.requestSingleCell(pendingSwapKey, serverUrl, photo, res, settings.fitMode, true);
+        return;
+      }
+    }
+
+    swapPlanner.reset();
     int nextIdx = frameIndex + 1;
     if (nextIdx >= static_cast<int>(frames.size())) {
       if (settings.sortOrder == "random") {
@@ -489,7 +521,8 @@ int main(int argc, char* argv[]) {
   auto showPrev = [&](bool fromRemote) {
     auto prev = history.back();
     if (!prev.has_value()) return;
-    bool immediate = fromRemote && (renderer.isTransitioning() || hasPendingFrame);
+    swapPlanner.reset();
+    bool immediate = fromRemote && (renderer.isTransitioning() || hasPendingFrame || hasPendingSwap);
     queueFrameToShow(*prev, immediate);
   };
 
@@ -853,6 +886,39 @@ int main(int argc, char* argv[]) {
       }
     }
 
+    // Check if pending single-cell swap finished decoding on background thread
+    if (hasPendingSwap) {
+      auto decoded = loader.popCompleted(pendingSwapKey);
+      if (decoded && !decoded->cells.empty() && pendingSwapCellIdx < currentFrame.photos.size()) {
+        currentFrame = pendingSwapFrame;
+        hasPendingSwap = false;
+        currentFrameDurationSec = static_cast<float>(resolveSlideDurationSec(settings));
+        slideElapsedSec = 0.0f;
+        TransitionType tr = resolveTransitionType(
+            settings.transitionType, lastResolvedTransition, hasLastTransition);
+        lastResolvedTransition = tr;
+        hasLastTransition = true;
+        float trDur = resolveTransitionDurationSec(settings);
+        int kbVar = resolveKenBurnsVariant(settings.kenBurnsMode, lastKbVariant);
+        if (kbVar >= 0) lastKbVariant = kbVar;
+        renderer.commitCellSwap(pendingSwapCellIdx, decoded->cells[0], settings,
+                                currentFrameDurationSec, tr, trDur, kbVar, pendingSwapImmediate);
+
+        if (settings.livePhotoEnabled && !serverUrl.empty() &&
+            pendingSwapCellIdx < currentFrame.photos.size() &&
+            currentFrame.photos[pendingSwapCellIdx].hasLivePhoto) {
+          if (pendingLiveKeys.size() < currentFrame.photos.size()) {
+            pendingLiveKeys.resize(currentFrame.photos.size());
+          }
+          std::string lpKey = pendingSwapKey + "#lp" + std::to_string(pendingSwapCellIdx);
+          pendingLiveKeys[pendingSwapCellIdx] = lpKey;
+          loader.requestLivePhoto(lpKey, serverUrl, currentFrame.photos[pendingSwapCellIdx].id, 720);
+        }
+      } else {
+        pendingWaitSec += dt;
+      }
+    }
+
     // Check if pending frame finished decoding on background thread
     if (hasPendingFrame) {
       auto decoded = loader.popCompleted(pendingFrameKey);
@@ -862,8 +928,20 @@ int main(int argc, char* argv[]) {
         hasPendingFrame = false;
         currentFrameDurationSec = static_cast<float>(resolveSlideDurationSec(settings));
         slideElapsedSec = 0.0f;
-        TransitionType tr = pickTransition(settings.transitionType);
-        renderer.commitFrame(decoded, settings, currentFrameDurationSec, tr, pendingImmediate);
+        TransitionType tr = resolveTransitionType(
+            settings.transitionType, lastResolvedTransition, hasLastTransition);
+        lastResolvedTransition = tr;
+        hasLastTransition = true;
+        float trDur = resolveTransitionDurationSec(settings);
+        std::vector<int> kbVars;
+        kbVars.reserve(decoded->cells.size());
+        for (size_t i = 0; i < decoded->cells.size(); ++i) {
+          int v = resolveKenBurnsVariant(settings.kenBurnsMode, lastKbVariant);
+          if (v >= 0) lastKbVariant = v;
+          kbVars.push_back(v);
+        }
+        renderer.commitFrame(decoded, settings, currentFrameDurationSec, tr, trDur, kbVars,
+                             pendingImmediate);
 
         // Request background Live Photo clips for cells that have paired MOV
         pendingLiveKeys.assign(currentFrame.photos.size(), "");
