@@ -335,22 +335,22 @@ body {
   object-fit: cover;
 }
 
-/* Ken Burns motion */
+/* Ken Burns motion (overscan >= 1.06 guarantees zero exposed black edges on Fill mode) */
 @keyframes kenBurnsA {
   from {
-    transform: scale(1) translate3d(0, 0, 0);
+    transform: scale(1.06) translate3d(0, 0, 0);
   }
   to {
-    transform: scale(1.11) translate3d(-2%, -1.2%, 0);
+    transform: scale(1.14) translate3d(-1.4%, -0.8%, 0);
   }
 }
 
 @keyframes kenBurnsB {
   from {
-    transform: scale(1.11) translate3d(2%, -1%, 0);
+    transform: scale(1.14) translate3d(1.4%, -0.8%, 0);
   }
   to {
-    transform: scale(1) translate3d(0, 1.2%, 0);
+    transform: scale(1.06) translate3d(0, 0.8%, 0);
   }
 }
 
@@ -379,15 +379,15 @@ body {
   animation-play-state: paused !important;
 }
 
-/* Bottom slide countdown progress bar (GPU scaleX only) */
+/* Bottom slide countdown progress bar (GPU scaleX only, lifted slightly above TV overscan) */
 .slide-progress {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 0;
-  height: 4px;
+  bottom: 2px;
+  height: 6px;
   z-index: 20;
-  background-color: rgba(255, 255, 255, 0.14);
+  background-color: rgba(255, 255, 255, 0.16);
   pointer-events: none;
 }
 
@@ -415,7 +415,7 @@ body {
 .info-clock,
 .info-meta {
   position: absolute;
-  bottom: 14px;
+  bottom: 18px;
   padding: 6px 14px;
   border-radius: 8px;
   background-color: rgba(0, 0, 0, 0.56);

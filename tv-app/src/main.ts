@@ -33,6 +33,25 @@ function requiresSlideRefetch(prev: Settings, next: Settings): boolean {
   );
 }
 
+function requiresDurationReset(prev: Settings, next: Settings): boolean {
+  return (
+    prev.slideDurationMode !== next.slideDurationMode ||
+    prev.slideDurationSec !== next.slideDurationSec ||
+    prev.slideDurationMinSec !== next.slideDurationMinSec ||
+    prev.slideDurationMaxSec !== next.slideDurationMaxSec
+  );
+}
+
+function requiresVisualRerender(prev: Settings, next: Settings): boolean {
+  return (
+    prev.fitMode !== next.fitMode ||
+    prev.gapSize !== next.gapSize ||
+    prev.kenBurns !== next.kenBurns ||
+    prev.performanceMode !== next.performanceMode ||
+    prev.livePhotoEnabled !== next.livePhotoEnabled
+  );
+}
+
 function buildFrameKey(frame: SlideFrame | PlannedSlideFrame, settings: Settings): string {
   const cellRes =
     'cellMaxResolution' in frame && frame.cellMaxResolution
@@ -251,6 +270,7 @@ class SlideshowApp {
       ]);
       this.settings = normalizeSettings(settings);
       this.overlay.setUltraSmooth(this.settings.performanceMode === 'ultra-smooth');
+      this.overlay.setShowProgressBar(this.settings.showProgressBar);
       this.folders = folders;
       await this.refreshSlidesOrPhotos();
       await this.refreshMusicTracks();
@@ -278,20 +298,8 @@ class SlideshowApp {
       },
       onSettings: (nextSettings) => {
         const prev = this.settings;
-        this.settings = normalizeSettings(nextSettings);
-        this.overlay.setUltraSmooth(this.settings.performanceMode === 'ultra-smooth');
-        const needRefetch = requiresSlideRefetch(prev, this.settings);
-
-        this.cursor.updateConfig(this.settings.sortOrder, this.settings.layoutMode);
-        this.overlay.update(this.currentFrame, this.settings.overlay);
-        this.controlsUi.refreshSettingsIfOpen();
-        this.syncMusicSettings(prev.music, this.settings.music);
-
-        if (needRefetch) {
-          void this.refreshSlidesOrPhotos();
-        } else if (this.currentFrame) {
-          void this.renderFrame(this.currentFrame, true, true);
-        }
+        const next = normalizeSettings(nextSettings);
+        this.applySettingsLive(prev, next);
       },
       onLibraryUpdated: () => {
         void this.refreshLibraryAndFolders();
@@ -440,7 +448,11 @@ class SlideshowApp {
     if (startCountdown) {
       this.stopTimer();
       this.remainingMsWhenPaused = null;
-      this.overlay.hideProgressBar();
+      if (!this.pauseState.isPaused() && this.settings.showProgressBar) {
+        this.overlay.pauseProgressBar(0);
+      } else {
+        this.overlay.hideProgressBar();
+      }
     }
 
     const key = buildFrameKey(frame, this.settings);
@@ -683,20 +695,56 @@ class SlideshowApp {
     }, waitMs);
   }
 
+  private applySettingsLive(prev: Settings, next: Settings, skipRefetch = false): boolean {
+    this.settings = next;
+    this.overlay.setUltraSmooth(next.performanceMode === 'ultra-smooth');
+    this.overlay.setShowProgressBar(next.showProgressBar);
+    this.cursor.updateConfig(next.sortOrder, next.layoutMode);
+    this.overlay.update(this.currentFrame, next.overlay);
+    this.controlsUi.refreshSettingsIfOpen();
+    this.syncMusicSettings(prev.music, next.music);
+
+    const needRefetch = requiresSlideRefetch(prev, next);
+    const durationChanged = requiresDurationReset(prev, next);
+    const visualChanged = requiresVisualRerender(prev, next);
+
+    if (durationChanged) {
+      this.currentFrameDurationSec = resolveSlideDurationSec(next);
+      this.currentSlideTotalMs = Math.max(3, this.currentFrameDurationSec) * 1000;
+      if (this.pauseState.isPaused()) {
+        this.remainingMsWhenPaused = this.currentSlideTotalMs;
+        this.overlay.setCountdown(this.currentFrameDurationSec, true);
+        this.overlay.pauseProgressBar(0);
+      } else if (this.hasContent() && this.currentFrame) {
+        this.scheduleNextTick(this.currentSlideTotalMs);
+      }
+    } else if (prev.showProgressBar !== next.showProgressBar || prev.performanceMode !== next.performanceMode) {
+      if (this.pauseState.isPaused()) {
+        const total = this.currentSlideTotalMs || Math.max(3, this.currentFrameDurationSec) * 1000;
+        const remain = this.remainingMsWhenPaused !== null ? this.remainingMsWhenPaused : total;
+        const ratio = total > 0 ? Math.max(0, Math.min(1, 1 - remain / total)) : 0;
+        this.overlay.pauseProgressBar(ratio);
+      } else if (this.slideDeadlineMs !== null) {
+        const total = this.currentSlideTotalMs || Math.max(3, this.currentFrameDurationSec) * 1000;
+        const remain = Math.max(250, this.slideDeadlineMs - Date.now());
+        const ratio = total > 0 ? Math.max(0, Math.min(1, 1 - remain / total)) : 0;
+        this.overlay.startProgressBar(remain, ratio);
+      }
+    }
+
+    if (needRefetch && !skipRefetch) {
+      void this.refreshSlidesOrPhotos();
+    } else if (!needRefetch && visualChanged && this.currentFrame) {
+      void this.renderFrame(this.currentFrame, false, true, true);
+    }
+
+    return needRefetch;
+  }
+
   private async applyAndPersistSettings(patch: Partial<Settings>): Promise<void> {
     const optimistic = normalizeSettings(patch, this.settings);
     const prev = this.settings;
-    this.settings = optimistic;
-    this.overlay.setUltraSmooth(optimistic.performanceMode === 'ultra-smooth');
-    this.cursor.updateConfig(optimistic.sortOrder, optimistic.layoutMode);
-    this.overlay.update(this.currentFrame, optimistic.overlay);
-    this.syncMusicSettings(prev.music, optimistic.music);
-
-    const needRefetch = requiresSlideRefetch(prev, optimistic);
-
-    if (!needRefetch && this.currentFrame) {
-      void this.renderFrame(this.currentFrame, true, true);
-    }
+    const needRefetch = this.applySettingsLive(prev, optimistic, true);
 
     try {
       const saved = await this.api.updateSettings(patch);

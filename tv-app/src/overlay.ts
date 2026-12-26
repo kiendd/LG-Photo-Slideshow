@@ -162,6 +162,7 @@ export class InfoOverlayController {
   private pendingRender = false;
   private pendingShift = false;
   private ultraSmooth = false;
+  private showProgressBar = true;
   private currentFrame: SlideFrame | null = null;
   private currentSettings: OverlaySettings = {
     showClock: true,
@@ -312,6 +313,16 @@ export class InfoOverlayController {
     this.render();
   }
 
+  setShowProgressBar(enabled: boolean): void {
+    this.showProgressBar = enabled;
+    if (!enabled && this.progressEl && this.progressFillEl) {
+      this.cancelProgressRafs();
+      this.progressEl.classList.add('hidden');
+      this.progressFillEl.style.transition = 'none';
+      this.progressFillEl.style.transform = 'scaleX(0)';
+    }
+  }
+
   startProgressBar(durationMs: number, startRatio = 0): void {
     if (!this.progressEl || !this.progressFillEl) return;
     this.cancelProgressRafs();
@@ -320,7 +331,7 @@ export class InfoOverlayController {
     this.countdown = { remainingSec: Math.ceil(safeDuration / 1000), paused: false };
     this.render();
 
-    if (this.ultraSmooth) {
+    if (this.ultraSmooth || !this.showProgressBar) {
       this.progressEl.classList.add('hidden');
       this.progressFillEl.style.transition = 'none';
       this.progressFillEl.style.transform = 'scaleX(0)';
@@ -347,6 +358,10 @@ export class InfoOverlayController {
   pauseProgressBar(progressRatio: number): void {
     if (!this.progressEl || !this.progressFillEl) return;
     this.cancelProgressRafs();
+    if (!this.showProgressBar || this.ultraSmooth) {
+      this.progressEl.classList.add('hidden');
+      return;
+    }
     const clamped = Math.max(0, Math.min(1, progressRatio));
     this.progressEl.classList.remove('hidden');
     this.progressFillEl.style.transition = 'none';

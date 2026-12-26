@@ -1,5 +1,12 @@
-import { DEFAULT_SETTINGS, normalizeSettings } from '../../shared/settings-schema.js';
+import {
+  DEFAULT_SETTINGS,
+  detectDisplayPreset,
+  getDisplayPresetPatch,
+  normalizeSettings
+} from '../../shared/settings-schema.js';
 import type {
+  ActiveDisplayPreset,
+  DisplayPreset,
   FitMode,
   FolderInfo,
   GapSize,
@@ -29,6 +36,7 @@ let settings: Settings = normalizeSettings(DEFAULT_SETTINGS);
 let folders: FolderInfo[] = [];
 
 const statusBadge = byId<HTMLSpanElement>('status-badge');
+const presetBadge = byId<HTMLSpanElement>('preset-badge');
 const syncNote = byId<HTMLParagraphElement>('sync-note');
 const foldersList = byId<HTMLDivElement>('folders-list');
 const includeSubfoldersEl = byId<HTMLInputElement>('includeSubfolders');
@@ -56,7 +64,15 @@ const musicVolumeLabel = byId<HTMLElement>('musicVolumeLabel');
 const musicOrderEl = byId<HTMLSelectElement>('musicOrder');
 const musicPrevBtn = byId<HTMLButtonElement>('musicPrevBtn');
 const musicNextBtn = byId<HTMLButtonElement>('musicNextBtn');
+const showProgressBarEl = byId<HTMLInputElement>('showProgressBar');
 const showClockEl = byId<HTMLInputElement>('showClock');
+
+const PRESET_LABELS: Record<ActiveDisplayPreset, string> = {
+  slideshow: 'Slideshow gia đình',
+  'digital-frame': 'Khung tranh kỹ thuật số',
+  party: 'Tiệc / Trưng bày',
+  custom: 'Tuỳ chỉnh'
+};
 const showDateEl = byId<HTMLInputElement>('showDate');
 const showAlbumEl = byId<HTMLInputElement>('showAlbum');
 const showLocationEl = byId<HTMLInputElement>('showLocation');
@@ -167,10 +183,20 @@ function renderForm(): void {
   musicVolumeEl.value = String(settings.music.volume);
   musicVolumeLabel.textContent = `${settings.music.volume}%`;
   musicOrderEl.value = settings.music.order;
+  showProgressBarEl.checked = settings.showProgressBar;
   showClockEl.checked = settings.overlay.showClock;
   showDateEl.checked = settings.overlay.showDate;
   showAlbumEl.checked = settings.overlay.showAlbum;
   showLocationEl.checked = settings.overlay.showLocation;
+
+  const activePreset = detectDisplayPreset(settings);
+  presetBadge.textContent = PRESET_LABELS[activePreset];
+  presetBadge.className = activePreset === 'custom' ? 'badge warn' : 'badge ready';
+  const modeBtns = document.querySelectorAll('[data-display-preset]');
+  for (let i = 0; i < modeBtns.length; i++) {
+    const btn = modeBtns[i] as HTMLButtonElement;
+    btn.classList.toggle('active', btn.dataset.displayPreset === activePreset);
+  }
   renderFolders();
 }
 
@@ -241,7 +267,17 @@ function bindEvents(): void {
   };
   slideDurationMinEl.onchange = saveRange;
   slideDurationMaxEl.onchange = saveRange;
-  const presetBtns = document.querySelectorAll('.preset-btn');
+  const modeBtns = document.querySelectorAll('[data-display-preset]');
+  for (let i = 0; i < modeBtns.length; i++) {
+    const btn = modeBtns[i] as HTMLButtonElement;
+    btn.onclick = () => {
+      const preset = btn.dataset.displayPreset as DisplayPreset | undefined;
+      if (preset) {
+        void savePatch(getDisplayPresetPatch(preset));
+      }
+    };
+  }
+  const presetBtns = document.querySelectorAll('.preset-btn[data-min]');
   for (let i = 0; i < presetBtns.length; i++) {
     const btn = presetBtns[i] as HTMLButtonElement;
     btn.onclick = () => {
@@ -315,6 +351,9 @@ function bindEvents(): void {
         showLocation: showLocationEl.checked
       }
     });
+  };
+  showProgressBarEl.onchange = () => {
+    void savePatch({ showProgressBar: showProgressBarEl.checked });
   };
   showClockEl.onchange = saveOverlay;
   showDateEl.onchange = saveOverlay;

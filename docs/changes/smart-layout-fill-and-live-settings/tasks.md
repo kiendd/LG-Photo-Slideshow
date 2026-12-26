@@ -18,12 +18,12 @@ change: smart-layout-fill-and-live-settings
 
 ## 2. Ứng dụng Web TV (`tv-app`) và trang cấu hình di động (`/config`)
 
-- [ ] 2.1 Sửa hiển thị `Fill` không viền đen, khung đơn `0px` lề ngoài, thanh tiến trình bền vững kèm tuỳ chọn ẩn/hiện, áp dụng tức thì và 3 chế độ có sẵn trên Web TV — verify: `npx vitest run tests/tv/collage-playlist.test.ts tests/tv/remote-overlay.test.ts && npm run typecheck`
+- [x] 2.1 Sửa hiển thị `Fill` không viền đen, khung đơn `0px` lề ngoài, thanh tiến trình bền vững kèm tuỳ chọn ẩn/hiện, áp dụng tức thì và 3 chế độ có sẵn trên Web TV — verify: `npx vitest run tests/tv/collage-playlist.test.ts tests/tv/remote-overlay.test.ts && npm run typecheck`
   - Requirements: REQ-TV-SLIDESHOW-034, REQ-TV-SLIDESHOW-035, REQ-TV-SLIDESHOW-036, REQ-TV-SLIDESHOW-037, REQ-SETTINGS-SYNC-010
   - Files: modify `tv-app/src/transitions.ts`, modify `tv-app/public/styles.css`, modify `tv-app/src/overlay.ts`, modify `tv-app/src/main.ts`, modify `tv-app/src/ui-controls.ts`, modify `tests/tv/collage-playlist.test.ts`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: bổ sung test `layout-single` không `padding`, `setShowProgressBar` và nhãn preset/`fill` → chạy thấy fail → cập nhật code giữ tương thích Chromium 68 (không `filter: blur(`, `backdrop-filter`, `aspect-ratio`, bare `gap:`) → chạy xanh + typecheck → commit
 
-- [ ] 2.2 Bổ sung thẻ *Chế độ trình chiếu nhanh*, toggle *Hiện thanh tiến trình*, nhãn `fitMode` rõ nghĩa và sửa selector nút gợi ý thời gian trên `/config` — verify: `npm run typecheck && npm run build`
+- [x] 2.2 Bổ sung thẻ *Chế độ trình chiếu nhanh*, toggle *Hiện thanh tiến trình*, nhãn `fitMode` rõ nghĩa và sửa selector nút gợi ý thời gian trên `/config` — verify: `npm run typecheck && npm run build`
   - Requirements: REQ-TV-SLIDESHOW-037, REQ-SETTINGS-SYNC-009, REQ-SETTINGS-SYNC-010
   - Files: modify `mobile-ui/public/index.html`, modify `mobile-ui/public/styles.css`, modify `mobile-ui/src/main.ts`
   - Steps: thêm thẻ 3 nút chế độ + badge trạng thái, checkbox `showProgressBar`, cập nhật nhãn `fitMode`, đổi selector preset thời gian sang `[data-min]` → chạy typecheck và build xanh → commit

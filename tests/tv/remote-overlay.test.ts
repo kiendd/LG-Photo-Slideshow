@@ -242,6 +242,11 @@ describe('tv controls helpers', () => {
     expect(toggleFolderSelection(['Trip'], 'Trip')).toEqual([]);
     expect(toggleFolderSelection(['Trip'], 'Family')).toEqual(['Trip', 'Family']);
     expect(formatSettingDisplay('fitMode', 'fit-blur')).toBe('Fit nền mờ');
+    expect(formatSettingDisplay('fitMode', 'fill')).toBe('Lấp đầy (cắt gọn)');
+    expect(formatSettingDisplay('displayPreset', 'slideshow')).toBe('Slideshow gia đình');
+    expect(formatSettingDisplay('displayPreset', 'digital-frame')).toBe('Khung tranh kỹ thuật số');
+    expect(formatSettingDisplay('displayPreset', 'party')).toBe('Tiệc / Trưng bày');
+    expect(formatSettingDisplay('displayPreset', 'custom')).toBe('Tuỳ chỉnh');
     expect(formatSettingDisplay('maxResolution', 1920)).toBe('1080p (1920px)');
     expect(formatSettingDisplay('performanceMode', 'balanced')).toBe('Cân bằng');
     expect(formatSettingDisplay('performanceMode', 'ultra-smooth')).toBe('Siêu mượt');
@@ -571,6 +576,19 @@ describe('info overlay and keep-awake', () => {
       // Manual pause indicator still shown
       ctrl.setCountdown(7, true);
       expect(infoEl.children[1].textContent).toContain('Tạm dừng');
+
+      // Explicit showProgressBar=false hides progress bar even in balanced mode and pauseProgressBar
+      ctrl.setUltraSmooth(false);
+      ctrl.setShowProgressBar(false);
+      ctrl.startProgressBar(10000, 0);
+      expect(progressEl.classList.contains('hidden')).toBe(true);
+      ctrl.pauseProgressBar(0.5);
+      expect(progressEl.classList.contains('hidden')).toBe(true);
+
+      // Re-enabling showProgressBar shows bar immediately on start/pause
+      ctrl.setShowProgressBar(true);
+      ctrl.pauseProgressBar(0.25);
+      expect(progressEl.classList.contains('hidden')).toBe(false);
     } finally {
       (globalThis as { document?: unknown }).document = prevDoc;
     }

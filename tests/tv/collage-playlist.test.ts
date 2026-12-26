@@ -422,6 +422,23 @@ describe('transitions and frame render spec', () => {
       expect(skipDone).toBe(true);
       expect(renderer.isTransitioning()).toBe(false);
       expect(stageA.className).toBe('stage-layer active kb-active');
+
+      // Single frame always keeps 0px outer padding even when gapSize is medium
+      const singleWithGap = buildFrameRenderSpec(
+        { layout: 'single', photos: [makePhoto('s1', 'landscape')] },
+        { ...DEFAULT_SETTINGS, gapSize: 'medium' },
+        (id) => `/img/${id}`
+      );
+      await renderer.render(singleWithGap, { key: 's1', immediate: true });
+      expect(stageB.children[stageB.children.length - 1].style.padding).toBeUndefined();
+
+      const pairWithGap = buildFrameRenderSpec(
+        { layout: 'pair', photos: [makePhoto('p1', 'portrait'), makePhoto('p2', 'portrait')] },
+        { ...DEFAULT_SETTINGS, gapSize: 'medium' },
+        (id) => `/img/${id}`
+      );
+      await renderer.render(pairWithGap, { key: 'p12', immediate: true });
+      expect(stageA.children[stageA.children.length - 1].style.padding).toBe('14px');
     } finally {
       (globalThis as { document?: unknown }).document = prevDoc;
       (globalThis as { window?: unknown }).window = prevWin;

@@ -1,5 +1,11 @@
-import { ANIMATED_TRANSITION_TYPES } from '../../shared/settings-schema.js';
+import {
+  ANIMATED_TRANSITION_TYPES,
+  DISPLAY_PRESET_ORDER,
+  detectDisplayPreset,
+  getDisplayPresetPatch
+} from '../../shared/settings-schema.js';
 import type {
+  DisplayPreset,
   FitMode,
   FolderInfo,
   GapSize,
@@ -43,7 +49,11 @@ const LABELS: Record<string, string> = {
   mix: 'Mix ngẫu nhiên',
   'fit-blur': 'Fit nền mờ',
   'fit-black': 'Fit nền đen',
-  fill: 'Fill (cắt vừa)',
+  fill: 'Lấp đầy (cắt gọn)',
+  slideshow: 'Slideshow gia đình',
+  'digital-frame': 'Khung tranh kỹ thuật số',
+  party: 'Tiệc / Trưng bày',
+  custom: 'Tuỳ chỉnh',
   none: 'Không viền',
   thin: 'Mảnh',
   medium: 'Vừa',
@@ -93,6 +103,13 @@ export function cycleOptionValue<T>(options: T[], current: T): T {
 
 export function cycleNextLayout(current: LayoutMode): LayoutMode {
   return cycleOptionValue(LAYOUT_ORDER, current);
+}
+
+export function cycleNextDisplayPreset(settings: Settings): DisplayPreset {
+  const active = detectDisplayPreset(settings);
+  const order = DISPLAY_PRESET_ORDER.slice() as DisplayPreset[];
+  if (active === 'custom') return order[0];
+  return cycleOptionValue(order, active);
 }
 
 export function toggleFolderSelection(selected: string[], folderPath: string): string[] {
@@ -175,12 +192,21 @@ export class TvControlsUi {
     const bar = this.els.quickBar;
     bar.innerHTML = '';
 
+    const activePreset = detectDisplayPreset(s);
     const items: Array<{ label: string; primary?: boolean; onClick: () => void }> = [
       {
         label: this.cb.isPaused() ? '▶ Tiếp tục' : '❚❚ Tạm dừng',
         primary: true,
         onClick: () => {
           this.cb.onTogglePause();
+          this.showQuickBar();
+        }
+      },
+      {
+        label: `Chế độ: ${formatSettingDisplay('displayPreset', activePreset)}`,
+        onClick: () => {
+          const nextPreset = cycleNextDisplayPreset(s);
+          this.cb.onUpdateSettings(getDisplayPresetPatch(nextPreset));
           this.showQuickBar();
         }
       },
@@ -306,6 +332,14 @@ export class TvControlsUi {
       grid.appendChild(btn);
     };
 
+    addRow(
+      'Chế độ trình chiếu',
+      formatSettingDisplay('displayPreset', detectDisplayPreset(s)),
+      () => {
+        const nextPreset = cycleNextDisplayPreset(s);
+        this.cb.onUpdateSettings(getDisplayPresetPatch(nextPreset));
+      }
+    );
     addRow('Quét thư mục con', formatSettingDisplay('includeSubfolders', s.includeSubfolders), () =>
       this.cb.onUpdateSettings({ includeSubfolders: !s.includeSubfolders })
     );
@@ -360,7 +394,7 @@ export class TvControlsUi {
     addRow('Bố cục ghép ảnh', formatSettingDisplay('layoutMode', s.layoutMode), () =>
       this.cb.onUpdateSettings({ layoutMode: cycleNextLayout(s.layoutMode) })
     );
-    addRow('Xử lý viền khung', formatSettingDisplay('fitMode', s.fitMode), () =>
+    addRow('Tỷ lệ hiển thị ảnh', formatSettingDisplay('fitMode', s.fitMode), () =>
       this.cb.onUpdateSettings({ fitMode: cycleOptionValue(FIT_ORDER, s.fitMode) })
     );
     addRow('Khoảng cách viền', formatSettingDisplay('gapSize', s.gapSize), () =>
@@ -405,6 +439,9 @@ export class TvControlsUi {
     );
     addRow('Độ phân giải tối đa', formatSettingDisplay('maxResolution', s.maxResolution), () =>
       this.cb.onUpdateSettings({ maxResolution: cycleOptionValue(MAX_RES_ORDER, s.maxResolution) })
+    );
+    addRow('Hiện thanh tiến trình', formatSettingDisplay('showProgressBar', s.showProgressBar), () =>
+      this.cb.onUpdateSettings({ showProgressBar: !s.showProgressBar })
     );
     addRow('Hiện đồng hồ', formatSettingDisplay('showClock', s.overlay.showClock), () =>
       this.cb.onUpdateSettings({

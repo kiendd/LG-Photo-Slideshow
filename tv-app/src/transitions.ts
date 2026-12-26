@@ -228,8 +228,9 @@ function populateStage(stageEl: HTMLElement, spec: FrameRenderSpec): void {
   clearStageImages(stageEl);
   const grid = document.createElement('div');
   grid.className = `collage-grid ${spec.layoutClass} fit-${spec.fitMode}`;
-  grid.style.gridGap = `${spec.gapPx}px`;
-  if (spec.gapPx > 0) {
+  const isSingle = spec.layoutClass === 'layout-single';
+  grid.style.gridGap = isSingle ? '0px' : `${spec.gapPx}px`;
+  if (!isSingle && spec.gapPx > 0) {
     grid.style.padding = `${spec.gapPx}px`;
   }
 

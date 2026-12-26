@@ -17,6 +17,27 @@
     </header>
 
     <section class="card">
+      <div class="card-head">
+        <h2>Chế độ trình chiếu nhanh</h2>
+        <span id="preset-badge" class="badge">Slideshow gia đình</span>
+      </div>
+      <div class="mode-grid">
+        <button type="button" class="mode-btn" data-display-preset="slideshow">
+          <strong>Slideshow gia đình</strong>
+          <span>10–30s • Smart Auto • đủ thông tin</span>
+        </button>
+        <button type="button" class="mode-btn" data-display-preset="digital-frame">
+          <strong>Khung tranh kỹ thuật số</strong>
+          <span>60s • 1 ảnh Fill • Fade 1.5s • gọn</span>
+        </button>
+        <button type="button" class="mode-btn" data-display-preset="party">
+          <strong>Tiệc / Trưng bày</strong>
+          <span>8s • Smart Auto • ẩn lớp phủ</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="card">
       <h2>Thư mục nguồn (USB)</h2>
       <label class="toggle-row">
         <span>Quét cả thư mục con</span>
@@ -89,11 +110,11 @@
         </select>
       </div>
       <div class="field">
-        <label for="fitMode">Xử lý tỷ lệ viền</label>
+        <label for="fitMode">Tỷ lệ hiển thị ảnh</label>
         <select id="fitMode">
-          <option value="fit-blur">Fit nền mờ</option>
-          <option value="fit-black">Fit nền đen</option>
-          <option value="fill">Fill (cắt vừa khung)</option>
+          <option value="fill">Lấp đầy (cắt gọn — mặc định)</option>
+          <option value="fit-blur">Khớp khung + nền mờ</option>
+          <option value="fit-black">Khớp khung + viền đen</option>
         </select>
       </div>
       <div class="field">
@@ -172,6 +193,10 @@
 
     <section class="card">
       <h2>Lớp phủ thông tin</h2>
+      <label class="toggle-row">
+        <span>Hiện thanh tiến trình thời gian</span>
+        <input type="checkbox" id="showProgressBar" />
+      </label>
       <label class="toggle-row">
         <span>Hiện đồng hồ hiện tại</span>
         <input type="checkbox" id="showClock" />
