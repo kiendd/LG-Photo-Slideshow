@@ -1,5 +1,5 @@
 #include <SDL.h>
-#include <GLES2/gl2.h>
+#include "gl_compat.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -62,6 +62,8 @@ std::string resolveFontPath(const char* argv0) {
   }
   candidates.push_back("./assets/font.ttf");
   candidates.push_back("assets/font.ttf");
+  candidates.push_back("tv-native/assets/font.ttf");
+  candidates.push_back("../../assets/font.ttf");
   for (const auto& c : candidates) {
     FILE* f = std::fopen(c.c_str(), "rb");
     if (f) {
@@ -86,8 +88,20 @@ bool isPlayPauseKey(const SDL_Keysym& ks) {
 }  // namespace
 
 int main(int argc, char* argv[]) {
-  // Ignore webOS JSON launch payload in argv[1]
-  (void)argc;
+  std::string cliServerOverride;
+#ifdef __APPLE__
+  if (const char* envUrl = std::getenv("LGS_SERVER_URL")) {
+    cliServerOverride = normalizeServerUrl(envUrl);
+  }
+  for (int i = 1; i < argc; ++i) {
+    std::string arg = argv[i];
+    if (arg == "--server" && i + 1 < argc) {
+      cliServerOverride = normalizeServerUrl(argv[++i]);
+    } else if (arg.rfind("--server=", 0) == 0) {
+      cliServerOverride = normalizeServerUrl(arg.substr(9));
+    }
+  }
+#endif
 #ifdef __linux__
   if (!std::getenv("SDL_VIDEODRIVER")) {
     SDL_setenv("SDL_VIDEODRIVER", "wayland", 0);
@@ -101,6 +115,22 @@ int main(int argc, char* argv[]) {
   }
 
   SDL_DisableScreenSaver();
+#ifdef __APPLE__
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_COMPATIBILITY);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+  SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+
+  int winW = 960;
+  int winH = 540;
+  SDL_Window* window = SDL_CreateWindow(
+      "LG Slideshow — TV Simulator (macOS)",
+      SDL_WINDOWPOS_CENTERED,
+      SDL_WINDOWPOS_CENTERED,
+      winW,
+      winH,
+      SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+#else
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
@@ -121,6 +151,7 @@ int main(int argc, char* argv[]) {
       winW,
       winH,
       SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_SHOWN);
+#endif
   if (!window) {
     std::fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
     SDL_Quit();
@@ -138,7 +169,18 @@ int main(int argc, char* argv[]) {
 
   int drawW = winW;
   int drawH = winH;
+  SDL_GetWindowSize(window, &winW, &winH);
   SDL_GL_GetDrawableSize(window, &drawW, &drawH);
+#ifdef __APPLE__
+  // On 1x non-Retina displays, bump logical window size to 1280x720 for comfortable viewing
+  if (drawW < 1600) {
+    SDL_SetWindowSize(window, 1280, 720);
+    SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    SDL_GetWindowSize(window, &winW, &winH);
+    SDL_GL_GetDrawableSize(window, &drawW, &drawH);
+  }
+  bool simFullscreen = false;
+#endif
 
   GlRenderer renderer;
   if (!renderer.init(drawW, drawH)) {
@@ -155,7 +197,7 @@ int main(int argc, char* argv[]) {
   }
 
   ConfigStore configStore(defaultConfigFilePath());
-  std::string serverUrl = configStore.loadServerUrl();
+  std::string serverUrl = cliServerOverride.empty() ? configStore.loadServerUrl() : cliServerOverride;
 
   Settings settings;
   std::vector<PlannedFrame> frames;
@@ -813,20 +855,35 @@ int main(int argc, char* argv[]) {
         running = false;
         break;
       }
+      if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+        SDL_GetWindowSize(window, &winW, &winH);
+        SDL_GL_GetDrawableSize(window, &drawW, &drawH);
+        renderer.setViewport(drawW, drawH);
+        continue;
+      }
+      auto scaleMouseX = [&](int x) -> float {
+        return static_cast<float>(x) * static_cast<float>(drawW) /
+               static_cast<float>(std::max(1, winW));
+      };
+      auto scaleMouseY = [&](int y) -> float {
+        return static_cast<float>(y) * static_cast<float>(drawH) /
+               static_cast<float>(std::max(1, winH));
+      };
       if (ev.type == SDL_MOUSEMOTION && mode == AppMode::Playing) {
+        float mx = scaleMouseX(ev.motion.x);
+        float my = scaleMouseY(ev.motion.y);
         floatingRemainSec = 4.5f;
         floatingHover = -1;
         for (size_t i = 0; i < floatingBtns.size(); ++i) {
-          if (hitTest(floatingBtns[i].rect, static_cast<float>(ev.motion.x),
-                      static_cast<float>(ev.motion.y))) {
+          if (hitTest(floatingBtns[i].rect, mx, my)) {
             floatingHover = static_cast<int>(i);
           }
         }
       } else if (ev.type == SDL_MOUSEWHEEL && mode == AppMode::SettingsPanel) {
         settingsPanel.scrollBy(-ev.wheel.y, settings, folders);
       } else if (ev.type == SDL_MOUSEBUTTONDOWN && ev.button.button == SDL_BUTTON_LEFT) {
-        float mx = static_cast<float>(ev.button.x);
-        float my = static_cast<float>(ev.button.y);
+        float mx = scaleMouseX(ev.button.x);
+        float my = scaleMouseY(ev.button.y);
         if (mode == AppMode::Playing) {
           bool handled = false;
           if (floatingRemainSec > 0.0f) {
@@ -942,6 +999,16 @@ int main(int argc, char* argv[]) {
         }
       } else if (ev.type == SDL_KEYDOWN) {
         const auto& ks = ev.key.keysym;
+#ifdef __APPLE__
+        if (ks.sym == SDLK_f && mode != AppMode::Setup) {
+          simFullscreen = !simFullscreen;
+          SDL_SetWindowFullscreen(window, simFullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+          SDL_GetWindowSize(window, &winW, &winH);
+          SDL_GL_GetDrawableSize(window, &drawW, &drawH);
+          renderer.setViewport(drawW, drawH);
+          continue;
+        }
+#endif
         if (mode == AppMode::Playing) {
           if (isBackKey(ks)) {
             mode = AppMode::ExitConfirm;

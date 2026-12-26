@@ -1,6 +1,6 @@
 #pragma once
 
-#include <GLES2/gl2.h>
+#include "gl_compat.hpp"
 #include <memory>
 #include <string>
 #include <vector>

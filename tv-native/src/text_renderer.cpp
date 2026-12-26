@@ -21,12 +21,19 @@ std::vector<uint32_t> buildCodepointList() {
   for (uint32_t cp = 0x00A0; cp <= 0x01B0; ++cp) cps.push_back(cp);
   // Vietnamese Latin Extended Additional (all diacritics: ạ ả ấ ầ ẩ ẫ ậ ắ ằ ẳ ẵ ặ ẹ ... ự ỳ ỵ ỷ ỹ)
   for (uint32_t cp = 0x1EA0; cp <= 0x1EF9; ++cp) cps.push_back(cp);
-  // Common punctuation used in overlay
+  // Common punctuation & UI icons used in overlay / settings modal
   cps.push_back(0x2013);  // –
   cps.push_back(0x2014);  // —
   cps.push_back(0x2022);  // •
   cps.push_back(0x2026);  // …
+  cps.push_back(0x2190);  // ←
   cps.push_back(0x2192);  // →
+  cps.push_back(0x25B2);  // ▲
+  cps.push_back(0x25B6);  // ▶
+  cps.push_back(0x25B8);  // ▸
+  cps.push_back(0x25BC);  // ▼
+  cps.push_back(0x25C0);  // ◀
+  cps.push_back(0x2713);  // ✓
   return cps;
 }
 

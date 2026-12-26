@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 99)
 
-option(BUILD_TV_APP "Build SDL2/OpenGL ES 2.0 TV executable" ON)
+option(BUILD_TV_APP "Build SDL2/OpenGL TV executable" ON)
 
 add_library(qrcodegen STATIC
   third_party/qrcodegen.c
@@ -30,14 +30,15 @@ add_test(NAME core_tests COMMAND core_tests)
 if(BUILD_TV_APP)
   find_package(PkgConfig QUIET)
   find_path(SDL2_INCLUDE_DIR SDL.h
+    HINTS /opt/homebrew/include /usr/local/include
     PATH_SUFFIXES SDL2
   )
-  find_library(SDL2_LIB NAMES SDL2)
-  find_library(GLESV2_LIB NAMES GLESv2)
-  find_library(EGL_LIB NAMES EGL)
+  find_library(SDL2_LIB NAMES SDL2
+    HINTS /opt/homebrew/lib /usr/local/lib
+  )
 
   if(NOT SDL2_INCLUDE_DIR OR NOT SDL2_LIB)
-    message(FATAL_ERROR "SDL2 headers/library not found. Pass -DBUILD_TV_APP=OFF for host unit tests.")
+    message(FATAL_ERROR "SDL2 headers/library not found. Install via 'brew install sdl2' or pass -DBUILD_TV_APP=OFF.")
   endif()
 
   add_executable(lg-slideshow
@@ -49,18 +50,32 @@ if(BUILD_TV_APP)
   )
   target_compile_definitions(lg-slideshow PRIVATE LGS_HAS_SDL2=1)
   target_include_directories(lg-slideshow PRIVATE src third_party ${SDL2_INCLUDE_DIR})
-  target_link_libraries(lg-slideshow PRIVATE
-    slideshow_core
-    ${SDL2_LIB}
-    ${GLESV2_LIB}
-    ${EGL_LIB}
-    Threads::Threads
-    m
-    dl
-  )
-  target_link_options(lg-slideshow PRIVATE
-    -static-libstdc++
-    -static-libgcc
-    "-Wl,-rpath,\$ORIGIN/lib"
-  )
+
+  if(APPLE)
+    target_link_libraries(lg-slideshow PRIVATE
+      slideshow_core
+      ${SDL2_LIB}
+      "-framework OpenGL"
+      Threads::Threads
+      m
+      dl
+    )
+  else()
+    find_library(GLESV2_LIB NAMES GLESv2)
+    find_library(EGL_LIB NAMES EGL)
+    target_link_libraries(lg-slideshow PRIVATE
+      slideshow_core
+      ${SDL2_LIB}
+      ${GLESV2_LIB}
+      ${EGL_LIB}
+      Threads::Threads
+      m
+      dl
+    )
+    target_link_options(lg-slideshow PRIVATE
+      -static-libstdc++
+      -static-libgcc
+      "-Wl,-rpath,\$ORIGIN/lib"
+    )
+  endif()
 endif()

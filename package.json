@@ -8,6 +8,8 @@
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs",
     "build:native": "node scripts/build-native.mjs",
+    "build:sim": "cmake -S tv-native -B tv-native/build-mac -DBUILD_TV_APP=ON && cmake --build tv-native/build-mac",
+    "sim:native": "node scripts/run-native-sim.mjs",
     "package:ipk": "node scripts/package-ipk.mjs",
     "package:ipk:native": "node scripts/package-native-ipk.mjs",
     "start": "node dist/server/index.js"

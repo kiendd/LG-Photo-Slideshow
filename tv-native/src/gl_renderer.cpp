@@ -2,9 +2,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace lgs {
 namespace {
+
+#ifdef __APPLE__
+#define LGS_GL_PRECISION ""
+#else
+#define LGS_GL_PRECISION "precision mediump float;\n"
+#endif
 
 const char* kTexVertexShader =
     "attribute vec2 aPos;\n"
@@ -18,7 +25,7 @@ const char* kTexVertexShader =
     "}\n";
 
 const char* kTexFragmentShader =
-    "precision mediump float;\n"
+    LGS_GL_PRECISION
     "uniform sampler2D uTex;\n"
     "uniform vec4 uColor;\n"
     "uniform float uIsMask;\n"
@@ -41,7 +48,7 @@ const char* kSolidVertexShader =
     "}\n";
 
 const char* kSolidFragmentShader =
-    "precision mediump float;\n"
+    LGS_GL_PRECISION
     "uniform vec4 uColor;\n"
     "void main() {\n"
     "  gl_FragColor = uColor;\n"
@@ -56,12 +63,12 @@ const char* kTransVertexShader =
     "  vUv = aUv;\n"
     "}\n";
 
-// Single GLES 2.0 fragment shader covering all 14 animated transitions
+// Single GLES 2.0 / OpenGL 2.1 fragment shader covering all 14 animated transitions
 // uMode: 0=fade, 1=fade-black, 2=slide, 3=slide-vertical, 4=push, 5=cross-zoom,
 //        6=wipe-horizontal, 7=wipe-diagonal, 8=curtain-split, 9=iris-circle,
 //        10=blinds, 11=flip-3d, 12=cube-3d, 13=blur-dissolve
 const char* kTransFragmentShader =
-    "precision mediump float;\n"
+    LGS_GL_PRECISION
     "uniform sampler2D uPrev;\n"
     "uniform sampler2D uCurr;\n"
     "uniform float uProgress;\n"
@@ -230,6 +237,12 @@ GLuint GlRenderer::compileShader(GLenum type, const char* src) {
   GLint ok = 0;
   glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
   if (!ok) {
+    char log[1024];
+    GLsizei logLen = 0;
+    glGetShaderInfoLog(sh, static_cast<GLsizei>(sizeof(log)), &logLen, log);
+    if (logLen > 0) {
+      std::fprintf(stderr, "Shader compile error: %s\n", log);
+    }
     glDeleteShader(sh);
     return 0;
   }
