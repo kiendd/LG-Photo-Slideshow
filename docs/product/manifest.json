@@ -146,8 +146,8 @@
       {
         "slug": "lg-webos-brand-logo",
         "title": "Thiết kế bộ nhận diện logo, biểu tượng và màn hình chờ chuẩn phong cách LG webOS TV",
-        "status": "draft",
-        "tasks_total": 0,
+        "status": "planned",
+        "tasks_total": 3,
         "tasks_done": 0,
         "domains": [
           "tv-slideshow"

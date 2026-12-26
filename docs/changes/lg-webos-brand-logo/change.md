@@ -1,7 +1,7 @@
 ---
 id: lg-webos-brand-logo
 title: Thiết kế bộ nhận diện logo, biểu tượng và màn hình chờ chuẩn phong cách LG webOS TV
-status: draft
+status: planned
 classification: bounded
 created: 2026-12-26
 domains: [tv-slideshow]
