@@ -2,7 +2,9 @@ import type {
   ActiveDisplayPreset,
   DisplayPreset,
   FitMode,
+  FrameUpdateMode,
   GapSize,
+  KenBurnsMode,
   LayoutMode,
   MaxResolution,
   MusicOrder,
@@ -12,6 +14,7 @@ import type {
   Settings,
   SlideDurationMode,
   SortOrder,
+  TransitionDurationMode,
   TransitionType
 } from './types.js';
 
@@ -45,11 +48,43 @@ export const ANIMATED_TRANSITION_TYPES: readonly TransitionType[] = [
   'blur-dissolve'
 ];
 
+export const GENTLE_TRANSITION_TYPES: readonly TransitionType[] = [
+  'fade',
+  'fade-black',
+  'cross-zoom',
+  'curtain-split',
+  'blur-dissolve'
+];
+
+export const KEN_BURNS_MODES: readonly KenBurnsMode[] = [
+  'off',
+  'random',
+  'zoom-in',
+  'zoom-out',
+  'pan-horizontal',
+  'pan-vertical'
+];
+
+export const TRANSITION_DURATION_MODES: readonly TransitionDurationMode[] = ['fixed', 'random'];
+
+export const FRAME_UPDATE_MODES: readonly FrameUpdateMode[] = [
+  'whole-frame',
+  'single-cell',
+  'random'
+];
+
 const TRANSITION_TYPES: ReadonlySet<TransitionType> = new Set([
   ...ANIMATED_TRANSITION_TYPES,
   'cut',
-  'random'
+  'random',
+  'random-gentle'
 ]);
+
+const KEN_BURNS_MODE_SET: ReadonlySet<KenBurnsMode> = new Set(KEN_BURNS_MODES);
+const TRANSITION_DURATION_MODE_SET: ReadonlySet<TransitionDurationMode> = new Set(
+  TRANSITION_DURATION_MODES
+);
+const FRAME_UPDATE_MODE_SET: ReadonlySet<FrameUpdateMode> = new Set(FRAME_UPDATE_MODES);
 
 const MUSIC_ORDERS: ReadonlySet<MusicOrder> = new Set(['random', 'name-asc']);
 
@@ -79,8 +114,11 @@ export const DEFAULT_SETTINGS: Settings = {
   fitMode: 'fill',
   gapSize: 'thin',
   transitionType: 'random',
+  transitionDurationMode: 'fixed',
   transitionDurationSec: 0.9,
   kenBurns: true,
+  kenBurnsMode: 'random',
+  frameUpdateMode: 'whole-frame',
   performanceMode: 'balanced',
   livePhotoEnabled: true,
   showProgressBar: true,
@@ -107,8 +145,10 @@ export type DisplayPresetSpec = Pick<
   | 'layoutMode'
   | 'fitMode'
   | 'transitionType'
+  | 'transitionDurationMode'
   | 'transitionDurationSec'
   | 'kenBurns'
+  | 'kenBurnsMode'
   | 'livePhotoEnabled'
   | 'showProgressBar'
   | 'overlay'
@@ -129,8 +169,10 @@ export const DISPLAY_PRESETS: Record<DisplayPreset, DisplayPresetSpec> = {
     layoutMode: 'smart-auto',
     fitMode: 'fill',
     transitionType: 'random',
+    transitionDurationMode: 'fixed',
     transitionDurationSec: 0.9,
     kenBurns: true,
+    kenBurnsMode: 'random',
     livePhotoEnabled: true,
     showProgressBar: true,
     overlay: {
@@ -148,8 +190,10 @@ export const DISPLAY_PRESETS: Record<DisplayPreset, DisplayPresetSpec> = {
     layoutMode: 'single',
     fitMode: 'fill',
     transitionType: 'fade',
+    transitionDurationMode: 'fixed',
     transitionDurationSec: 1.5,
     kenBurns: false,
+    kenBurnsMode: 'off',
     livePhotoEnabled: false,
     showProgressBar: false,
     overlay: {
@@ -167,8 +211,10 @@ export const DISPLAY_PRESETS: Record<DisplayPreset, DisplayPresetSpec> = {
     layoutMode: 'smart-auto',
     fitMode: 'fill',
     transitionType: 'random',
+    transitionDurationMode: 'fixed',
     transitionDurationSec: 0.7,
     kenBurns: true,
+    kenBurnsMode: 'random',
     livePhotoEnabled: true,
     showProgressBar: true,
     overlay: {
@@ -187,8 +233,10 @@ export function getDisplayPresetPatch(preset: DisplayPreset): Partial<Settings> 
     layoutMode: spec.layoutMode,
     fitMode: spec.fitMode,
     transitionType: spec.transitionType,
+    transitionDurationMode: spec.transitionDurationMode,
     transitionDurationSec: spec.transitionDurationSec,
     kenBurns: spec.kenBurns,
+    kenBurnsMode: spec.kenBurnsMode,
     livePhotoEnabled: spec.livePhotoEnabled,
     showProgressBar: spec.showProgressBar,
     overlay: { ...spec.overlay }
@@ -222,8 +270,10 @@ export function detectDisplayPreset(settings: Settings): ActiveDisplayPreset {
       settings.layoutMode === spec.layoutMode &&
       settings.fitMode === spec.fitMode &&
       settings.transitionType === spec.transitionType &&
+      settings.transitionDurationMode === spec.transitionDurationMode &&
       Math.abs(settings.transitionDurationSec - spec.transitionDurationSec) < 0.05 &&
       settings.kenBurns === spec.kenBurns &&
+      settings.kenBurnsMode === spec.kenBurnsMode &&
       settings.livePhotoEnabled === spec.livePhotoEnabled &&
       settings.showProgressBar === spec.showProgressBar &&
       settings.overlay.showClock === spec.overlay.showClock &&
@@ -327,6 +377,80 @@ export function resolveSlideDurationSec(
   return lo + Math.floor(r * (hi - lo + 1));
 }
 
+const RANDOM_TRANSITION_DURATIONS: readonly number[] = [
+  0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5
+];
+
+function pickNonRepeating<T>(
+  pool: readonly T[],
+  prev: T | null | undefined,
+  rng: () => number
+): T {
+  const candidates =
+    prev !== undefined && prev !== null && pool.length > 1
+      ? pool.filter((item) => item !== prev)
+      : pool;
+  const r = Math.max(0, Math.min(0.9999999, rng()));
+  const idx = Math.min(candidates.length - 1, Math.floor(r * candidates.length));
+  return candidates[idx];
+}
+
+export function resolveTransitionType(
+  type: TransitionType,
+  prev?: TransitionType | null,
+  rng: () => number = Math.random
+): Exclude<TransitionType, 'random' | 'random-gentle'> {
+  if (type === 'random') {
+    return pickNonRepeating(ANIMATED_TRANSITION_TYPES, prev, rng) as Exclude<
+      TransitionType,
+      'random' | 'random-gentle'
+    >;
+  }
+  if (type === 'random-gentle') {
+    return pickNonRepeating(GENTLE_TRANSITION_TYPES, prev, rng) as Exclude<
+      TransitionType,
+      'random' | 'random-gentle'
+    >;
+  }
+  return type;
+}
+
+export function resolveTransitionDurationSec(
+  settings: Pick<Settings, 'transitionDurationMode' | 'transitionDurationSec'>,
+  rng: () => number = Math.random
+): number {
+  if (settings.transitionDurationMode === 'random') {
+    const r = Math.max(0, Math.min(0.9999999, rng()));
+    const idx = Math.min(
+      RANDOM_TRANSITION_DURATIONS.length - 1,
+      Math.floor(r * RANDOM_TRANSITION_DURATIONS.length)
+    );
+    return RANDOM_TRANSITION_DURATIONS[idx];
+  }
+  return Math.round(clamp(settings.transitionDurationSec, 0.5, 2.0) * 100) / 100;
+}
+
+export function resolveKenBurnsVariant(
+  mode: KenBurnsMode,
+  prevVariant?: number | null,
+  rng: () => number = Math.random
+): number {
+  switch (mode) {
+    case 'off':
+      return -1;
+    case 'zoom-in':
+      return 0;
+    case 'zoom-out':
+      return 1;
+    case 'pan-horizontal':
+      return pickNonRepeating([2, 3], prevVariant, rng);
+    case 'pan-vertical':
+      return pickNonRepeating([4, 5], prevVariant, rng);
+    case 'random':
+      return pickNonRepeating([0, 1, 2, 3, 4, 5], prevVariant, rng);
+  }
+}
+
 export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTINGS): Settings {
   const fallback = cloneSettings(base);
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
@@ -356,10 +480,34 @@ export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTI
   const slideDurationMinSec = Math.min(rawMin, rawMax);
   const slideDurationMaxSec = Math.max(rawMin, rawMax);
 
+  const transitionDurationMode =
+    typeof raw.transitionDurationMode === 'string' &&
+    TRANSITION_DURATION_MODE_SET.has(raw.transitionDurationMode as TransitionDurationMode)
+      ? (raw.transitionDurationMode as TransitionDurationMode)
+      : fallback.transitionDurationMode;
+
   const transitionDurationSec =
     typeof raw.transitionDurationSec === 'number' && Number.isFinite(raw.transitionDurationSec)
       ? Math.round(clamp(raw.transitionDurationSec, 0.5, 2.0) * 100) / 100
       : fallback.transitionDurationSec;
+
+  const frameUpdateMode =
+    typeof raw.frameUpdateMode === 'string' &&
+    FRAME_UPDATE_MODE_SET.has(raw.frameUpdateMode as FrameUpdateMode)
+      ? (raw.frameUpdateMode as FrameUpdateMode)
+      : fallback.frameUpdateMode;
+
+  let kenBurnsMode: KenBurnsMode = fallback.kenBurnsMode;
+  if (typeof raw.kenBurnsMode === 'string' && KEN_BURNS_MODE_SET.has(raw.kenBurnsMode as KenBurnsMode)) {
+    kenBurnsMode = raw.kenBurnsMode as KenBurnsMode;
+  } else if (typeof raw.kenBurns === 'boolean') {
+    kenBurnsMode = raw.kenBurns
+      ? fallback.kenBurnsMode !== 'off'
+        ? fallback.kenBurnsMode
+        : 'random'
+      : 'off';
+  }
+  const kenBurns = kenBurnsMode !== 'off';
 
   const layoutMode =
     typeof raw.layoutMode === 'string' && LAYOUT_MODES.has(raw.layoutMode as LayoutMode)
@@ -410,8 +558,11 @@ export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTI
     fitMode,
     gapSize,
     transitionType,
+    transitionDurationMode,
     transitionDurationSec,
-    kenBurns: typeof raw.kenBurns === 'boolean' ? raw.kenBurns : fallback.kenBurns,
+    kenBurns,
+    kenBurnsMode,
+    frameUpdateMode,
     performanceMode,
     livePhotoEnabled:
       typeof raw.livePhotoEnabled === 'boolean' ? raw.livePhotoEnabled : fallback.livePhotoEnabled,

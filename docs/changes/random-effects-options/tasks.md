@@ -6,7 +6,7 @@ change: random-effects-options
 
 ## 1. Lược đồ dùng chung & Đồng bộ Media Server
 
-- [ ] 1.1 Mở rộng lược đồ và bộ chọn hiệu ứng dùng chung (`shared/`) với `random-gentle`, `kenBurnsMode`, `transitionDurationMode`, `frameUpdateMode` — verify: `npx vitest run tests/shared/settings-schema.test.ts`
+- [x] 1.1 Mở rộng lược đồ và bộ chọn hiệu ứng dùng chung (`shared/`) với `random-gentle`, `kenBurnsMode`, `transitionDurationMode`, `frameUpdateMode` — verify: `npx vitest run tests/shared/settings-schema.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-043, REQ-TV-SLIDESHOW-044, REQ-TV-SLIDESHOW-045, REQ-TV-SLIDESHOW-046, REQ-SETTINGS-SYNC-013
   - Files: modify `shared/types.ts`, modify `shared/settings-schema.ts`, modify `tests/shared/settings-schema.test.ts`
   - Steps: viết test đỏ cho `random-gentle`, `kenBurnsMode` (6 chế độ + ánh xạ `kenBurns: boolean` cũ), `transitionDurationMode` (`fixed`/`random` trong `0.7–1.5s`), `frameUpdateMode` (mặc định `whole-frame`, giữ ngoài `DisplayPresetSpec`) và hàm chọn không lặp → chạy thấy fail → cài đặt tối thiểu → chạy xanh → commit

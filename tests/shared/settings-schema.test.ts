@@ -3,10 +3,17 @@ import {
   ANIMATED_TRANSITION_TYPES,
   DEFAULT_SETTINGS,
   DISPLAY_PRESETS,
+  FRAME_UPDATE_MODES,
+  GENTLE_TRANSITION_TYPES,
+  KEN_BURNS_MODES,
+  TRANSITION_DURATION_MODES,
   applyDisplayPreset,
   detectDisplayPreset,
   normalizeSettings,
-  resolveSlideDurationSec
+  resolveKenBurnsVariant,
+  resolveSlideDurationSec,
+  resolveTransitionDurationSec,
+  resolveTransitionType
 } from '../../shared/settings-schema.js';
 
 describe('settings schema', () => {
@@ -302,5 +309,89 @@ describe('settings schema', () => {
     });
     expect(detectDisplayPreset(slideshow)).toBe('slideshow');
     expect(detectDisplayPreset(DEFAULT_SETTINGS)).toBe('slideshow');
+  });
+
+  it('supports random-gentle transitions, 6-mode kenBurnsMode, random transition duration, and frameUpdateMode with backward compatibility', () => {
+    expect(GENTLE_TRANSITION_TYPES).toEqual([
+      'fade',
+      'fade-black',
+      'cross-zoom',
+      'curtain-split',
+      'blur-dissolve'
+    ]);
+    expect(KEN_BURNS_MODES).toEqual([
+      'off',
+      'random',
+      'zoom-in',
+      'zoom-out',
+      'pan-horizontal',
+      'pan-vertical'
+    ]);
+    expect(TRANSITION_DURATION_MODES).toEqual(['fixed', 'random']);
+    expect(FRAME_UPDATE_MODES).toEqual(['whole-frame', 'single-cell', 'random']);
+
+    expect(DEFAULT_SETTINGS.kenBurns).toBe(true);
+    expect(DEFAULT_SETTINGS.kenBurnsMode).toBe('random');
+    expect(DEFAULT_SETTINGS.transitionDurationMode).toBe('fixed');
+    expect(DEFAULT_SETTINGS.frameUpdateMode).toBe('whole-frame');
+
+    expect(normalizeSettings({ transitionType: 'random-gentle' }).transitionType).toBe('random-gentle');
+    expect(normalizeSettings({ transitionDurationMode: 'random' }).transitionDurationMode).toBe('random');
+    expect(normalizeSettings({ transitionDurationMode: 'bad' }).transitionDurationMode).toBe('fixed');
+    expect(normalizeSettings({ frameUpdateMode: 'single-cell' }).frameUpdateMode).toBe('single-cell');
+    expect(normalizeSettings({ frameUpdateMode: 'random' }).frameUpdateMode).toBe('random');
+    expect(normalizeSettings({ frameUpdateMode: 'bad' }).frameUpdateMode).toBe('whole-frame');
+
+    // Legacy boolean kenBurns maps cleanly to kenBurnsMode
+    const legacyOn = normalizeSettings({ kenBurns: true });
+    expect(legacyOn.kenBurns).toBe(true);
+    expect(legacyOn.kenBurnsMode).toBe('random');
+    const legacyOff = normalizeSettings({ kenBurns: false });
+    expect(legacyOff.kenBurns).toBe(false);
+    expect(legacyOff.kenBurnsMode).toBe('off');
+
+    // Explicit kenBurnsMode drives derived kenBurns boolean
+    const panH = normalizeSettings({ kenBurnsMode: 'pan-horizontal', kenBurns: false });
+    expect(panH.kenBurnsMode).toBe('pan-horizontal');
+    expect(panH.kenBurns).toBe(true);
+    const modeOff = normalizeSettings({ kenBurnsMode: 'off', kenBurns: true });
+    expect(modeOff.kenBurnsMode).toBe('off');
+    expect(modeOff.kenBurns).toBe(false);
+
+    // frameUpdateMode stays outside DisplayPresetSpec so presets remain detected cleanly
+    const dfWithSwap = normalizeSettings({
+      ...applyDisplayPreset(DEFAULT_SETTINGS, 'digital-frame'),
+      frameUpdateMode: 'single-cell'
+    });
+    expect(detectDisplayPreset(dfWithSwap)).toBe('digital-frame');
+    expect(applyDisplayPreset(dfWithSwap, 'party').frameUpdateMode).toBe('single-cell');
+
+    // Non-repeating transition resolver for random & random-gentle
+    for (let i = 0; i < 20; i++) {
+      const picked = resolveTransitionType('random-gentle', 'fade', () => 0);
+      expect(GENTLE_TRANSITION_TYPES).toContain(picked);
+      expect(picked).not.toBe('fade');
+    }
+    const pickedFull = resolveTransitionType('random', 'fade', () => 0);
+    expect(ANIMATED_TRANSITION_TYPES).toContain(pickedFull);
+    expect(pickedFull).not.toBe('fade');
+    expect(resolveTransitionType('cube-3d', 'cube-3d')).toBe('cube-3d');
+
+    // Transition duration resolver
+    expect(resolveTransitionDurationSec({ transitionDurationMode: 'fixed', transitionDurationSec: 1.2 })).toBe(1.2);
+    expect(resolveTransitionDurationSec({ transitionDurationMode: 'random', transitionDurationSec: 1.2 }, () => 0)).toBe(0.7);
+    expect(resolveTransitionDurationSec({ transitionDurationMode: 'random', transitionDurationSec: 1.2 }, () => 0.9999)).toBe(1.5);
+
+    // Ken Burns variant resolver (0..5, -1 for off, avoids immediate repeat)
+    expect(resolveKenBurnsVariant('off', 2)).toBe(-1);
+    expect(resolveKenBurnsVariant('zoom-in', 0)).toBe(0);
+    expect(resolveKenBurnsVariant('zoom-out', 1)).toBe(1);
+    expect(resolveKenBurnsVariant('pan-horizontal', 2, () => 0)).toBe(3);
+    expect(resolveKenBurnsVariant('pan-vertical', 4, () => 0)).toBe(5);
+    expect(resolveKenBurnsVariant('random', 0, () => 0)).not.toBe(0);
+    const kbRand = resolveKenBurnsVariant('random', 3, () => 0.5);
+    expect(kbRand).toBeGreaterThanOrEqual(0);
+    expect(kbRand).toBeLessThanOrEqual(5);
+    expect(kbRand).not.toBe(3);
   });
 });

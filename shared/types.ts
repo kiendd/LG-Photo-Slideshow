@@ -24,7 +24,20 @@ export type TransitionType =
   | 'cube-3d'
   | 'blur-dissolve'
   | 'cut'
-  | 'random';
+  | 'random'
+  | 'random-gentle';
+
+export type KenBurnsMode =
+  | 'off'
+  | 'random'
+  | 'zoom-in'
+  | 'zoom-out'
+  | 'pan-horizontal'
+  | 'pan-vertical';
+
+export type TransitionDurationMode = 'fixed' | 'random';
+
+export type FrameUpdateMode = 'whole-frame' | 'single-cell' | 'random';
 
 export type MusicOrder = 'random' | 'name-asc';
 
@@ -90,8 +103,11 @@ export interface Settings {
   fitMode: FitMode;
   gapSize: GapSize;
   transitionType: TransitionType;
+  transitionDurationMode: TransitionDurationMode;
   transitionDurationSec: number;
   kenBurns: boolean;
+  kenBurnsMode: KenBurnsMode;
+  frameUpdateMode: FrameUpdateMode;
   performanceMode: PerformanceMode;
   livePhotoEnabled: boolean;
   showProgressBar: boolean;
