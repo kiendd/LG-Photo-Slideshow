@@ -11,6 +11,8 @@ enum class NavKey { Up, Down, Left, Right, Ok, Back };
 
 enum class SettingsView { ModeHub, DetailedTabs };
 
+enum class SettingsHeaderFocus { None, BackToHub, Close };
+
 enum class SettingsRowKind { Toggle, Stepper, TransitionPicker, Action, Folder, Info };
 
 struct ModeHubCard {
@@ -53,6 +55,7 @@ class SettingsPanelState {
   void clamp(const Settings& settings, const std::vector<FolderInfo>& folders);
 
   SettingsView view() const { return view_; }
+  SettingsHeaderFocus headerFocus() const { return headerFocus_; }
   int hubFocusIndex() const { return hubFocusIndex_; }
   int activeTab() const { return activeTab_; }
   int rowIndex() const { return rowIndex_; }
@@ -91,6 +94,7 @@ class SettingsPanelState {
   void openTransitionGrid(TransitionType current);
 
   SettingsView view_ = SettingsView::ModeHub;
+  SettingsHeaderFocus headerFocus_ = SettingsHeaderFocus::None;
   int hubFocusIndex_ = 0;
   int activeTab_ = 0;
   int rowIndex_ = 0;

@@ -681,6 +681,57 @@ void testFullSettingsFoldersAndPanel() {
   assert(panel.view() == lgs::SettingsView::ModeHub);
   auto closeAct = panel.handleKey(lgs::NavKey::Back, st, folders);
   assert(closeAct.closePanel);
+
+  // D-pad navigation reaches header Close button in ModeHub
+  panel.open();
+  assert(panel.view() == lgs::SettingsView::ModeHub);
+  assert(panel.hubFocusIndex() == 0);
+  assert(panel.headerFocus() == lgs::SettingsHeaderFocus::None);
+  panel.handleKey(lgs::NavKey::Up, st, folders);
+  assert(panel.headerFocus() == lgs::SettingsHeaderFocus::Close);
+  panel.handleKey(lgs::NavKey::Down, st, folders);
+  assert(panel.headerFocus() == lgs::SettingsHeaderFocus::None);
+  assert(panel.hubFocusIndex() == 0);
+  panel.handleKey(lgs::NavKey::Right, st, folders);  // card 1
+  assert(panel.hubFocusIndex() == 1);
+  panel.handleKey(lgs::NavKey::Up, st, folders);
+  assert(panel.headerFocus() == lgs::SettingsHeaderFocus::Close);
+  panel.handleKey(lgs::NavKey::Down, st, folders);
+  assert(panel.headerFocus() == lgs::SettingsHeaderFocus::None);
+  assert(panel.hubFocusIndex() == 1);
+  panel.handleKey(lgs::NavKey::Up, st, folders);
+  assert(panel.headerFocus() == lgs::SettingsHeaderFocus::Close);
+  auto hubHeaderClose = panel.handleKey(lgs::NavKey::Ok, st, folders);
+  assert(hubHeaderClose.closePanel);
+
+  // D-pad navigation reaches header Close and BackToHub buttons in DetailedTabs
+  panel.openDetailedTabs(0, st, folders);
+  assert(panel.view() == lgs::SettingsView::DetailedTabs);
+  assert(panel.rowIndex() == 0);
+  assert(!panel.focusOnTabBar());
+  assert(panel.headerFocus() == lgs::SettingsHeaderFocus::None);
+  panel.handleKey(lgs::NavKey::Up, st, folders);  // row 0 -> tab bar
+  assert(panel.focusOnTabBar());
+  assert(panel.headerFocus() == lgs::SettingsHeaderFocus::None);
+  panel.handleKey(lgs::NavKey::Up, st, folders);  // tab bar -> Close
+  assert(!panel.focusOnTabBar());
+  assert(panel.headerFocus() == lgs::SettingsHeaderFocus::Close);
+  panel.handleKey(lgs::NavKey::Down, st, folders);  // Close -> tab bar
+  assert(panel.focusOnTabBar());
+  assert(panel.headerFocus() == lgs::SettingsHeaderFocus::None);
+  panel.handleKey(lgs::NavKey::Up, st, folders);  // tab bar -> Close
+  assert(panel.headerFocus() == lgs::SettingsHeaderFocus::Close);
+  panel.handleKey(lgs::NavKey::Left, st, folders);  // Close -> BackToHub
+  assert(panel.headerFocus() == lgs::SettingsHeaderFocus::BackToHub);
+  panel.handleKey(lgs::NavKey::Right, st, folders);  // BackToHub -> Close
+  assert(panel.headerFocus() == lgs::SettingsHeaderFocus::Close);
+  auto detHeaderClose = panel.handleKey(lgs::NavKey::Ok, st, folders);
+  assert(detHeaderClose.closePanel);
+  panel.handleKey(lgs::NavKey::Left, st, folders);  // Close -> BackToHub
+  auto detHeaderBack = panel.handleKey(lgs::NavKey::Ok, st, folders);
+  assert(!detHeaderBack.closePanel);
+  assert(panel.view() == lgs::SettingsView::ModeHub);
+  assert(panel.headerFocus() == lgs::SettingsHeaderFocus::None);
 }
 
 }  // namespace

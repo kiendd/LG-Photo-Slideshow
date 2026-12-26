@@ -128,6 +128,7 @@ const std::vector<TransitionType>& SettingsPanelState::gridTransitions() {
 
 void SettingsPanelState::open() {
   view_ = SettingsView::ModeHub;
+  headerFocus_ = SettingsHeaderFocus::None;
   hubFocusIndex_ = 0;
   activeTab_ = 0;
   rowIndex_ = 0;
@@ -141,6 +142,7 @@ void SettingsPanelState::openDetailedTabs(int tabIdx,
                                           const Settings& settings,
                                           const std::vector<FolderInfo>& folders) {
   view_ = SettingsView::DetailedTabs;
+  headerFocus_ = SettingsHeaderFocus::None;
   transitionGridOpen_ = false;
   focusOnTabBar_ = false;
   selectTab(tabIdx, settings, folders);
@@ -148,6 +150,7 @@ void SettingsPanelState::openDetailedTabs(int tabIdx,
 
 void SettingsPanelState::backToModeHub() {
   view_ = SettingsView::ModeHub;
+  headerFocus_ = SettingsHeaderFocus::None;
   transitionGridOpen_ = false;
   focusOnTabBar_ = false;
 }
@@ -157,6 +160,7 @@ SettingsAction SettingsPanelState::activateHubItem(int idx,
                                                    const std::vector<FolderInfo>& folders) {
   SettingsAction act;
   if (idx < 0 || idx >= kHubItemCount) return act;
+  headerFocus_ = SettingsHeaderFocus::None;
   hubFocusIndex_ = idx;
 
   if (idx >= 0 && idx <= 2) {
@@ -332,6 +336,7 @@ void SettingsPanelState::selectTab(int tabIdx,
                                    const Settings& settings,
                                    const std::vector<FolderInfo>& folders) {
   activeTab_ = ((tabIdx % kTabCount) + kTabCount) % kTabCount;
+  headerFocus_ = SettingsHeaderFocus::None;
   rowIndex_ = 0;
   scrollOffset_ = 0;
   transitionGridOpen_ = false;
@@ -378,6 +383,7 @@ SettingsAction SettingsPanelState::adjustRow(int rowIdx,
                                              Settings& s,
                                              const std::vector<FolderInfo>& folders) {
   SettingsAction act;
+  headerFocus_ = SettingsHeaderFocus::None;
   auto rows = buildRows(s, folders);
   if (rowIdx < 0 || static_cast<size_t>(rowIdx) >= rows.size()) return act;
   const std::string& id = rows[static_cast<size_t>(rowIdx)].id;
@@ -507,6 +513,7 @@ SettingsAction SettingsPanelState::activateRow(int rowIdx,
                                                Settings& s,
                                                const std::vector<FolderInfo>& folders) {
   SettingsAction act;
+  headerFocus_ = SettingsHeaderFocus::None;
   auto rows = buildRows(s, folders);
   if (rowIdx < 0 || static_cast<size_t>(rowIdx) >= rows.size()) return act;
   rowIndex_ = rowIdx;
@@ -554,6 +561,20 @@ SettingsAction SettingsPanelState::handleKey(NavKey key,
                                              const std::vector<FolderInfo>& folders) {
   SettingsAction act;
   if (view_ == SettingsView::ModeHub) {
+    if (headerFocus_ == SettingsHeaderFocus::Close) {
+      switch (key) {
+        case NavKey::Down:
+          headerFocus_ = SettingsHeaderFocus::None;
+          break;
+        case NavKey::Ok:
+        case NavKey::Back:
+          act.closePanel = true;
+          break;
+        default:
+          break;
+      }
+      return act;
+    }
     switch (key) {
       case NavKey::Left:
         if (hubFocusIndex_ == 0) hubFocusIndex_ = 1;
@@ -570,7 +591,8 @@ SettingsAction SettingsPanelState::handleKey(NavKey key,
         else if (hubFocusIndex_ >= 4) hubFocusIndex_ = 4 + ((hubFocusIndex_ - 4 + 1) % 3);
         break;
       case NavKey::Up:
-        if (hubFocusIndex_ == 2) hubFocusIndex_ = 0;
+        if (hubFocusIndex_ == 0 || hubFocusIndex_ == 1) headerFocus_ = SettingsHeaderFocus::Close;
+        else if (hubFocusIndex_ == 2) hubFocusIndex_ = 0;
         else if (hubFocusIndex_ == 3) hubFocusIndex_ = 1;
         else if (hubFocusIndex_ == 4 || hubFocusIndex_ == 5) hubFocusIndex_ = 2;
         else if (hubFocusIndex_ == 6) hubFocusIndex_ = 3;
@@ -609,11 +631,40 @@ SettingsAction SettingsPanelState::handleKey(NavKey key,
     return act;
   }
 
+  if (headerFocus_ != SettingsHeaderFocus::None) {
+    switch (key) {
+      case NavKey::Left:
+        headerFocus_ = SettingsHeaderFocus::BackToHub;
+        break;
+      case NavKey::Right:
+        headerFocus_ = SettingsHeaderFocus::Close;
+        break;
+      case NavKey::Down:
+        headerFocus_ = SettingsHeaderFocus::None;
+        focusOnTabBar_ = true;
+        break;
+      case NavKey::Ok:
+        if (headerFocus_ == SettingsHeaderFocus::Close) {
+          act.closePanel = true;
+        } else {
+          backToModeHub();
+        }
+        break;
+      default:
+        break;
+    }
+    return act;
+  }
+
   int total = static_cast<int>(buildRows(s, folders).size());
   if (focusOnTabBar_) {
     switch (key) {
       case NavKey::Left: selectTab(activeTab_ - 1, s, folders); break;
       case NavKey::Right: selectTab(activeTab_ + 1, s, folders); break;
+      case NavKey::Up:
+        focusOnTabBar_ = false;
+        headerFocus_ = SettingsHeaderFocus::Close;
+        break;
       case NavKey::Down:
       case NavKey::Ok:
         focusOnTabBar_ = false;

@@ -581,10 +581,19 @@ void TextRenderer::drawSettingsModal(GlRenderer& gl,
   const float closeH = 50.0f;
   const float closeX = cx + cardW - padX - closeW;
   const float closeY = cy + 28.0f;
-  gl.drawSolidRect(closeX, closeY, closeW, closeH, 0.15f, 0.20f, 0.30f, 1.0f);
+  const bool closeFocused =
+      (panel.headerFocus() == SettingsHeaderFocus::Close) && !panel.transitionGridOpen();
+  if (closeFocused) {
+    gl.drawSolidRect(closeX - 4.0f, closeY - 4.0f, closeW + 8.0f, closeH + 8.0f,
+                     0.38f, 0.68f, 1.0f, 1.0f);
+  }
+  gl.drawSolidRect(closeX, closeY, closeW, closeH,
+                   closeFocused ? 0.15f : 0.15f,
+                   closeFocused ? 0.39f : 0.20f,
+                   closeFocused ? 0.92f : 0.30f, 1.0f);
   float clw = measureText("Đóng", 0.66f);
   drawText(gl, "Đóng", closeX + (closeW - clw) * 0.5f, closeY + 11.0f, 0.66f, 0.98f, 0.98f, 0.99f);
-  outHits.closeBtn = {"close", "Đóng", {closeX, closeY, closeW, closeH}, false};
+  outHits.closeBtn = {"close", "Đóng", {closeX, closeY, closeW, closeH}, closeFocused};
 
   if (inHub) {
     const auto& cards = SettingsPanelState::hubCards();
@@ -601,7 +610,8 @@ void TextRenderer::drawSettingsModal(GlRenderer& gl,
       int col = i % 2;
       float kx = cx + padX + static_cast<float>(col) * (kw + gap);
       float ky = gridY + static_cast<float>(row) * (kh + gap);
-      bool focused = (panel.hubFocusIndex() == i);
+      bool focused =
+          (panel.headerFocus() == SettingsHeaderFocus::None) && (panel.hubFocusIndex() == i);
       bool active = (card.preset == activePreset);
       bool isCustomCard = (i == 3);
 
@@ -666,7 +676,8 @@ void TextRenderer::drawSettingsModal(GlRenderer& gl,
     for (int i = 0; i < 3; ++i) {
       int hubIdx = 4 + i;
       float sx = cx + padX + static_cast<float>(i) * (scW + scGap);
-      bool focused = (panel.hubFocusIndex() == hubIdx);
+      bool focused =
+          (panel.headerFocus() == SettingsHeaderFocus::None) && (panel.hubFocusIndex() == hubIdx);
       if (focused) {
         gl.drawSolidRect(sx - 3.0f, scY - 3.0f, scW + 6.0f, scH + 6.0f, 0.38f, 0.68f, 1.0f, 1.0f);
       }
@@ -688,10 +699,19 @@ void TextRenderer::drawSettingsModal(GlRenderer& gl,
   const float backH = 50.0f;
   const float backX = closeX - 14.0f - backW;
   const float backY = closeY;
-  gl.drawSolidRect(backX, backY, backW, backH, 0.13f, 0.25f, 0.45f, 1.0f);
+  const bool backFocused =
+      (panel.headerFocus() == SettingsHeaderFocus::BackToHub) && !panel.transitionGridOpen();
+  if (backFocused) {
+    gl.drawSolidRect(backX - 4.0f, backY - 4.0f, backW + 8.0f, backH + 8.0f,
+                     0.38f, 0.68f, 1.0f, 1.0f);
+  }
+  gl.drawSolidRect(backX, backY, backW, backH,
+                   backFocused ? 0.15f : 0.13f,
+                   backFocused ? 0.39f : 0.25f,
+                   backFocused ? 0.92f : 0.45f, 1.0f);
   float bwTxt = measureText("← Chế độ", 0.64f);
   drawText(gl, "← Chế độ", backX + (backW - bwTxt) * 0.5f, backY + 12.0f, 0.64f, 0.98f, 0.98f, 0.99f);
-  outHits.backToHubBtn = {"back_hub", "← Chế độ", {backX, backY, backW, backH}, false};
+  outHits.backToHubBtn = {"back_hub", "← Chế độ", {backX, backY, backW, backH}, backFocused};
 
   // 4 Tabs
   const auto& tabs = SettingsPanelState::tabTitles();
@@ -702,7 +722,8 @@ void TextRenderer::drawSettingsModal(GlRenderer& gl,
   for (int i = 0; i < 4; ++i) {
     float tx = cx + padX + static_cast<float>(i) * (tabW + tabGap);
     bool active = (i == panel.activeTab());
-    bool focused = active && panel.focusOnTabBar() && !panel.transitionGridOpen();
+    bool focused = active && (panel.headerFocus() == SettingsHeaderFocus::None) &&
+                   panel.focusOnTabBar() && !panel.transitionGridOpen();
     if (focused) {
       gl.drawSolidRect(tx - 3.0f, tabY - 3.0f, tabW + 6.0f, tabH + 6.0f, 0.38f, 0.65f, 0.98f, 1.0f);
     }
@@ -769,7 +790,8 @@ void TextRenderer::drawSettingsModal(GlRenderer& gl,
   for (int i = start; i < end; ++i) {
     const auto& row = rows[static_cast<size_t>(i)];
     float ry = bodyY + static_cast<float>(i - start) * (rowH + rowGap);
-    bool focused = (!panel.focusOnTabBar() && i == panel.rowIndex());
+    bool focused = (panel.headerFocus() == SettingsHeaderFocus::None) &&
+                   !panel.focusOnTabBar() && (i == panel.rowIndex());
     if (focused) {
       gl.drawSolidRect(cx + padX - 3.0f, ry - 3.0f, rowW + 6.0f, rowH + 6.0f,
                        0.38f, 0.65f, 0.98f, 1.0f);
