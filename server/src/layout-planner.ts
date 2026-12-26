@@ -163,7 +163,7 @@ function planSmartAutoGroup(
 
   for (const photo of groupPhotos) {
     const ar = photoAspect(photo);
-    if (ar >= PANORAMA_ASPECT) {
+    if (ar >= PANORAMA_ASPECT || Boolean(photo.livePhoto)) {
       panoramas.push(photo);
     } else if (ar <= TALL_PORTRAIT_MAX_ASPECT) {
       tallPortraits.push(photo);
@@ -176,9 +176,30 @@ function planSmartAutoGroup(
     }
   }
 
-  // 1. Panoramas always displayed full-screen single
+  // 1. Panoramas and Apple Live Photos always displayed full-screen single
   for (const p of panoramas) {
     frames.push(makeFrame('single', [p], maxRes));
+  }
+
+  // 1b. Gallery balance: when a group has many standard landscapes (> 4),
+  // reserve ~50% evenly spaced landscapes as full-screen single hero frames.
+  if (landscapes.length > 4) {
+    const heroTarget = Math.floor(landscapes.length / 2);
+    const keepForCollage: PhotoItem[] = [];
+    let heroesPicked = 0;
+    for (let i = 0; i < landscapes.length; i++) {
+      const wantHero =
+        heroesPicked < heroTarget &&
+        (i % 2 === 0 || landscapes.length - i <= heroTarget - heroesPicked);
+      if (wantHero) {
+        frames.push(makeFrame('single', [landscapes[i]], maxRes));
+        heroesPicked += 1;
+      } else {
+        keepForCollage.push(landscapes[i]);
+      }
+    }
+    landscapes.length = 0;
+    landscapes.push(...keepForCollage);
   }
 
   // 2. Groups of 3 tall portraits (e.g., 9:16) -> 3 columns
@@ -205,10 +226,14 @@ function planSmartAutoGroup(
     frames.push(makeFrame('pair', pair, maxRes));
   }
 
-  // 5. Remaining landscapes -> grid4 when >= 4, otherwise single
+  // 5. Remaining landscapes -> grid4 when >= 4, pair when >= 2, otherwise single
   while (landscapes.length >= 4) {
     const quad = landscapes.splice(0, 4);
     frames.push(makeFrame('grid4', quad, maxRes));
+  }
+  while (landscapes.length >= 2) {
+    const pair = landscapes.splice(0, 2);
+    frames.push(makeFrame('pair', pair, maxRes));
   }
   for (const l of landscapes) {
     frames.push(makeFrame('single', [l], maxRes));

@@ -11,7 +11,7 @@ change: smart-layout-fill-and-live-settings
   - Files: modify `shared/types.ts`, modify `shared/settings-schema.ts`, modify `server/src/settings-store.ts`, modify `tests/shared/settings-schema.test.ts`, modify `tests/server/api-sync.test.ts`
   - Steps: viết/cập nhật test kiểm tra mặc định `fill`, `showProgressBar: true`, `applyDisplayPreset`, `detectDisplayPreset` và di trú `schemaVersion: 2` (kèm giữ nguyên khi user đổi ngược lại `fit-blur`) → chạy thấy fail → cài đặt trong `shared/types.ts`, `shared/settings-schema.ts`, `server/src/settings-store.ts` → chạy xanh → commit
 
-- [ ] 1.2 Cân bằng thuật toán *Smart Auto* ưu tiên khung đơn cho panorama, Live Photo và ~50% ảnh ngang chuẩn — verify: `npx vitest run tests/server/layout-planner.test.ts`
+- [x] 1.2 Cân bằng thuật toán *Smart Auto* ưu tiên khung đơn cho panorama, Live Photo và ~50% ảnh ngang chuẩn — verify: `npx vitest run tests/server/layout-planner.test.ts`
   - Requirements: REQ-MEDIA-SERVER-019
   - Files: modify `server/src/layout-planner.ts`, modify `tests/server/layout-planner.test.ts`
   - Steps: bổ sung test cho Live Photo luôn `single`, album hỗn hợp 12 ngang + 6 dọc, 8 ngang (4 `single` + 1 `grid4`) và giữ nguyên test cũ (panorama, `trio-cols`, `pair`, `DaLat` `trio`) → chạy thấy fail → cập nhật `planSmartAutoGroup` → chạy xanh → commit

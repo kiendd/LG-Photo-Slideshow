@@ -123,4 +123,65 @@ describe('server layout planner', () => {
     );
     expect(reordered[0].id).toBe('port1');
   });
+
+  it('always displays Apple Live Photos as single full-screen frames in smart-auto', () => {
+    const input = [
+      makePhoto('lp1', 1600, 1200, {
+        livePhoto: { relPath: 'lp1.mov', durationSec: 2.5, mtimeMs: 1000, sizeBytes: 100000 }
+      }),
+      makePhoto('lp2', 1200, 1600, {
+        livePhoto: { relPath: 'lp2.mov', durationSec: 3.0, mtimeMs: 1000, sizeBytes: 100000 }
+      }),
+      makePhoto('l1', 1920, 1080),
+      makePhoto('l2', 1920, 1080),
+      makePhoto('p1', 1200, 1600),
+      makePhoto('p2', 1200, 1600)
+    ];
+    const frames = planSlideFrames(input, {
+      ...DEFAULT_SETTINGS,
+      layoutMode: 'smart-auto',
+      sortOrder: 'name-asc'
+    });
+    for (const lpId of ['lp1', 'lp2']) {
+      const f = frames.find((fr) => fr.photos.some((p) => p.id === lpId));
+      expect(f?.layout).toBe('single');
+      expect(f?.photos).toHaveLength(1);
+    }
+    assertPreservesAllPhotos(input, frames.map((f) => f.photos));
+  });
+
+  it('reserves ~50% of standard landscapes as single frames alongside collages in larger smart-auto groups', () => {
+    const eightLandscapes = Array.from({ length: 8 }, (_, i) =>
+      makePhoto(`ls${i}`, 1920, 1080, { mtimeMs: 1000 + i * 1000 })
+    );
+    const eightFrames = planSlideFrames(eightLandscapes, {
+      ...DEFAULT_SETTINGS,
+      layoutMode: 'smart-auto',
+      sortOrder: 'name-asc'
+    });
+    expect(eightFrames.filter((f) => f.layout === 'single')).toHaveLength(4);
+    expect(eightFrames.filter((f) => f.layout === 'grid4')).toHaveLength(1);
+    assertPreservesAllPhotos(eightLandscapes, eightFrames.map((f) => f.photos));
+
+    const mixed: PhotoItem[] = [
+      ...Array.from({ length: 12 }, (_, i) =>
+        makePhoto(`ml${i}`, 1600, 1067, { mtimeMs: 1000 + i * 1000 })
+      ),
+      ...Array.from({ length: 6 }, (_, i) =>
+        makePhoto(`mp${i}`, 1067, 1600, { mtimeMs: 1500 + i * 1000 })
+      )
+    ];
+    const mixedFrames = planSlideFrames(mixed, {
+      ...DEFAULT_SETTINGS,
+      layoutMode: 'smart-auto',
+      sortOrder: 'name-asc'
+    });
+    const singleLandscapes = mixedFrames.filter(
+      (f) => f.layout === 'single' && f.photos[0].width > f.photos[0].height
+    );
+    expect(singleLandscapes.length).toBeGreaterThanOrEqual(5);
+    expect(singleLandscapes.length).toBeLessThanOrEqual(7);
+    expect(mixedFrames.some((f) => f.layout !== 'single')).toBe(true);
+    assertPreservesAllPhotos(mixed, mixedFrames.map((f) => f.photos));
+  });
 });
