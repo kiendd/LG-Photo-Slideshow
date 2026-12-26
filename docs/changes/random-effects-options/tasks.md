@@ -42,7 +42,7 @@ change: random-effects-options
 
 ## 4. Đóng gói & Kiểm chứng toàn diện
 
-- [ ] 4.1 Build đủ bản Web, Server, macOS Simulator, Native ARMv7 `.ipk`, chạy toàn bộ kiểm thử/validator và cập nhật trạng thái `implemented` — verify: `npm run build && npm run package:ipk && npm run build:sim && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-mac --output-on-failure && /Users/kien/.agents/skills/productflow/scripts/pf-validate`
+- [x] 4.1 Build đủ bản Web, Server, macOS Simulator, Native ARMv7 `.ipk`, chạy toàn bộ kiểm thử/validator và cập nhật trạng thái `implemented` — verify: `npm run build && npm run package:ipk && npm run build:sim && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-mac --output-on-failure && /Users/kien/.agents/skills/productflow/scripts/pf-validate`
   - Requirements: REQ-TV-SLIDESHOW-043, REQ-TV-SLIDESHOW-044, REQ-TV-SLIDESHOW-045, REQ-TV-SLIDESHOW-046, REQ-SETTINGS-SYNC-013
   - Files: modify `docs/changes/random-effects-options/change.md`, modify `docs/changes/random-effects-options/tasks.md`
   - Steps: chạy build/đóng gói theo đúng thứ tự (`build` → `package:ipk` → `build:sim` → `build:native` → `package:ipk:native`) → chạy `typecheck`, `vitest`, `ctest`, `pf-validate` → đánh dấu `status: implemented` và tick hoàn tất → commit

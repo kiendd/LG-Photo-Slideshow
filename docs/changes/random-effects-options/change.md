@@ -1,7 +1,7 @@
 ---
 id: random-effects-options
 title: Tuỳ chọn ngẫu nhiên cho hiệu ứng chuyển cảnh, Ken Burns, thời lượng và đổi từng ô khung ghép
-status: planned
+status: implemented
 classification: architectural
 created: 2026-12-26
 domains: [tv-slideshow, settings-sync]

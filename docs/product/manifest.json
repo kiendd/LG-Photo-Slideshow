@@ -145,9 +145,9 @@
       {
         "slug": "random-effects-options",
         "title": "Tuỳ chọn ngẫu nhiên cho hiệu ứng chuyển cảnh, Ken Burns, thời lượng và đổi từng ô khung ghép",
-        "status": "planned",
+        "status": "implemented",
         "tasks_total": 7,
-        "tasks_done": 0,
+        "tasks_done": 7,
         "domains": [
           "tv-slideshow",
           "settings-sync"
