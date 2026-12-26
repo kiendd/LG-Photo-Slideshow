@@ -18,7 +18,7 @@ change: per-device-hybrid-settings
   - Files: modify `tv-app/src/api.ts`, modify `tv-app/src/main.ts`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: thêm test cho `deviceId`, URL QR gắn thiết bị, lọc SSE bỏ qua thiết bị khác và `reconcileSettings` → chạy thấy fail → cài đặt → chạy xanh + typecheck → commit
 
-- [ ] 2.2 Bổ sung bộ chọn thiết bị đầu trang `/config`, tự chọn `?device=` từ mã QR và đồng bộ hai chiều độc lập trong 2 giây — verify: `npx vitest run tests/server/api-sync.test.ts && npm run typecheck && npm run build`
+- [x] 2.2 Bổ sung bộ chọn thiết bị đầu trang `/config`, tự chọn `?device=` từ mã QR và đồng bộ hai chiều độc lập trong 2 giây — verify: `npx vitest run tests/server/api-sync.test.ts && npm run typecheck && npm run build`
   - Requirements: REQ-SETTINGS-SYNC-012
   - Files: modify `mobile-ui/public/index.html`, modify `mobile-ui/public/styles.css`, modify `mobile-ui/src/main.ts`, modify `tests/server/api-sync.test.ts`
   - Steps: thêm kiểm tra `id="deviceSelect"` trong `api-sync.test.ts` → cập nhật HTML/CSS/TS → chạy test, typecheck và build xanh → commit

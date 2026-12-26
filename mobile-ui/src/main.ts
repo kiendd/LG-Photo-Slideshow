@@ -6,6 +6,7 @@ import {
 } from '../../shared/settings-schema.js';
 import type {
   ActiveDisplayPreset,
+  DeviceSummary,
   DisplayPreset,
   FitMode,
   FolderInfo,
@@ -34,10 +35,13 @@ function byId<T extends HTMLElement>(id: string): T {
 
 let settings: Settings = normalizeSettings(DEFAULT_SETTINGS);
 let folders: FolderInfo[] = [];
+let devices: DeviceSummary[] = [];
+let selectedDeviceId = 'default';
 let detailedExpanded = false;
 let lastDetectedPreset: ActiveDisplayPreset = 'slideshow';
 
 const statusBadge = byId<HTMLSpanElement>('status-badge');
+const deviceSelectEl = byId<HTMLSelectElement>('deviceSelect');
 const presetBadge = byId<HTMLSpanElement>('preset-badge');
 const detailedGroup = byId<HTMLDivElement>('detailed-settings-group');
 const syncNote = byId<HTMLParagraphElement>('sync-note');
@@ -211,14 +215,53 @@ function renderForm(): void {
   renderFolders();
 }
 
+function readInitialDeviceParam(): string | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const d = params.get('device') || params.get('deviceId');
+    return d && d.trim() ? d.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function settingsUrlFor(deviceId: string): string {
+  return deviceId && deviceId !== 'default'
+    ? `/api/settings?deviceId=${encodeURIComponent(deviceId)}`
+    : '/api/settings';
+}
+
+function renderDevices(): void {
+  deviceSelectEl.innerHTML = '';
+  const seen = new Set<string>();
+  const addOpt = (id: string, label: string) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    const opt = document.createElement('option');
+    opt.value = id;
+    opt.textContent = label;
+    deviceSelectEl.appendChild(opt);
+  };
+  for (const d of devices) {
+    addOpt(d.deviceId, `${d.deviceName} (${d.deviceId})`);
+  }
+  if (selectedDeviceId !== 'default' && !seen.has(selectedDeviceId)) {
+    addOpt(selectedDeviceId, selectedDeviceId);
+  }
+  if (devices.length === 0 || selectedDeviceId === 'default') {
+    addOpt('default', 'Hồ sơ mặc định (TV cũ)');
+  }
+  deviceSelectEl.value = selectedDeviceId;
+}
+
 async function savePatch(patch: Partial<Settings>): Promise<void> {
   syncNote.textContent = 'Đang đồng bộ lên TV...';
   const optimistic = normalizeSettings(patch, settings);
   try {
-    const res = await fetch('/api/settings', {
+    const res = await fetch(settingsUrlFor(selectedDeviceId), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch)
+      body: JSON.stringify({ ...patch, deviceId: selectedDeviceId })
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     settings = normalizeSettings(await res.json(), optimistic);
@@ -229,14 +272,52 @@ async function savePatch(patch: Partial<Settings>): Promise<void> {
   }
 }
 
+async function switchDevice(nextId: string): Promise<void> {
+  selectedDeviceId = nextId || 'default';
+  try {
+    const u = new URL(window.location.href);
+    if (selectedDeviceId === 'default') {
+      u.searchParams.delete('device');
+      u.searchParams.delete('deviceId');
+    } else {
+      u.searchParams.set('device', selectedDeviceId);
+      u.searchParams.delete('deviceId');
+    }
+    window.history.replaceState(null, '', u.toString());
+  } catch {
+    // ignore history errors
+  }
+  const res = await fetch(settingsUrlFor(selectedDeviceId), { cache: 'no-store' });
+  if (res.ok) {
+    settings = normalizeSettings(await res.json());
+    detailedExpanded = detectDisplayPreset(settings) === 'custom';
+    renderForm();
+  }
+}
+
 async function loadInitial(): Promise<void> {
-  const [statusRes, settingsRes, foldersRes, musicRes] = await Promise.all([
+  const [statusRes, devicesRes, foldersRes, musicRes] = await Promise.all([
     fetch('/api/status', { cache: 'no-store' }),
-    fetch('/api/settings', { cache: 'no-store' }),
+    fetch('/api/devices', { cache: 'no-store' }).catch(() => null),
     fetch('/api/folders', { cache: 'no-store' }),
     fetch('/api/music', { cache: 'no-store' }).catch(() => null)
   ]);
   renderStatus((await statusRes.json()) as SourceStatus);
+  if (devicesRes && devicesRes.ok) {
+    const devData = (await devicesRes.json()) as { devices?: DeviceSummary[] };
+    devices = Array.isArray(devData.devices) ? devData.devices : [];
+  }
+  const fromUrl = readInitialDeviceParam();
+  if (fromUrl) {
+    selectedDeviceId = fromUrl;
+  } else if (devices.length > 0) {
+    selectedDeviceId = devices[0].deviceId;
+  } else {
+    selectedDeviceId = 'default';
+  }
+  renderDevices();
+
+  const settingsRes = await fetch(settingsUrlFor(selectedDeviceId), { cache: 'no-store' });
   settings = normalizeSettings(await settingsRes.json());
   detailedExpanded = detectDisplayPreset(settings) === 'custom';
   const folderData = (await foldersRes.json()) as { folders: FolderInfo[] };
@@ -253,7 +334,10 @@ async function sendMusicCommand(action: 'next' | 'prev'): Promise<void> {
     const res = await fetch('/api/music/command', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action })
+      body: JSON.stringify({
+        action,
+        ...(selectedDeviceId !== 'default' ? { deviceId: selectedDeviceId } : {})
+      })
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     syncNote.textContent = 'Đã gửi lệnh điều khiển nhạc lên TV.';
@@ -263,6 +347,9 @@ async function sendMusicCommand(action: 'next' | 'prev'): Promise<void> {
 }
 
 function bindEvents(): void {
+  deviceSelectEl.onchange = () => {
+    void switchDevice(deviceSelectEl.value);
+  };
   includeSubfoldersEl.onchange = () => {
     void savePatch({ includeSubfolders: includeSubfoldersEl.checked });
   };
@@ -384,10 +471,24 @@ function bindEvents(): void {
 
 function subscribeSse(): void {
   const es = new EventSource('/api/events');
+  es.addEventListener('devices:updated', (e) => {
+    try {
+      const data = JSON.parse((e as MessageEvent<string>).data) as { devices?: DeviceSummary[] };
+      if (Array.isArray(data.devices)) {
+        devices = data.devices;
+        renderDevices();
+      }
+    } catch {
+      // ignore
+    }
+  });
   es.addEventListener('settings:updated', (e) => {
     try {
+      const parsed = JSON.parse((e as MessageEvent<string>).data) as Record<string, unknown>;
+      const eventDev = typeof parsed.deviceId === 'string' ? parsed.deviceId : 'default';
+      if (eventDev !== selectedDeviceId) return;
       const prevPreset = lastDetectedPreset;
-      settings = normalizeSettings(JSON.parse((e as MessageEvent<string>).data), settings);
+      settings = normalizeSettings(parsed, settings);
       const nextPreset = detectDisplayPreset(settings);
       if (nextPreset === 'custom') {
         detailedExpanded = true;

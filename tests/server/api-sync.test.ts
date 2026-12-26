@@ -272,6 +272,7 @@ describe('companion HTTP server integration', () => {
       expect(mobileHtml).toContain('id="showLocation"');
       expect(mobileHtml).toContain('data-display-preset="custom"');
       expect(mobileHtml).toContain('id="detailed-settings-group"');
+      expect(mobileHtml).toContain('id="deviceSelect"');
 
       // PUT /api/settings persists random duration range and showLocation
       const durPut = await fetch(`${baseUrl}/api/settings`, {
