@@ -326,7 +326,15 @@ export function createAppServer(deps: AppServerDeps): Server {
           if (changed) sseHub.broadcast('devices:updated', { devices: settingsStore.listDevices() });
         }
         const reshuffle = url.searchParams.get('reshuffle') === '1';
-        sendJson(res, 200, getPlannedSlides(deviceId, reshuffle));
+        const planned = getPlannedSlides(deviceId, reshuffle);
+        if (prewarmer) {
+          prewarmer.setDevicePlan(
+            deviceId,
+            planned.frames,
+            settingsStore.get(deviceId).fitMode === 'fit-blur'
+          );
+        }
+        sendJson(res, 200, planned);
         return;
       }
 
@@ -462,6 +470,9 @@ export function createAppServer(deps: AppServerDeps): Server {
         try {
           const priorityParam = url.searchParams.get('priority');
           const priority: ResizePriority = priorityParam === 'low' ? 'low' : 'high';
+          if (priority === 'high' && prewarmer) {
+            prewarmer.hintActivePhoto(photo.id);
+          }
           const cacheKeyBase = `${photo.id}:${Math.floor(photo.mtimeMs)}:${photo.sizeBytes}`;
           const cachedPath = await resizer.getOrCreate(
             cacheKeyBase,

@@ -367,4 +367,88 @@ describe('DiskLruCache and ImageResizer', () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it('prioritizes active device upcoming frames at exact cellMaxResolution before default 3840px profile', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lg-prewarm-dev-'));
+    try {
+      const usbDir = join(dir, 'usb');
+      const dataDir = join(dir, 'data');
+      const { mkdir } = await import('node:fs/promises');
+      await mkdir(usbDir, { recursive: true });
+      await mkdir(dataDir, { recursive: true });
+
+      const makeJpg = (w: number, h: number) =>
+        Buffer.concat([
+          Buffer.from([
+            0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08,
+            (h >> 8) & 0xff, h & 0xff,
+            (w >> 8) & 0xff, w & 0xff,
+            0x01, 0x01, 0x11, 0x00, 0xff, 0xd9
+          ])
+        ]);
+
+      await writeFile(join(usbDir, 'a.jpg'), makeJpg(1000, 1500));
+      await writeFile(join(usbDir, 'b.jpg'), makeJpg(1000, 1500));
+      await writeFile(join(usbDir, 'c.jpg'), makeJpg(1000, 1500));
+
+      const settingsStore = new SettingsStore(dataDir);
+      await settingsStore.load();
+      await settingsStore.update({ layoutMode: 'single', maxResolution: 3840, sortOrder: 'name-asc' });
+
+      const watcher = new UsbWatcher(usbDir, { pollIntervalMs: 5000, debounceMs: 50 });
+      await watcher.start();
+      const snap = watcher.getSnapshot();
+      const pA = snap.photos.find((p) => p.filename === 'a.jpg')!;
+      const pB = snap.photos.find((p) => p.filename === 'b.jpg')!;
+      const pC = snap.photos.find((p) => p.filename === 'c.jpg')!;
+
+      const cache = new DiskLruCache(join(dataDir, 'cache'), 50 * 1024 * 1024);
+      await cache.init();
+
+      const calls: Array<{ name: string; max: number }> = [];
+      const resizer = new ImageResizer({
+        cache,
+        maxConcurrency: 1,
+        runCommand: async (src, tmpOut, maxRes) => {
+          const name = src.split('/').pop() ?? src;
+          calls.push({ name, max: maxRes });
+          await writeFile(tmpOut, makeJpg(100, 100));
+        }
+      });
+
+      const prewarmer = new CachePrewarmer({
+        watcher,
+        settingsStore,
+        resizer,
+        yieldMs: 2,
+        progressThrottleMs: 0
+      });
+
+      prewarmer.setDevicePlan(
+        'lgtv-1',
+        [
+          { layout: 'single', photos: [pA], cellMaxResolution: 1920 },
+          { layout: 'pair', photos: [pB, pC], cellMaxResolution: 1280 }
+        ],
+        false
+      );
+      prewarmer.hintActivePhoto(pA.id);
+      prewarmer.start();
+
+      const deadline = Date.now() + 2000;
+      while (Date.now() < deadline && (prewarmer.getProgress().cached < 3 || prewarmer.getProgress().warming)) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+
+      expect(calls[0]).toEqual({ name: 'a.jpg', max: 1920 });
+      expect(calls.some((c) => c.name === 'b.jpg' && c.max === 1280)).toBe(true);
+      expect(calls.some((c) => c.name === 'c.jpg' && c.max === 1280)).toBe(true);
+      expect(calls.some((c) => c.max === 3840)).toBe(false);
+
+      prewarmer.stop();
+      watcher.stop();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

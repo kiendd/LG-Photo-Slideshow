@@ -1,5 +1,10 @@
 import { normalize, resolve, sep } from 'node:path';
-import type { CacheProgress, ImageResolution, PhotoItem } from '../../shared/types.js';
+import type {
+  CacheProgress,
+  ImageResolution,
+  PhotoItem,
+  PlannedSlideFrame
+} from '../../shared/types.js';
 import { filterPhotosBySettings } from './app.js';
 import { planSlideFrames } from './layout-planner.js';
 import type { ImageResizer } from './resizer.js';
@@ -25,6 +30,16 @@ function safeJoin(baseDir: string, relPath: string): string | null {
   return full;
 }
 
+interface DevicePrewarmPlan {
+  frames: PlannedSlideFrame[];
+  needBlur: boolean;
+  cursorIndex: number;
+  updatedAt: number;
+}
+
+const MAX_TRACKED_DEVICES = 8;
+const PRIORITY_LOOKAHEAD_FRAMES = 15;
+
 export class CachePrewarmer {
   private readonly watcher: UsbWatcher;
   private readonly settingsStore: SettingsStore;
@@ -33,6 +48,7 @@ export class CachePrewarmer {
   private readonly progressThrottleMs: number;
   private readonly onProgress?: (progress: CacheProgress) => void;
 
+  private readonly devicePlans = new Map<string, DevicePrewarmPlan>();
   private progress: CacheProgress = { cached: 0, total: 0, warming: false };
   private runId = 0;
   private running = false;
@@ -84,6 +100,106 @@ export class CachePrewarmer {
     void this.runPass(currentRun);
   }
 
+  setDevicePlan(deviceId: string, frames: PlannedSlideFrame[], needBlur: boolean): void {
+    const id = deviceId && deviceId.trim() ? deviceId.trim() : 'default';
+    const existing = this.devicePlans.get(id);
+    const sameHead =
+      existing &&
+      existing.frames.length === frames.length &&
+      frames.length > 0 &&
+      existing.frames[0]?.photos[0]?.id === frames[0]?.photos[0]?.id;
+    const cursorIndex =
+      sameHead && existing.cursorIndex < frames.length ? existing.cursorIndex : 0;
+
+    this.devicePlans.delete(id);
+    this.devicePlans.set(id, {
+      frames: frames.slice(),
+      needBlur,
+      cursorIndex,
+      updatedAt: Date.now()
+    });
+    while (this.devicePlans.size > MAX_TRACKED_DEVICES) {
+      const oldest = this.devicePlans.keys().next().value;
+      if (oldest === undefined) break;
+      this.devicePlans.delete(oldest);
+    }
+    if (!this.stopped) {
+      this.trigger();
+    }
+  }
+
+  hintActivePhoto(photoId: string): void {
+    if (!photoId || this.devicePlans.size === 0) return;
+    let moved = false;
+    for (const plan of this.devicePlans.values()) {
+      const idx = plan.frames.findIndex((f) => f.photos.some((p) => p.id === photoId));
+      if (idx >= 0 && idx !== plan.cursorIndex) {
+        plan.cursorIndex = idx;
+        plan.updatedAt = Date.now();
+        moved = true;
+      }
+    }
+    if (moved && !this.running && !this.stopped) {
+      this.trigger();
+    }
+  }
+
+  private buildOrderedTasks(
+    fallbackPhotos: PhotoItem[],
+    fallbackSettings: ReturnType<SettingsStore['get']>
+  ): Array<{ photo: PhotoItem; maxRes: ImageResolution; needBlur: boolean }> {
+    const ordered: Array<{ photo: PhotoItem; maxRes: ImageResolution; needBlur: boolean }> = [];
+    const seen = new Set<string>();
+    const pushUnique = (photo: PhotoItem, maxRes: ImageResolution, needBlur: boolean) => {
+      const key = `${photo.id}:${maxRes}:${needBlur ? 'b' : 'p'}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      ordered.push({ photo, maxRes, needBlur });
+    };
+
+    const activePlans = Array.from(this.devicePlans.values())
+      .filter((p) => p.frames.length > 0)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+
+    if (activePlans.length > 0) {
+      const maxLen = activePlans.reduce((m, p) => Math.max(m, p.frames.length), 0);
+      const priorityCap = Math.min(maxLen, PRIORITY_LOOKAHEAD_FRAMES + 1);
+      // 1. Round-robin upcoming window (0..15) across active devices
+      for (let offset = 0; offset < priorityCap; offset++) {
+        for (const plan of activePlans) {
+          if (offset >= plan.frames.length) continue;
+          const idx = (plan.cursorIndex + offset) % plan.frames.length;
+          const frame = plan.frames[idx];
+          for (const photo of frame.photos) {
+            pushUnique(photo, frame.cellMaxResolution, plan.needBlur);
+          }
+        }
+      }
+      // 2. Remaining frames of active devices
+      for (let offset = priorityCap; offset < maxLen; offset++) {
+        for (const plan of activePlans) {
+          if (offset >= plan.frames.length) continue;
+          const idx = (plan.cursorIndex + offset) % plan.frames.length;
+          const frame = plan.frames[idx];
+          for (const photo of frame.photos) {
+            pushUnique(photo, frame.cellMaxResolution, plan.needBlur);
+          }
+        }
+      }
+      return ordered;
+    }
+
+    // Fallback when no device has requested /api/slides yet
+    const frames = planSlideFrames(fallbackPhotos, fallbackSettings);
+    const needBlur = fallbackSettings.fitMode === 'fit-blur';
+    for (const frame of frames) {
+      for (const photo of frame.photos) {
+        pushUnique(photo, frame.cellMaxResolution, needBlur);
+      }
+    }
+    return ordered;
+  }
+
   private updateProgress(next: CacheProgress, force: boolean): void {
     const changed =
       this.progress.cached !== next.cached ||
@@ -116,22 +232,11 @@ export class CachePrewarmer {
         return;
       }
 
-      const frames = planSlideFrames(filtered, settings);
-      const taskMap = new Map<string, { photo: PhotoItem; maxRes: ImageResolution }>();
-      for (const frame of frames) {
-        for (const photo of frame.photos) {
-          const existing = taskMap.get(photo.id);
-          if (!existing || frame.cellMaxResolution > existing.maxRes) {
-            taskMap.set(photo.id, { photo, maxRes: frame.cellMaxResolution });
-          }
-        }
-      }
-      const tasks = Array.from(taskMap.values());
-      const needBlur = settings.fitMode === 'fit-blur';
+      const tasks = this.buildOrderedTasks(filtered, settings);
       const total = tasks.length;
 
       let cached = 0;
-      const pending = tasks.filter(({ photo, maxRes }) => {
+      const pending = tasks.filter(({ photo, maxRes, needBlur }) => {
         const keyBase = `${photo.id}:${Math.floor(photo.mtimeMs)}:${photo.sizeBytes}`;
         const hasPhoto = this.resizer.isCached(keyBase, maxRes, photo.exifOrientation, 'photo');
         const hasBlur =
@@ -150,7 +255,7 @@ export class CachePrewarmer {
 
       this.updateProgress({ cached, total, warming: true }, true);
 
-      for (const { photo, maxRes } of pending) {
+      for (const { photo, maxRes, needBlur } of pending) {
         if (this.stopped || currentRun !== this.runId) return;
         const srcPath = safeJoin(snapshot.photoRoot || status.usbRoot, photo.relPath);
         if (!srcPath) continue;

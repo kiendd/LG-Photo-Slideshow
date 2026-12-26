@@ -6,7 +6,7 @@ change: instant-background-preload
 
 ## 1. Media Server Device-Aware Prewarmer
 
-- [ ] 1.1 Cập nhật `CachePrewarmer` ưu tiên đúng danh sách khung sắp chiếu (`15` khung kế tiếp) và cỡ ô thực tế của từng thiết bị đang hoạt động, kèm móc nối `/api/slides` & `/api/image/:id` — verify: `npx vitest run tests/server/cache-resizer.test.ts`
+- [x] 1.1 Cập nhật `CachePrewarmer` ưu tiên đúng danh sách khung sắp chiếu (`15` khung kế tiếp) và cỡ ô thực tế của từng thiết bị đang hoạt động, kèm móc nối `/api/slides` & `/api/image/:id` — verify: `npx vitest run tests/server/cache-resizer.test.ts`
   - Requirements: REQ-MEDIA-SERVER-023
   - Files: modify `server/src/prewarmer.ts`, modify `server/src/app.ts`, modify `tests/server/cache-resizer.test.ts`
   - Steps: viết test đỏ xác nhận prewarmer ưu tiên khung kế tiếp của thiết bị đang hoạt động đúng cỡ ô `960`/`1280px` trước hồ sơ mặc định `3840px` và cập nhật con trỏ qua `hintActivePhoto` → implement tối thiểu → chạy xanh → commit
