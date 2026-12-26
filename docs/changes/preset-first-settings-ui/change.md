@@ -1,7 +1,7 @@
 ---
 id: preset-first-settings-ui
 title: Giao diện Cài đặt ưu tiên Chế độ (Mode-First) trên TV và điện thoại
-status: in-progress
+status: implemented
 classification: architectural
 created: 2026-12-26
 domains: [tv-slideshow]

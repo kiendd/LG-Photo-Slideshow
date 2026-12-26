@@ -22,7 +22,7 @@ Sinh lúc: 2026-12-26
 | `live-photo-transitions-music` | Hỗ trợ ảnh động Apple Live Photo, mở rộng hiệu ứng chuyển cảnh và nhạc nền MP3 | implemented | 8/8 | media-server, tv-slideshow, settings-sync |
 | `native-tv-settings-panel` | Bảng Cài đặt đầy đủ 4 thẻ ngay trên ứng dụng TV LG Native | implemented | 2/2 | tv-slideshow, settings-sync |
 | `native-webos-tv-app` | Viết lại ứng dụng TV LG webOS dạng Native tăng độ mượt 60fps | implemented | 4/4 | tv-slideshow, media-server |
-| `preset-first-settings-ui` | Giao diện Cài đặt ưu tiên Chế độ (Mode-First) trên TV và điện thoại | in-progress | 0/5 | tv-slideshow |
+| `preset-first-settings-ui` | Giao diện Cài đặt ưu tiên Chế độ (Mode-First) trên TV và điện thoại | implemented | 5/5 | tv-slideshow |
 | `server-layout-planner` | Lập kế hoạch bố cục ghép ảnh thông minh trên Media Server | implemented | 3/3 | media-server, tv-slideshow |
 | `smart-layout-fill-and-live-settings` | Chế độ trình chiếu có sẵn, cân bằng Smart Auto, mặc định Fill toàn màn hình và áp dụng tức thì cài đặt | implemented | 7/7 | media-server, tv-slideshow, settings-sync |
 | `smooth-tv-transitions` | Khắc phục giật lag khi chuyển cảnh và tối ưu độ mượt slideshow trên TV LG | implemented | 4/4 | tv-slideshow, media-server, settings-sync |

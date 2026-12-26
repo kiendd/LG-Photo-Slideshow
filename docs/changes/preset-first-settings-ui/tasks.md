@@ -30,7 +30,7 @@ change: preset-first-settings-ui
 
 ## 3. Đóng gói và kiểm thử tổng thể
 
-- [ ] 3.1 Đóng gói lại cả hai file `.ipk` và chạy toàn bộ bộ kiểm thử tự động — verify: `npm run build && npm run package:ipk && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-host --output-on-failure`
+- [x] 3.1 Đóng gói lại cả hai file `.ipk` và chạy toàn bộ bộ kiểm thử tự động — verify: `npm run build && npm run package:ipk && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-host --output-on-failure`
   - Requirements: REQ-TV-SLIDESHOW-038, REQ-TV-SLIDESHOW-039
   - Files: modify `docs/changes/preset-first-settings-ui/tasks.md`
   - Steps: build + đóng gói cả 2 `.ipk` + typecheck + toàn bộ vitest + host `ctest` → xác nhận 100% xanh → tick checkbox và commit
