@@ -221,6 +221,7 @@ export function createAppServer(deps: AppServerDeps): Server {
       settings.includeSubfolders ? '1' : '0',
       settings.sortOrder,
       settings.layoutMode,
+      settings.smartAutoBalance,
       settings.maxResolution
     ].join('|');
 

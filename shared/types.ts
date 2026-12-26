@@ -39,6 +39,8 @@ export type TransitionDurationMode = 'fixed' | 'random';
 
 export type FrameUpdateMode = 'whole-frame' | 'single-cell' | 'random';
 
+export type SmartAutoBalance = 'balanced' | 'collage-first' | 'single-first';
+
 export type MusicOrder = 'random' | 'name-asc';
 
 export type MusicCommandAction = 'next' | 'prev' | 'toggle';
@@ -100,6 +102,7 @@ export interface Settings {
   slideDurationMaxSec: number;
   sortOrder: SortOrder;
   layoutMode: LayoutMode;
+  smartAutoBalance: SmartAutoBalance;
   fitMode: FitMode;
   gapSize: GapSize;
   transitionType: TransitionType;

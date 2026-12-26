@@ -15,6 +15,7 @@ const KNOWN_KEYS: ReadonlySet<string> = new Set([
   'slideDurationMaxSec',
   'sortOrder',
   'layoutMode',
+  'smartAutoBalance',
   'fitMode',
   'gapSize',
   'transitionType',

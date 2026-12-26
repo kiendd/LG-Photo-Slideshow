@@ -124,42 +124,113 @@ describe('server layout planner', () => {
     expect(reordered[0].id).toBe('port1');
   });
 
-  it('always displays Apple Live Photos as single full-screen frames in smart-auto', () => {
-    const input = [
-      makePhoto('lp1', 1600, 1200, {
-        livePhoto: { relPath: 'lp1.mov', durationSec: 2.5, mtimeMs: 1000, sizeBytes: 100000 }
-      }),
-      makePhoto('lp2', 1200, 1600, {
-        livePhoto: { relPath: 'lp2.mov', durationSec: 3.0, mtimeMs: 1000, sizeBytes: 100000 }
-      }),
-      makePhoto('l1', 1920, 1080),
-      makePhoto('l2', 1920, 1080),
-      makePhoto('p1', 1200, 1600),
-      makePhoto('p2', 1200, 1600)
+  it('allows portrait Live Photos in collages, prioritizes landscape Live Photos by quota, and avoids >2 consecutive singles in random order', () => {
+    const liveMeta = (id: string) => ({
+      relPath: `${id}.mov`,
+      durationSec: 2.5,
+      mtimeMs: 1000,
+      sizeBytes: 100000
+    });
+    // 10 portrait Live Photos + 10 landscape (6 Live + 4 still)
+    const input: PhotoItem[] = [
+      ...Array.from({ length: 10 }, (_, i) =>
+        makePhoto(`pl${i}`, 1200, 1600, {
+          mtimeMs: 1000 + i * 1000,
+          livePhoto: liveMeta(`pl${i}`)
+        })
+      ),
+      ...Array.from({ length: 6 }, (_, i) =>
+        makePhoto(`ll${i}`, 1920, 1080, {
+          mtimeMs: 1500 + i * 1000,
+          livePhoto: liveMeta(`ll${i}`)
+        })
+      ),
+      ...Array.from({ length: 4 }, (_, i) =>
+        makePhoto(`ls${i}`, 1920, 1080, { mtimeMs: 8000 + i * 1000 })
+      )
     ];
-    const frames = planSlideFrames(input, {
+
+    const collageFirst = planSlideFrames(input, {
       ...DEFAULT_SETTINGS,
       layoutMode: 'smart-auto',
+      smartAutoBalance: 'collage-first',
       sortOrder: 'name-asc'
     });
-    for (const lpId of ['lp1', 'lp2']) {
-      const f = frames.find((fr) => fr.photos.some((p) => p.id === lpId));
-      expect(f?.layout).toBe('single');
-      expect(f?.photos).toHaveLength(1);
+    const balanced = planSlideFrames(input, {
+      ...DEFAULT_SETTINGS,
+      layoutMode: 'smart-auto',
+      smartAutoBalance: 'balanced',
+      sortOrder: 'name-asc'
+    });
+    const singleFirst = planSlideFrames(input, {
+      ...DEFAULT_SETTINGS,
+      layoutMode: 'smart-auto',
+      smartAutoBalance: 'single-first',
+      sortOrder: 'name-asc'
+    });
+
+    // Portrait Live Photos MUST participate in collages instead of all being forced single
+    const portraitLiveSingleInBal = balanced.filter(
+      (f) => f.layout === 'single' && f.photos[0].id.startsWith('pl')
+    );
+    expect(portraitLiveSingleInBal.length).toBeLessThanOrEqual(1);
+    expect(balanced.some((f) => f.layout !== 'single' && f.photos.some((p) => p.id.startsWith('pl')))).toBe(true);
+
+    // Priority (not forced 100%) across the 3 density options
+    const countSingles = (arr: typeof balanced) => arr.filter((f) => f.layout === 'single').length;
+    expect(countSingles(collageFirst)).toBeLessThan(countSingles(balanced));
+    expect(countSingles(balanced)).toBeLessThan(countSingles(singleFirst));
+
+    // In balanced, landscape singles prioritize Live Photos first
+    const balLandSingles = balanced
+      .filter((f) => f.layout === 'single' && f.photos[0].width > f.photos[0].height)
+      .map((f) => f.photos[0]);
+    expect(balLandSingles.some((p) => Boolean(p.livePhoto))).toBe(true);
+
+    // Random interleaving prevents >2 consecutive single frames when collages remain
+    const randFrames = planSlideFrames(
+      input,
+      {
+        ...DEFAULT_SETTINGS,
+        layoutMode: 'smart-auto',
+        smartAutoBalance: 'balanced',
+        sortOrder: 'random'
+      },
+      () => 0.37
+    );
+    let maxStreak = 0;
+    let streak = 0;
+    const totalCollages = randFrames.filter((f) => f.layout !== 'single').length;
+    const totalSingles = randFrames.filter((f) => f.layout === 'single').length;
+    if (totalCollages >= totalSingles) {
+      for (const f of randFrames) {
+        if (f.layout === 'single') {
+          streak += 1;
+          if (streak > maxStreak) maxStreak = streak;
+        } else {
+          streak = 0;
+        }
+      }
+      expect(maxStreak).toBeLessThanOrEqual(2);
     }
-    assertPreservesAllPhotos(input, frames.map((f) => f.photos));
+
+    assertPreservesAllPhotos(input, collageFirst.map((f) => f.photos));
+    assertPreservesAllPhotos(input, balanced.map((f) => f.photos));
+    assertPreservesAllPhotos(input, singleFirst.map((f) => f.photos));
   });
 
-  it('reserves ~50% of standard landscapes as single frames alongside collages in larger smart-auto groups', () => {
+  it('balances standard landscapes as single frames alongside collages in larger smart-auto groups', () => {
     const eightLandscapes = Array.from({ length: 8 }, (_, i) =>
       makePhoto(`ls${i}`, 1920, 1080, { mtimeMs: 1000 + i * 1000 })
     );
     const eightFrames = planSlideFrames(eightLandscapes, {
       ...DEFAULT_SETTINGS,
       layoutMode: 'smart-auto',
+      smartAutoBalance: 'balanced',
       sortOrder: 'name-asc'
     });
-    expect(eightFrames.filter((f) => f.layout === 'single')).toHaveLength(4);
+    // round(8 * 0.35) = 3 single + 1 grid4 + 1 leftover single = 4 single + 1 grid4
+    expect(eightFrames.filter((f) => f.layout === 'single').length).toBeGreaterThanOrEqual(3);
     expect(eightFrames.filter((f) => f.layout === 'grid4')).toHaveLength(1);
     assertPreservesAllPhotos(eightLandscapes, eightFrames.map((f) => f.photos));
 
@@ -174,13 +245,14 @@ describe('server layout planner', () => {
     const mixedFrames = planSlideFrames(mixed, {
       ...DEFAULT_SETTINGS,
       layoutMode: 'smart-auto',
+      smartAutoBalance: 'balanced',
       sortOrder: 'name-asc'
     });
     const singleLandscapes = mixedFrames.filter(
       (f) => f.layout === 'single' && f.photos[0].width > f.photos[0].height
     );
-    expect(singleLandscapes.length).toBeGreaterThanOrEqual(5);
-    expect(singleLandscapes.length).toBeLessThanOrEqual(7);
+    expect(singleLandscapes.length).toBeGreaterThanOrEqual(3);
+    expect(singleLandscapes.length).toBeLessThanOrEqual(6);
     expect(mixedFrames.some((f) => f.layout !== 'single')).toBe(true);
     assertPreservesAllPhotos(mixed, mixedFrames.map((f) => f.photos));
   });

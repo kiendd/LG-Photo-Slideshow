@@ -6,6 +6,7 @@ import {
   FRAME_UPDATE_MODES,
   GENTLE_TRANSITION_TYPES,
   KEN_BURNS_MODES,
+  SMART_AUTO_BALANCES,
   TRANSITION_DURATION_MODES,
   applyDisplayPreset,
   detectDisplayPreset,
@@ -393,5 +394,23 @@ describe('settings schema', () => {
     expect(kbRand).toBeGreaterThanOrEqual(0);
     expect(kbRand).toBeLessThanOrEqual(5);
     expect(kbRand).not.toBe(3);
+  });
+
+  it('normalizes smartAutoBalance outside DisplayPresetSpec with balanced legacy default', () => {
+    expect(SMART_AUTO_BALANCES).toEqual(['balanced', 'collage-first', 'single-first']);
+    expect(DEFAULT_SETTINGS.smartAutoBalance).toBe('balanced');
+    expect(normalizeSettings({ smartAutoBalance: 'collage-first' }).smartAutoBalance).toBe(
+      'collage-first'
+    );
+    expect(normalizeSettings({ smartAutoBalance: 'single-first' }).smartAutoBalance).toBe(
+      'single-first'
+    );
+    expect(normalizeSettings({ smartAutoBalance: 'invalid' }).smartAutoBalance).toBe('balanced');
+    const df = normalizeSettings({
+      ...applyDisplayPreset(DEFAULT_SETTINGS, 'digital-frame'),
+      smartAutoBalance: 'collage-first'
+    });
+    expect(detectDisplayPreset(df)).toBe('digital-frame');
+    expect(applyDisplayPreset(df, 'slideshow').smartAutoBalance).toBe('collage-first');
   });
 });

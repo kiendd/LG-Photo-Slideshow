@@ -302,6 +302,7 @@ describe('companion HTTP server integration', () => {
       expect(mobileHtml).toContain('id="transitionDurationMode"');
       expect(mobileHtml).toContain('id="kenBurnsMode"');
       expect(mobileHtml).toContain('id="ultra-smooth-note"');
+      expect(mobileHtml).toContain('id="smartAutoBalance"');
 
       // PUT /api/settings persists random duration range and showLocation
       const durPut = await fetch(`${baseUrl}/api/settings`, {

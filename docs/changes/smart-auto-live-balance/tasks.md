@@ -6,7 +6,7 @@ change: smart-auto-live-balance
 
 ## 1. Lược đồ dùng chung & Bộ lập bố cục Media Server
 
-- [ ] 1.1 Thêm `SmartAutoBalance` vào `shared/`, cập nhật `layout-planner.ts` (ghép ảnh dọc Live Photo, ưu tiên Live Photo ngang theo hạn mức, xen kẽ chống dồn khung đơn), `settings-store.ts` và `app.ts` — verify: `npx vitest run tests/shared/settings-schema.test.ts tests/server/layout-planner.test.ts tests/server/api-sync.test.ts`
+- [x] 1.1 Thêm `SmartAutoBalance` vào `shared/`, cập nhật `layout-planner.ts` (ghép ảnh dọc Live Photo, ưu tiên Live Photo ngang theo hạn mức, xen kẽ chống dồn khung đơn), `settings-store.ts` và `app.ts` — verify: `npx vitest run tests/shared/settings-schema.test.ts tests/server/layout-planner.test.ts tests/server/api-sync.test.ts`
   - Requirements: REQ-MEDIA-SERVER-022, REQ-SETTINGS-SYNC-014
   - Files: modify `shared/types.ts`, modify `shared/settings-schema.ts`, modify `server/src/settings-store.ts`, modify `server/src/layout-planner.ts`, modify `server/src/app.ts`, modify `tests/shared/settings-schema.test.ts`, modify `tests/server/layout-planner.test.ts`, modify `tests/server/api-sync.test.ts`
   - Steps: cập nhật & thêm test đỏ cho `smartAutoBalance`, ảnh dọc Live Photo ghép tự nhiên, ưu tiên không ép buộc Live Photo ngang và xen kẽ `<= 2` khung đơn → chạy thấy fail → cài đặt tối thiểu → chạy xanh → commit

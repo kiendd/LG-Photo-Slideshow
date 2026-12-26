@@ -13,6 +13,7 @@ import type {
   PerformanceMode,
   Settings,
   SlideDurationMode,
+  SmartAutoBalance,
   SortOrder,
   TransitionDurationMode,
   TransitionType
@@ -73,6 +74,12 @@ export const FRAME_UPDATE_MODES: readonly FrameUpdateMode[] = [
   'random'
 ];
 
+export const SMART_AUTO_BALANCES: readonly SmartAutoBalance[] = [
+  'balanced',
+  'collage-first',
+  'single-first'
+];
+
 const TRANSITION_TYPES: ReadonlySet<TransitionType> = new Set([
   ...ANIMATED_TRANSITION_TYPES,
   'cut',
@@ -85,6 +92,7 @@ const TRANSITION_DURATION_MODE_SET: ReadonlySet<TransitionDurationMode> = new Se
   TRANSITION_DURATION_MODES
 );
 const FRAME_UPDATE_MODE_SET: ReadonlySet<FrameUpdateMode> = new Set(FRAME_UPDATE_MODES);
+const SMART_AUTO_BALANCE_SET: ReadonlySet<SmartAutoBalance> = new Set(SMART_AUTO_BALANCES);
 
 const MUSIC_ORDERS: ReadonlySet<MusicOrder> = new Set(['random', 'name-asc']);
 
@@ -111,6 +119,7 @@ export const DEFAULT_SETTINGS: Settings = {
   slideDurationMaxSec: 30,
   sortOrder: 'random',
   layoutMode: 'smart-auto',
+  smartAutoBalance: 'balanced',
   fitMode: 'fill',
   gapSize: 'thin',
   transitionType: 'random',
@@ -497,6 +506,12 @@ export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTI
       ? (raw.frameUpdateMode as FrameUpdateMode)
       : fallback.frameUpdateMode;
 
+  const smartAutoBalance =
+    typeof raw.smartAutoBalance === 'string' &&
+    SMART_AUTO_BALANCE_SET.has(raw.smartAutoBalance as SmartAutoBalance)
+      ? (raw.smartAutoBalance as SmartAutoBalance)
+      : fallback.smartAutoBalance;
+
   let kenBurnsMode: KenBurnsMode = fallback.kenBurnsMode;
   if (typeof raw.kenBurnsMode === 'string' && KEN_BURNS_MODE_SET.has(raw.kenBurnsMode as KenBurnsMode)) {
     kenBurnsMode = raw.kenBurnsMode as KenBurnsMode;
@@ -555,6 +570,7 @@ export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTI
     slideDurationMaxSec,
     sortOrder,
     layoutMode,
+    smartAutoBalance,
     fitMode,
     gapSize,
     transitionType,

@@ -5,6 +5,7 @@ import type {
   PhotoItem,
   PlannedSlideFrame,
   Settings,
+  SmartAutoBalance,
   SortOrder
 } from '../../shared/types.js';
 
@@ -150,9 +151,72 @@ function pickClosestPair(anchor: PhotoItem, pool: PhotoItem[]): [PhotoItem, Phot
   return [scored[0].p, scored[1].p];
 }
 
+function interleaveFrames(
+  frames: PlannedSlideFrame[],
+  rng: () => number
+): PlannedSlideFrame[] {
+  const singles = shuffle(
+    frames.filter((f) => f.layout === 'single'),
+    rng
+  );
+  const collages = shuffle(
+    frames.filter((f) => f.layout !== 'single'),
+    rng
+  );
+  if (singles.length === 0 || collages.length === 0) {
+    return shuffle(frames, rng);
+  }
+
+  const out: PlannedSlideFrame[] = [];
+  let sIdx = 0;
+  let cIdx = 0;
+  let singleStreak = 0;
+  while (sIdx < singles.length || cIdx < collages.length) {
+    const canSingle = sIdx < singles.length;
+    const canCollage = cIdx < collages.length;
+    if (canSingle && (!canCollage || (singleStreak < 2 && rng() < 0.45))) {
+      out.push(singles[sIdx++]);
+      singleStreak += 1;
+    } else if (canCollage) {
+      out.push(collages[cIdx++]);
+      singleStreak = 0;
+    }
+  }
+  return out;
+}
+
+function pickEvenlySpaced<T>(items: T[], count: number): { picked: T[]; rest: T[] } {
+  if (count <= 0) return { picked: [], rest: [...items] };
+  if (count >= items.length) return { picked: [...items], rest: [] };
+  const pickedSet = new Set<number>();
+  for (let i = 0; i < count; i++) {
+    const idx = Math.floor((i * items.length) / count);
+    pickedSet.add(idx);
+  }
+  const picked: T[] = [];
+  const rest: T[] = [];
+  for (let i = 0; i < items.length; i++) {
+    if (pickedSet.has(i)) picked.push(items[i]);
+    else rest.push(items[i]);
+  }
+  return { picked, rest };
+}
+
+function computeLandscapeHeroTarget(count: number, balance: SmartAutoBalance): number {
+  if (balance === 'collage-first') {
+    return count > 4 ? Math.max(1, Math.floor(count * 0.15)) : 0;
+  }
+  if (balance === 'single-first') {
+    return count >= 2 ? Math.round(count * 0.65) : 0;
+  }
+  // 'balanced' default
+  return count > 4 ? Math.round(count * 0.35) : 0;
+}
+
 function planSmartAutoGroup(
   groupPhotos: PhotoItem[],
-  maxRes: MaxResolution
+  maxRes: MaxResolution,
+  balance: SmartAutoBalance
 ): PlannedSlideFrame[] {
   const frames: PlannedSlideFrame[] = [];
   const panoramas: PhotoItem[] = [];
@@ -163,7 +227,8 @@ function planSmartAutoGroup(
 
   for (const photo of groupPhotos) {
     const ar = photoAspect(photo);
-    if (ar >= PANORAMA_ASPECT || Boolean(photo.livePhoto)) {
+    // Only ultra-wide panoramas are forced single; portrait Live Photos join vertical collages
+    if (ar >= PANORAMA_ASPECT) {
       panoramas.push(photo);
     } else if (ar <= TALL_PORTRAIT_MAX_ASPECT) {
       tallPortraits.push(photo);
@@ -176,30 +241,29 @@ function planSmartAutoGroup(
     }
   }
 
-  // 1. Panoramas and Apple Live Photos always displayed full-screen single
+  // 1. Panoramas always displayed full-screen single
   for (const p of panoramas) {
     frames.push(makeFrame('single', [p], maxRes));
   }
 
-  // 1b. Gallery balance: when a group has many standard landscapes (> 4),
-  // reserve ~50% evenly spaced landscapes as full-screen single hero frames.
-  if (landscapes.length > 4) {
-    const heroTarget = Math.floor(landscapes.length / 2);
-    const keepForCollage: PhotoItem[] = [];
-    let heroesPicked = 0;
-    for (let i = 0; i < landscapes.length; i++) {
-      const wantHero =
-        heroesPicked < heroTarget &&
-        (i % 2 === 0 || landscapes.length - i <= heroTarget - heroesPicked);
-      if (wantHero) {
-        frames.push(makeFrame('single', [landscapes[i]], maxRes));
-        heroesPicked += 1;
-      } else {
-        keepForCollage.push(landscapes[i]);
-      }
+  // 1b. Landscape hero singles: prioritize (do NOT force 100%) landscape Live Photos up to quota
+  const heroTarget = computeLandscapeHeroTarget(landscapes.length, balance);
+  if (heroTarget > 0) {
+    const liveLand = landscapes.filter((p) => Boolean(p.livePhoto));
+    const stillLand = landscapes.filter((p) => !p.livePhoto);
+    const livePick = pickEvenlySpaced(liveLand, Math.min(heroTarget, liveLand.length));
+    const remainNeed = heroTarget - livePick.picked.length;
+    const stillPick = pickEvenlySpaced(stillLand, remainNeed);
+
+    for (const p of livePick.picked) {
+      frames.push(makeFrame('single', [p], maxRes));
+    }
+    for (const p of stillPick.picked) {
+      frames.push(makeFrame('single', [p], maxRes));
     }
     landscapes.length = 0;
-    landscapes.push(...keepForCollage);
+    landscapes.push(...livePick.rest, ...stillPick.rest);
+    landscapes.sort((a, b) => photoTimestamp(a) - photoTimestamp(b));
   }
 
   // 2. Groups of 3 tall portraits (e.g., 9:16) -> 3 columns
@@ -245,12 +309,15 @@ function planSmartAutoGroup(
 
 export function planSlideFrames(
   photos: PhotoItem[],
-  settings: Pick<Settings, 'sortOrder' | 'layoutMode' | 'maxResolution'>,
+  settings: Pick<Settings, 'sortOrder' | 'layoutMode' | 'maxResolution'> & {
+    smartAutoBalance?: SmartAutoBalance;
+  },
   rng: () => number = Math.random
 ): PlannedSlideFrame[] {
   if (photos.length === 0) return [];
 
   const sorted = sortPhotos(photos, settings.sortOrder, rng);
+  const balance: SmartAutoBalance = settings.smartAutoBalance ?? 'balanced';
 
   if (settings.layoutMode === 'smart-auto') {
     const byAlbum = new Map<string, PhotoItem[]>();
@@ -265,10 +332,10 @@ export function planSlideFrames(
     for (const group of byAlbum.values()) {
       // Keep date-sorted order within album for natural storytelling
       const byDate = [...group].sort((a, b) => photoTimestamp(a) - photoTimestamp(b));
-      frames.push(...planSmartAutoGroup(byDate, settings.maxResolution));
+      frames.push(...planSmartAutoGroup(byDate, settings.maxResolution, balance));
     }
 
-    return settings.sortOrder === 'random' ? shuffle(frames, rng) : frames;
+    return settings.sortOrder === 'random' ? interleaveFrames(frames, rng) : frames;
   }
 
   // Manual layout modes (single / pair / trio / grid4 / mix)
