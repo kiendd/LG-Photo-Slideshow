@@ -144,6 +144,16 @@
         ]
       },
       {
+        "slug": "lg-webos-brand-logo",
+        "title": "Thiết kế bộ nhận diện logo, biểu tượng và màn hình chờ chuẩn phong cách LG webOS TV",
+        "status": "draft",
+        "tasks_total": 0,
+        "tasks_done": 0,
+        "domains": [
+          "tv-slideshow"
+        ]
+      },
+      {
         "slug": "live-photo-transitions-music",
         "title": "Hỗ trợ ảnh động Apple Live Photo, mở rộng hiệu ứng chuyển cảnh và nhạc nền MP3",
         "status": "implemented",
