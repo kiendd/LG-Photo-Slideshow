@@ -298,7 +298,7 @@ class SlideshowApp {
       },
       onSettings: (nextSettings) => {
         const prev = this.settings;
-        const next = normalizeSettings(nextSettings);
+        const next = normalizeSettings(nextSettings, prev);
         this.applySettingsLive(prev, next);
       },
       onLibraryUpdated: () => {
@@ -748,7 +748,7 @@ class SlideshowApp {
 
     try {
       const saved = await this.api.updateSettings(patch);
-      this.settings = normalizeSettings(saved);
+      this.settings = normalizeSettings(saved, optimistic);
       if (needRefetch) {
         await this.refreshSlidesOrPhotos();
       }

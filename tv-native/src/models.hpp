@@ -125,7 +125,8 @@ struct Rect {
   float h = 0.0f;
 };
 
-Settings parseSettingsJson(const std::string& jsonText);
+Settings parseSettingsJson(const std::string& jsonText, const Settings& fallback = Settings{});
+bool shouldAcceptRemoteSettings(int inFlightWrites);
 SlidesResponse parseSlidesJson(const std::string& jsonText);
 SourceStatus parseStatusJson(const std::string& jsonText);
 std::vector<FolderInfo> parseFoldersJson(const std::string& jsonText);

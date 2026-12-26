@@ -213,8 +213,12 @@ int main(int argc, char* argv[]) {
   std::atomic<bool> sseConnected{false};
   std::atomic<bool> needReloadSlides{false};
   std::atomic<bool> needReloadAll{false};
+  std::atomic<bool> needReloadSlidesOnly{false};
   std::atomic<bool> needReloadMusic{false};
   std::atomic<bool> needReshuffle{false};
+  std::atomic<uint64_t> settingsWriteSeq{0};
+  std::atomic<int> settingsWritesInFlight{0};
+  std::mutex settingsPutMutex;
   std::mutex dataMutex;
   SlidesResponse fetchedSlides;
   bool hasFetchedSlides = false;
@@ -290,9 +294,14 @@ int main(int argc, char* argv[]) {
     fetchThread = std::thread([&, base, reshuffleOnly]() {
       if (!reshuffleOnly) {
         auto sResp = httpGet(base + "/api/settings", 5000);
-        if (sResp.ok()) {
+        if (sResp.ok() && shouldAcceptRemoteSettings(settingsWritesInFlight.load())) {
           std::string body(sResp.body.begin(), sResp.body.end());
-          auto parsed = parseSettingsJson(body);
+          Settings baseSettings;
+          {
+            std::lock_guard<std::mutex> lock(dataMutex);
+            baseSettings = settings;
+          }
+          auto parsed = parseSettingsJson(body, baseSettings);
           std::lock_guard<std::mutex> lock(dataMutex);
           fetchedSettings = parsed;
           hasFetchedSettings = true;
@@ -324,6 +333,24 @@ int main(int argc, char* argv[]) {
           fetchedMusic = std::move(parsed);
           hasFetchedMusic = true;
         }
+      }
+      fetching = false;
+    });
+  };
+
+  auto kickFetchSlidesOnly = [&](bool reshuffleOnly) {
+    if (serverUrl.empty() || fetching.exchange(true)) return;
+    if (fetchThread.joinable()) fetchThread.join();
+    const std::string base = serverUrl;
+    fetchThread = std::thread([&, base, reshuffleOnly]() {
+      const std::string q = reshuffleOnly ? "?reshuffle=1" : "";
+      auto slResp = httpGet(base + "/api/slides" + q, 8000);
+      if (slResp.ok()) {
+        std::string body(slResp.body.begin(), slResp.body.end());
+        auto parsed = parseSlidesJson(body);
+        std::lock_guard<std::mutex> lock(dataMutex);
+        fetchedSlides = std::move(parsed);
+        hasFetchedSlides = true;
       }
       fetching = false;
     });
@@ -421,13 +448,27 @@ int main(int argc, char* argv[]) {
     }
   };
 
-  auto persistSettingsAsync = [&](const Settings& nextSettings) {
+  auto sendSettingsPutAsync = [&](const std::string& body, bool reloadSlidesAfter) {
+    const std::string url = serverUrl + "/api/settings";
+    const uint64_t mySeq = ++settingsWriteSeq;
+    settingsWritesInFlight.fetch_add(1);
+    std::thread([&, url, body, mySeq, reloadSlidesAfter]() {
+      {
+        std::lock_guard<std::mutex> lock(settingsPutMutex);
+        httpPutJson(url, body, 4000);
+      }
+      if (reloadSlidesAfter && mySeq == settingsWriteSeq.load()) {
+        needReloadSlidesOnly = true;
+      }
+      settingsWritesInFlight.fetch_sub(1);
+    }).detach();
+  };
+
+  auto persistSettingsAsync = [&](const Settings& nextSettings, bool reloadSlidesAfter = false) {
     Settings prev = settings;
     settings = nextSettings;
     syncLiveDisplaySettings(prev);
-    const std::string body = serializeSettingsPatch(settings);
-    const std::string url = serverUrl + "/api/settings";
-    std::thread([url, body]() { httpPutJson(url, body, 4000); }).detach();
+    sendSettingsPutAsync(serializeSettingsPatch(settings), reloadSlidesAfter);
   };
 
   Settings settingsBeforePanel;
@@ -437,14 +478,11 @@ int main(int argc, char* argv[]) {
       Settings prev = panelSnapshotValid ? settingsBeforePanel : settings;
       audio.applySettings(settings.music);
       syncLiveDisplaySettings(prev);
-      const std::string body = serializeSettingsPatch(settings);
-      const std::string url = serverUrl + "/api/settings";
-      std::thread([url, body]() { httpPutJson(url, body, 4000); }).detach();
+      sendSettingsPutAsync(serializeSettingsPatch(settings), act.requiresSlidesReload);
       settingsBeforePanel = settings;
       panelSnapshotValid = true;
-    }
-    if (act.requiresSlidesReload) {
-      needReloadSlides = true;
+    } else if (act.requiresSlidesReload) {
+      needReloadSlidesOnly = true;
     }
     if (act.musicCommand == "next") {
       audio.commandNext();
@@ -479,8 +517,7 @@ int main(int argc, char* argv[]) {
       case 2: {
         Settings next = settings;
         next.layoutMode = cycleNextLayout(settings.layoutMode);
-        persistSettingsAsync(next);
-        needReloadSlides = true;
+        persistSettingsAsync(next, true);
         break;
       }
       case 3: {
@@ -488,10 +525,7 @@ int main(int argc, char* argv[]) {
         std::string prevLayout = settings.layoutMode;
         DisplayPreset nextPreset = cycleNextDisplayPreset(detectDisplayPreset(settings), 1);
         applyDisplayPreset(next, nextPreset);
-        persistSettingsAsync(next);
-        if (next.layoutMode != prevLayout) {
-          needReloadSlides = true;
-        }
+        persistSettingsAsync(next, next.layoutMode != prevLayout);
         showToast("Chế độ: " + displayPresetToLabel(nextPreset), false, false, 2.5f);
         break;
       }
@@ -632,8 +666,11 @@ int main(int argc, char* argv[]) {
       }
       for (const auto& [ev, data] : evs) {
         if (ev == "settings:updated") {
+          if (!shouldAcceptRemoteSettings(settingsWritesInFlight.load())) {
+            continue;
+          }
           Settings prev = settings;
-          settings = parseSettingsJson(data);
+          settings = parseSettingsJson(data, settings);
           settingsBeforePanel = settings;
           panelSnapshotValid = true;
           audio.applySettings(settings.music);
@@ -641,7 +678,7 @@ int main(int argc, char* argv[]) {
           if (prev.layoutMode != settings.layoutMode || prev.sortOrder != settings.sortOrder ||
               prev.maxResolution != settings.maxResolution || prev.folders != settings.folders ||
               prev.includeSubfolders != settings.includeSubfolders) {
-            needReloadSlides = true;
+            needReloadSlidesOnly = true;
           }
           syncLiveDisplaySettings(prev);
         } else if (ev == "library:updated") {
@@ -674,7 +711,9 @@ int main(int argc, char* argv[]) {
     if (needReloadAll.exchange(false)) {
       kickFetchAll(false);
     } else if (needReshuffle.exchange(false)) {
-      kickFetchAll(true);
+      kickFetchSlidesOnly(true);
+    } else if (needReloadSlidesOnly.exchange(false)) {
+      kickFetchSlidesOnly(false);
     } else if (needReloadSlides.exchange(false)) {
       kickFetchAll(false);
     }

@@ -74,8 +74,8 @@ constexpr size_t kTransitionCycleCount = 16;
 
 }  // namespace
 
-Settings parseSettingsJson(const std::string& jsonText) {
-  Settings s;
+Settings parseSettingsJson(const std::string& jsonText, const Settings& fallback) {
+  Settings s = fallback;
   try {
     auto j = json::parse(jsonText);
     if (!j.is_object()) return s;
@@ -177,9 +177,13 @@ Settings parseSettingsJson(const std::string& jsonText) {
       }
     }
   } catch (...) {
-    return Settings{};
+    return fallback;
   }
   return s;
+}
+
+bool shouldAcceptRemoteSettings(int inFlightWrites) {
+  return inFlightWrites <= 0;
 }
 
 SourceStatus parseStatusJson(const std::string& jsonText) {

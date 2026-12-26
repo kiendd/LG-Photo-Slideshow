@@ -108,6 +108,34 @@ void testSettingsAndDuration() {
   assert(lgs::cycleNextDisplayPreset(lgs::DisplayPreset::Slideshow) == lgs::DisplayPreset::DigitalFrame);
   assert(lgs::cycleNextDisplayPreset(lgs::DisplayPreset::DigitalFrame) == lgs::DisplayPreset::Party);
   assert(lgs::cycleNextDisplayPreset(lgs::DisplayPreset::Party) == lgs::DisplayPreset::Slideshow);
+
+  // Older server omitting showProgressBar preserves fallback DigitalFrame preset
+  lgs::Settings df;
+  lgs::applyDisplayPreset(df, lgs::DisplayPreset::DigitalFrame);
+  auto echoedByOldServer = lgs::parseSettingsJson(
+      R"({
+        "slideDurationMode": "fixed",
+        "slideDurationSec": 60,
+        "layoutMode": "single",
+        "fitMode": "fill",
+        "transitionType": "fade",
+        "transitionDurationSec": 1.5,
+        "kenBurns": false,
+        "livePhotoEnabled": false,
+        "overlay": {
+          "showClock": true,
+          "showDate": false,
+          "showAlbum": false,
+          "showLocation": false
+        }
+      })",
+      df);
+  assert(echoedByOldServer.showProgressBar == false);
+  assert(lgs::detectDisplayPreset(echoedByOldServer) == lgs::DisplayPreset::DigitalFrame);
+
+  // Suppress stale remote echoes while a local PUT is in flight
+  assert(!lgs::shouldAcceptRemoteSettings(1));
+  assert(lgs::shouldAcceptRemoteSettings(0));
 }
 
 void testSlidesParsing() {
@@ -482,6 +510,12 @@ void testFullSettingsFoldersAndPanel() {
   assert(lgs::detectDisplayPreset(st) == lgs::DisplayPreset::DigitalFrame);
   assert(st.showProgressBar == false);
   panel.handleKey(lgs::NavKey::Left, st, folders);  // back to Slideshow
+  assert(lgs::detectDisplayPreset(st) == lgs::DisplayPreset::Slideshow);
+  panel.handleKey(lgs::NavKey::Right, st, folders);  // DigitalFrame
+  assert(lgs::detectDisplayPreset(st) == lgs::DisplayPreset::DigitalFrame);
+  panel.handleKey(lgs::NavKey::Right, st, folders);  // Party
+  assert(lgs::detectDisplayPreset(st) == lgs::DisplayPreset::Party);
+  panel.handleKey(lgs::NavKey::Right, st, folders);  // Slideshow
   assert(lgs::detectDisplayPreset(st) == lgs::DisplayPreset::Slideshow);
   panel.handleKey(lgs::NavKey::Down, st, folders);  // focus duration_mode
   auto a0 = panel.handleKey(lgs::NavKey::Right, st, folders);  // durationMode -> Fixed

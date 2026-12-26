@@ -202,6 +202,7 @@ function renderForm(): void {
 
 async function savePatch(patch: Partial<Settings>): Promise<void> {
   syncNote.textContent = 'Đang đồng bộ lên TV...';
+  const optimistic = normalizeSettings(patch, settings);
   try {
     const res = await fetch('/api/settings', {
       method: 'PUT',
@@ -209,7 +210,7 @@ async function savePatch(patch: Partial<Settings>): Promise<void> {
       body: JSON.stringify(patch)
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    settings = normalizeSettings(await res.json());
+    settings = normalizeSettings(await res.json(), optimistic);
     renderForm();
     syncNote.textContent = 'Đã đồng bộ lên TV lúc ' + new Date().toLocaleTimeString('vi-VN');
   } catch {
@@ -365,7 +366,7 @@ function subscribeSse(): void {
   const es = new EventSource('/api/events');
   es.addEventListener('settings:updated', (e) => {
     try {
-      settings = normalizeSettings(JSON.parse((e as MessageEvent<string>).data));
+      settings = normalizeSettings(JSON.parse((e as MessageEvent<string>).data), settings);
       renderForm();
     } catch {
       // ignore malformed event
