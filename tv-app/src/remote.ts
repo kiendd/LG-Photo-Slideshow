@@ -72,6 +72,7 @@ function isInfoKey(e: KeyEventLike): boolean {
 
 export function mapKeyToAction(e: KeyEventLike, mode: UiMode): RemoteAction {
   if (mode === 'setup') {
+    if (isBackKey(e)) return 'close';
     return 'none';
   }
 

@@ -1,3 +1,4 @@
+import { DEFAULT_SETTINGS } from '../../shared/settings-schema.js';
 import type {
   FolderInfo,
   ImageResolution,
@@ -290,6 +291,27 @@ export class TvApiClient {
       })
     });
     if (!res.ok) throw new Error(`Update settings failed: ${res.status}`);
+    return (await res.json()) as SettingsEnvelope;
+  }
+
+  async resetSettings(updatedAt?: number): Promise<SettingsEnvelope> {
+    const body = JSON.stringify({
+      deviceId: this.deviceId,
+      deviceName: this.deviceName,
+      ...(typeof updatedAt === 'number' ? { updatedAt } : {})
+    });
+    const res = await this.fetchImpl(`${this.requireBase()}/api/settings/reset?${this.deviceQuery(true)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body
+    });
+    if (res.status === 404 || res.status === 405) {
+      return this.updateSettings({
+        ...DEFAULT_SETTINGS,
+        ...(typeof updatedAt === 'number' ? { updatedAt } : {})
+      });
+    }
+    if (!res.ok) throw new Error(`Reset settings failed: ${res.status}`);
     return (await res.json()) as SettingsEnvelope;
   }
 

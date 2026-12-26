@@ -92,6 +92,10 @@ const PRESET_LABELS: Record<ActiveDisplayPreset, string> = {
 const showDateEl = byId<HTMLInputElement>('showDate');
 const showAlbumEl = byId<HTMLInputElement>('showAlbum');
 const showLocationEl = byId<HTMLInputElement>('showLocation');
+const resetDefaultsBtn = byId<HTMLButtonElement>('btn-reset-defaults');
+const resetConfirmBox = byId<HTMLDivElement>('reset-confirm-box');
+const resetCancelBtn = byId<HTMLButtonElement>('btn-reset-cancel');
+const resetConfirmBtn = byId<HTMLButtonElement>('btn-reset-confirm');
 
 function renderStatus(status: SourceStatus): void {
   if (status.state === 'ready') {
@@ -493,6 +497,40 @@ function bindEvents(): void {
   showDateEl.onchange = saveOverlay;
   showAlbumEl.onchange = saveOverlay;
   showLocationEl.onchange = saveOverlay;
+
+  resetDefaultsBtn.onclick = () => {
+    resetConfirmBox.classList.remove('hidden');
+  };
+  resetCancelBtn.onclick = () => {
+    resetConfirmBox.classList.add('hidden');
+  };
+  resetConfirmBtn.onclick = () => {
+    void resetSelectedDevice();
+  };
+}
+
+async function resetSelectedDevice(): Promise<void> {
+  syncNote.textContent = 'Đang khôi phục cấu hình mặc định...';
+  try {
+    const endpoint =
+      selectedDeviceId && selectedDeviceId !== 'default'
+        ? `/api/settings/reset?deviceId=${encodeURIComponent(selectedDeviceId)}`
+        : '/api/settings/reset';
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId: selectedDeviceId })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    settings = normalizeSettings(await res.json());
+    detailedExpanded = false;
+    resetConfirmBox.classList.add('hidden');
+    renderForm();
+    syncNote.textContent =
+      'Đã khôi phục mặc định lúc ' + new Date().toLocaleTimeString('vi-VN');
+  } catch {
+    syncNote.textContent = 'Lỗi khôi phục mặc định. Kiểm tra kết nối mạng LAN.';
+  }
 }
 
 function subscribeSse(): void {

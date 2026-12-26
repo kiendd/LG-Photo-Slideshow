@@ -112,9 +112,10 @@ export function getPixelShiftPosition(step: number): PixelShiftPosition {
 export class PauseCoordinator {
   private manualPaused = false;
   private menuPaused = false;
+  private backgroundPaused = false;
 
   isPaused(): boolean {
-    return this.manualPaused || this.menuPaused;
+    return this.manualPaused || this.menuPaused || this.backgroundPaused;
   }
 
   isManualPaused(): boolean {
@@ -123,6 +124,10 @@ export class PauseCoordinator {
 
   isMenuPaused(): boolean {
     return this.menuPaused;
+  }
+
+  isBackgroundPaused(): boolean {
+    return this.backgroundPaused;
   }
 
   setManualPaused(paused: boolean): boolean {
@@ -142,6 +147,16 @@ export class PauseCoordinator {
 
   exitMenu(): boolean {
     this.menuPaused = false;
+    return this.isPaused();
+  }
+
+  enterBackground(): boolean {
+    this.backgroundPaused = true;
+    return this.isPaused();
+  }
+
+  exitBackground(): boolean {
+    this.backgroundPaused = false;
     return this.isPaused();
   }
 }

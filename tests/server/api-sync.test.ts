@@ -610,7 +610,7 @@ describe('companion HTTP server integration', () => {
       await new Promise((r) => setTimeout(r, 40));
       const beforeResetA = (await (
         await fetch(`${baseUrl}/api/settings?deviceId=tv-living`)
-      ).json()) as typeof savedA;
+      ).json()) as { deviceName?: string; updatedAt?: number };
       const resetRes = await fetch(`${baseUrl}/api/settings/reset?deviceId=tv-living`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -634,13 +634,13 @@ describe('companion HTTP server integration', () => {
       expect(resetPayload.music.enabled).toBe(true);
       expect(resetPayload.music.volume).toBe(40);
       expect(resetPayload.futureFlag).toBeUndefined();
-      expect(resetPayload.updatedAt).toBeGreaterThan(beforeResetA.updatedAt);
+      expect(resetPayload.updatedAt).toBeGreaterThan(beforeResetA.updatedAt ?? 0);
       await resetSsePromise;
 
       // Second device tv-b (mac-sim) remains completely untouched
       const afterResetB = (await (
         await fetch(`${baseUrl}/api/settings?deviceId=mac-sim`)
-      ).json()) as typeof savedA;
+      ).json()) as { layoutMode: string; sortOrder: string };
       expect(afterResetB.layoutMode).toBe('grid4');
       expect(afterResetB.sortOrder).toBe('name-asc');
     } finally {

@@ -13,7 +13,7 @@ change: tv-lifecycle-back-config-reset
 
 ## 2. Web TV & Mobile /config
 
-- [ ] 2.1 Hoàn thiện ngắt nhạc khi ẩn/thoát, chặn phím Back ở màn Setup và nút Khôi phục mặc định có xác nhận trên Web TV và `/config` — verify: `npm run typecheck && npx vitest run tests/tv/remote-overlay.test.ts`
+- [x] 2.1 Hoàn thiện ngắt nhạc khi ẩn/thoát, chặn phím Back ở màn Setup và nút Khôi phục mặc định có xác nhận trên Web TV và `/config` — verify: `npm run typecheck && npx vitest run tests/tv/remote-overlay.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-051, REQ-TV-SLIDESHOW-052, REQ-SETTINGS-SYNC-015
   - Files: modify `tv-app/src/remote.ts`, modify `tv-app/src/api.ts`, modify `tv-app/src/overlay.ts`, modify `tv-app/src/ui-controls.ts`, modify `tv-app/src/main.ts`, modify `mobile-ui/public/index.html`, modify `mobile-ui/public/styles.css`, modify `mobile-ui/src/main.ts`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: viết test đỏ cho `mapKeyToAction` (Back trong `setup`), `TvApiClient.resetSettings` (giữ `serverUrl`/`deviceId`) và `PauseCoordinator` background pause/resume → implement tối thiểu cho TV Web & `/config` → chạy xanh → commit

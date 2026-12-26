@@ -209,6 +209,7 @@ export interface TvControlsCallbacks {
   onOpenServerSetup: () => void;
   onCloseAll: () => void;
   onExitApp: () => void;
+  onResetSettings?: () => void;
   onMusicNext?: () => void;
   onMusicPrev?: () => void;
 }
@@ -784,6 +785,17 @@ export class TvControlsUi {
 
     const btnRow = document.createElement('div');
     btnRow.className = 'btn-row';
+    if (this.cb.onResetSettings) {
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'tv-btn';
+      resetBtn.style.borderColor = '#ef4444';
+      resetBtn.style.color = '#fca5a5';
+      resetBtn.textContent = 'Khôi phục mặc định';
+      resetBtn.setAttribute('data-focusable', 'true');
+      resetBtn.onclick = () => this.showResetConfirmModal();
+      btnRow.appendChild(resetBtn);
+    }
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'tv-btn primary';
@@ -833,6 +845,59 @@ export class TvControlsUi {
     closeBtn.setAttribute('data-focusable', 'true');
     closeBtn.onclick = () => this.cb.onCloseAll();
     card.appendChild(closeBtn);
+
+    container.appendChild(card);
+    container.classList.remove('hidden');
+    focusFirst(container);
+  }
+
+  showResetConfirmModal(): void {
+    this.hideAll();
+    const container = this.els.exitModal;
+    container.innerHTML = '';
+
+    const card = document.createElement('div');
+    card.className = 'modal-card';
+    card.style.maxWidth = '640px';
+    card.style.textAlign = 'center';
+
+    const title = document.createElement('h2');
+    title.textContent = 'Khôi phục cấu hình mặc định?';
+    card.appendChild(title);
+
+    const sub = document.createElement('p');
+    sub.className = 'modal-subtitle';
+    sub.textContent =
+      'Mọi tuỳ chọn trình chiếu, bố cục, hiệu ứng, nhạc nền và thư mục sẽ về mặc định gốc. Giữ nguyên địa chỉ Pi Server và mã thiết bị.';
+    card.appendChild(sub);
+
+    const row = document.createElement('div');
+    row.className = 'btn-row';
+    row.style.justifyContent = 'center';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'tv-btn primary';
+    cancelBtn.textContent = 'Huỷ';
+    cancelBtn.setAttribute('data-focusable', 'true');
+    cancelBtn.onclick = () => this.showSettingsOverlay();
+
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = 'tv-btn';
+    confirmBtn.style.backgroundColor = '#b91c1c';
+    confirmBtn.style.borderColor = '#ef4444';
+    confirmBtn.style.color = '#ffffff';
+    confirmBtn.textContent = 'Khôi phục mặc định';
+    confirmBtn.setAttribute('data-focusable', 'true');
+    confirmBtn.onclick = () => {
+      if (this.cb.onResetSettings) this.cb.onResetSettings();
+      this.showSettingsOverlay();
+    };
+
+    row.appendChild(cancelBtn);
+    row.appendChild(confirmBtn);
+    card.appendChild(row);
 
     container.appendChild(card);
     container.classList.remove('hidden');

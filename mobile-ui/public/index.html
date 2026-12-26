@@ -266,6 +266,19 @@
       </section>
     </div>
 
+    <section class="card reset-card">
+      <h2>Khôi phục mặc định</h2>
+      <p class="hint">Đưa mọi tuỳ chọn của thiết bị đang chọn về mặc định gốc (Slideshow gia đình). Giữ nguyên địa chỉ Pi Server và mã thiết bị.</p>
+      <button type="button" id="btn-reset-defaults" class="btn-danger-outline">Khôi phục mặc định cho thiết bị này</button>
+      <div id="reset-confirm-box" class="reset-confirm-box hidden">
+        <p class="reset-confirm-text">Bạn chắc chắn muốn đặt lại toàn bộ cấu hình của thiết bị đang chọn về mặc định?</p>
+        <div class="btn-group">
+          <button type="button" id="btn-reset-cancel">Huỷ</button>
+          <button type="button" id="btn-reset-confirm" class="btn-danger">Xác nhận khôi phục</button>
+        </div>
+      </div>
+    </section>
+
     <p id="sync-note" class="sync-note">Mọi thay đổi được đồng bộ trực tiếp lên TV trong mạng LAN.</p>
   </main>
   <script src="/config/app.js"></script>

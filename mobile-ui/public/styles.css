@@ -278,3 +278,39 @@ input[type="range"] {
 .device-card {
   padding: 12px 16px;
 }
+
+.reset-card {
+  margin-top: 12px;
+}
+
+.btn-danger-outline {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid #ef4444;
+  background-color: transparent;
+  color: #fca5a5;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.reset-confirm-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #b91c1c;
+  background-color: #2b1414;
+}
+
+.reset-confirm-text {
+  margin: 0 0 10px 0;
+  font-size: 13px;
+  color: #fecaca;
+}
+
+.btn-danger {
+  border: 1px solid #ef4444;
+  background-color: #b91c1c;
+  color: #ffffff;
+}

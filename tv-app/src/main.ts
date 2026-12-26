@@ -199,6 +199,9 @@ class SlideshowApp {
         onExitApp: () => {
           this.closeApp();
         },
+        onResetSettings: () => {
+          void this.resetSettingsToDefaults();
+        },
         onMusicNext: () => this.skipMusic(1),
         onMusicPrev: () => this.skipMusic(-1)
       }
@@ -218,6 +221,29 @@ class SlideshowApp {
     window.addEventListener('keydown', (e) => {
       this.retryAudioIfBlocked();
       this.handleKeyDown(e);
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this.enterBackgroundPause();
+      } else {
+        this.exitBackgroundPause();
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      this.silenceAudio(true);
+      this.stopTimer();
+      if (this.disconnectEvents) {
+        this.disconnectEvents();
+        this.disconnectEvents = null;
+      }
+    });
+    window.addEventListener('beforeunload', () => {
+      this.silenceAudio(true);
+      this.stopTimer();
+      if (this.disconnectEvents) {
+        this.disconnectEvents();
+        this.disconnectEvents = null;
+      }
     });
     window.addEventListener('mousemove', () => {
       if (this.uiMode === 'playing') {
@@ -971,6 +997,15 @@ class SlideshowApp {
         break;
       }
       case 'close':
+        if (this.uiMode === 'setup') {
+          if (this.api.getServerUrl()) {
+            this.setupUi.hide();
+            this.uiMode = 'playing';
+            this.lastKnownModal = null;
+            this.exitMenuPause();
+          }
+          break;
+        }
         if (this.controlsUi.handleBack()) break;
         this.controlsUi.hideAll();
         this.uiMode = 'playing';
@@ -1131,18 +1166,68 @@ class SlideshowApp {
     }
   }
 
+  private enterBackgroundPause(): void {
+    const wasPaused = this.pauseState.isPaused();
+    this.pauseState.enterBackground();
+    this.silenceAudio(false);
+    if (!wasPaused) {
+      this.freezePlaybackProgress();
+    }
+  }
+
+  private exitBackgroundPause(): void {
+    const stillPaused = this.pauseState.exitBackground();
+    this.applyMusicPlayback();
+    if (!stillPaused) {
+      const resumeMs = this.remainingMsWhenPaused;
+      this.remainingMsWhenPaused = null;
+      this.scheduleNextTick(resumeMs ?? undefined);
+    }
+  }
+
+  private silenceAudio(releasePipeline: boolean): void {
+    if (!this.audioEl) return;
+    try {
+      this.audioEl.pause();
+      if (releasePipeline) {
+        this.audioEl.removeAttribute('src');
+        if (typeof this.audioEl.load === 'function') {
+          this.audioEl.load();
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  private async resetSettingsToDefaults(): Promise<void> {
+    const prev = this.settings;
+    const defaults = normalizeSettings(DEFAULT_SETTINGS);
+    this.hasLocalSettings = true;
+    this.localSettingsUpdatedAt = Date.now();
+    this.api.saveLocalSettings(defaults, this.localSettingsUpdatedAt);
+    this.applySettingsLive(prev, defaults, true);
+    try {
+      const saved = await this.api.resetSettings(this.localSettingsUpdatedAt);
+      this.settings = normalizeSettings(saved, defaults);
+      if (typeof saved.updatedAt === 'number' && saved.updatedAt > 0) {
+        this.localSettingsUpdatedAt = saved.updatedAt;
+      }
+      this.api.saveLocalSettings(this.settings, this.localSettingsUpdatedAt);
+      await this.refreshSlidesOrPhotos();
+      await this.refreshMusicTracks();
+      this.controlsUi.refreshSettingsIfOpen();
+      this.overlay.showToast('Đã khôi phục cấu hình mặc định', 'info', false);
+    } catch {
+      this.overlay.showToast('Đã đặt lại cục bộ — sẽ đồng bộ khi server sẵn sàng', 'warning', false);
+    }
+  }
+
   private closeApp(): void {
+    this.silenceAudio(true);
     this.stopTimer();
     this.overlay.stop();
     this.keepAwake.disable();
-    if (this.audioEl) {
-      try {
-        this.audioEl.pause();
-        this.audioEl.removeAttribute('src');
-      } catch {
-        // ignore
-      }
-    }
     if (this.disconnectEvents) this.disconnectEvents();
     const win = window as unknown as {
       webOS?: { platformBack?: () => void };

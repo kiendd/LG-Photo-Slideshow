@@ -838,4 +838,57 @@ describe('info overlay and keep-awake', () => {
     expect(formatSettingDisplay('transitionType', 'blur-dissolve')).toBe('Mờ chuyển tiếp');
     expect(formatSettingDisplay('musicOrder', 'name-asc')).toBe('Theo tên bài');
   });
+
+  it('maps Back key in setup mode to close, supports background pause isolation, and resets device settings keeping serverUrl & deviceId', async () => {
+    expect(mapKeyToAction({ keyCode: 461 }, 'setup')).toBe('close');
+    expect(mapKeyToAction({ key: 'Escape' }, 'setup')).toBe('close');
+    expect(mapKeyToAction({ key: 'ArrowLeft' }, 'setup')).toBe('none');
+
+    const p = new PauseCoordinator();
+    expect(p.enterBackground()).toBe(true);
+    expect(p.isBackgroundPaused()).toBe(true);
+    expect(p.exitBackground()).toBe(false);
+    p.setManualPaused(true);
+    p.enterBackground();
+    expect(p.exitBackground()).toBe(true);
+    expect(p.isPaused()).toBe(true);
+
+    const storage = createMemoryStorage();
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/api/settings/reset') && init?.method === 'POST') {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            deviceId: 'tv-test-1',
+            deviceName: 'Web TV',
+            layoutMode: 'smart-auto',
+            updatedAt: 99999
+          })
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+
+    const client = new TvApiClient({
+      storage,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      createEventSource: (url) => new FakeEventSource(url),
+      setTimeoutFn: (() => 1) as unknown as typeof setTimeout,
+      clearTimeoutFn: (() => {}) as unknown as typeof clearTimeout,
+      baseUrl: 'http://192.168.1.99:3456',
+      deviceId: 'tv-test-1'
+    });
+    client.saveServerUrl('http://192.168.1.99:3456');
+
+    const resetEnv = await client.resetSettings(12345);
+    expect(resetEnv.layoutMode).toBe('smart-auto');
+    expect(resetEnv.updatedAt).toBe(99999);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/settings/reset?deviceId=tv-test-1'),
+      expect.objectContaining({ method: 'POST' })
+    );
+    expect(client.getServerUrl()).toBe('http://192.168.1.99:3456');
+    expect(client.getDeviceId()).toBe('tv-test-1');
+  });
 });
