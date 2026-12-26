@@ -6,7 +6,7 @@ domain: tv-slideshow
 parent: product
 status: draft
 updated: 2026-12-26
-source_changes: [2026-12-26-fix-native-pending-frame-livelock, 2026-12-26-tv-lifecycle-back-config-reset]
+source_changes: [2026-12-26-fix-native-pending-frame-livelock, 2026-12-26-tv-lifecycle-back-config-reset, 2026-12-26-fix-hide-root-placeholder-album]
 ---
 
 # TV Slideshow
@@ -74,6 +74,14 @@ TV Slideshow là ứng dụng trình chiếu ảnh chạy trên TV LG UN7350PTD 
 - **WHEN** thư mục mặc định trong môi trường sandbox trên TV không cho phép ghi tệp
 - **THEN** ứng dụng tự chuyển sang vị trí lưu trữ cục bộ dự phòng có quyền ghi hợp lệ mà không làm mất cấu hình giữa các phiên mở lại và không báo lỗi che màn hình
 
+### REQ-TV-SLIDESHOW-054: Ẩn tên album giữ chỗ Root đối với ảnh không nằm trong thư mục con
+**Status**: active
+**Statement**: Hệ thống PHẢI không gán và không hiển thị tên album giữ chỗ kỹ thuật (*Root* / *root*) trên thanh thông tin ảnh đối với các ảnh đặt trực tiếp ở thư mục gốc USB hoặc trực tiếp trong `photo/`, trong khi vẫn hiển thị đầy đủ tên album thật của các ảnh nằm trong thư mục con khi tuỳ chọn *Hiện tên album* đang bật.
+
+#### Scenario: Ảnh ở thư mục gốc không hiện chữ Root khi bật Hiện tên album
+- **WHEN** người dùng bật tuỳ chọn *Hiện tên album* và ảnh đang chiếu nằm trực tiếp ở gốc USB hoặc trực tiếp trong `photo/` (hoặc nhận dữ liệu cũ có nhãn `Root`)
+- **THEN** lớp phủ thông tin trên TV (cả bản gốc lẫn bản Web) bỏ qua nhãn giữ chỗ `Root` và chỉ hiển thị tên album thật khi ảnh nằm trong thư mục con
+
 ## Behavior Details
 
 Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-system` và sẽ được hợp nhất khi đóng thay đổi.
@@ -98,6 +106,7 @@ Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-s
 | REQ-TV-SLIDESHOW-051 | tv-native/src/audio_player.hpp, tv-native/src/audio_player.cpp, tv-native/src/net.hpp, tv-native/src/net.cpp, tv-native/src/image_loader.cpp, tv-native/src/main.cpp, tv-app/src/overlay.ts, tv-app/src/main.ts | tv-native/tests/core_tests.cpp, tests/tv/remote-overlay.test.ts |
 | REQ-TV-SLIDESHOW-052 | tv-native/src/models.hpp, tv-native/src/models.cpp, tv-native/src/main.cpp, tv-app/src/remote.ts, tv-app/src/main.ts | tv-native/tests/core_tests.cpp, tests/tv/remote-overlay.test.ts |
 | REQ-TV-SLIDESHOW-053 | tv-native/src/config_store.hpp, tv-native/src/config_store.cpp, tv-native/src/main.cpp | tv-native/tests/core_tests.cpp |
+| REQ-TV-SLIDESHOW-054 | server/src/scanner.ts, tv-app/src/overlay.ts, tv-native/src/models.cpp | tests/server/scanner.test.ts, tests/tv/remote-overlay.test.ts, tv-native/tests/core_tests.cpp |
 
 ## Open Questions
 
@@ -110,3 +119,4 @@ Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-s
 | 2026-12-24 | initial-slideshow-system | Khởi tạo khung PRD domain TV Slideshow (draft) |
 | 2026-12-26 | fix-native-pending-frame-livelock | Ngăn vòng lặp bộ đếm thời gian khi chờ tải khung và tự phục hồi khi tải/giải mã lỗi trên ứng dụng TV gốc (REQ-TV-SLIDESHOW-050) |
 | 2026-12-26 | tv-lifecycle-back-config-reset | Tắt nhạc nền tức thì khi ẩn/thoát app, bắt phím Back webOS và lưu bền vững cấu hình trên sandbox TV (REQ-TV-SLIDESHOW-051..053) |
+| 2026-12-26 | fix-hide-root-placeholder-album | Bỏ gán và ẩn tên album giữ chỗ Root trên Media Server và lớp phủ TV (REQ-TV-SLIDESHOW-054) |

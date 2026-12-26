@@ -80,6 +80,12 @@
           "title": "Lưu trữ cấu hình bền vững trên môi trường sandbox TV và áp dụng đầy đủ lúc khởi động",
           "status": "active",
           "scenarios": 2
+        },
+        {
+          "id": "REQ-TV-SLIDESHOW-054",
+          "title": "Ẩn tên album giữ chỗ Root đối với ảnh không nằm trong thư mục con",
+          "status": "active",
+          "scenarios": 1
         }
       ]
     }
@@ -89,16 +95,6 @@
       {
         "slug": "compact-split-overlay",
         "title": "Tách riêng đồng hồ và dòng thông tin ảnh sát hai góc dưới màn hình TV",
-        "status": "implemented",
-        "tasks_total": 1,
-        "tasks_done": 1,
-        "domains": [
-          "tv-slideshow"
-        ]
-      },
-      {
-        "slug": "fix-hide-root-placeholder-album",
-        "title": "Fix hide root placeholder album",
         "status": "implemented",
         "tasks_total": 1,
         "tasks_done": 1,
@@ -278,6 +274,11 @@
       }
     ],
     "archived": [
+      {
+        "slug": "fix-hide-root-placeholder-album",
+        "archived": "2026-12-26",
+        "path": "docs/changes/archive/2026-12-26-fix-hide-root-placeholder-album"
+      },
       {
         "slug": "fix-native-pending-frame-livelock",
         "archived": "2026-12-26",

@@ -1,9 +1,10 @@
 ---
 id: fix-hide-root-placeholder-album
 title: Fix hide root placeholder album
-status: implemented
+status: archived
 classification: bounded
 created: 2026-12-26
+archived: 2026-12-26
 domains: [tv-slideshow]
 ---
 
@@ -48,10 +49,21 @@ Code now matches `REQ-TV-SLIDESHOW-054`; docs gain the requirement and scenario 
 
 ### Shipped
 
+Media Server bỏ gán tên album giữ chỗ `Root` cho ảnh ở thư mục gốc và cả ứng dụng TV gốc lẫn TV Web tự ẩn nhãn `Root`/`root` khỏi thanh thông tin ảnh (giữ nguyên tên album thật của ảnh trong thư mục con).
+
 ### Requirements merged
+
+- `REQ-TV-SLIDESHOW-054` → `product.tv-slideshow`
 
 ### Deviations from plan
 
+Không có.
+
 ### Commits
 
+- `05259a7`
+- `d11a65f`
+
 ### Follow-ups
+
+Không có.
