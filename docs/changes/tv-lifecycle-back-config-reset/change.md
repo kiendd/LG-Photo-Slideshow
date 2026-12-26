@@ -1,7 +1,7 @@
 ---
 id: tv-lifecycle-back-config-reset
 title: Hoàn thiện vòng đời thoát app tắt nhạc, phím Back webOS, lưu bền vững cấu hình và nút Khôi phục mặc định
-status: draft
+status: planned
 classification: architectural
 created: 2026-12-26
 domains: [tv-slideshow, settings-sync]
@@ -51,13 +51,39 @@ Khi sử dụng thực tế trên TV LG webOS 5.0 (và Simulator macOS), 4 vấn
 
 ### Context
 
+Bốn vấn đề được báo cáo trên TV LG webOS 5.0 (và Simulator macOS) nằm ở ranh giới giữa vòng đời hệ điều hành (SDL2 / webOS Wayland / Chromium 68), lưu trữ bền vững trong sandbox `jailer`, và API đặt lại cấu hình trên Pi Media Server. Giải pháp cần giữ nguyên tương thích Chromium 68 cho `tv-app/`, không thêm `.so` mới vào `tv-native/`, và không xoá `serverUrl` / `deviceId` khi reset.
+
 ### Decisions
+
+1. **Ngắt âm thanh tức thì & huỷ HTTP có kiểm soát (`REQ-TV-SLIDESHOW-051`)**:
+   - *Chọn*: Thêm `AudioPlayer::setSuspended(bool)` tạm dừng thiết bị SDL audio ngay khi nhận `SDL_APP_WILLENTERBACKGROUND` / `SDL_WINDOWEVENT_HIDDEN` / `SDL_WINDOWEVENT_MINIMIZED` và mở lại khi `FOREGROUND` / `SHOWN` / `RESTORED`. Trong `AudioPlayer::shutdown()`, đặt `stop_ = true`, đóng ngay thiết bị audio SDL trước khi `worker_.join()`, đồng thời truyền cờ huỷ `cancel` vào `httpGet`/`httpPutJson`/`httpPostJson` (poll mỗi `100ms`). Cài đặt signal handler cho `SIGTERM`, `SIGINT`, `SIGHUP`, và đảo thứ tự tắt để `audio.shutdown()` chạy đầu tiên. Trên Web TV, bắt `visibilitychange`, `pagehide`, `beforeunload` và gọi `audioEl.removeAttribute('src'); audioEl.load();`.
+   - *Loại*: Đợi `worker_.join()` hoàn tất rồi mới đóng thiết bị âm thanh (có thể kẹt tải MP3 tới 30s khiến nhạc vẫn phát khi thoát), hoặc kill tiến trình ngay khi bấm `Home` (mất trải nghiệm resume nhanh).
+
+2. **Tiếp nhận trực tiếp phím `Back` trên webOS SDL2 (`REQ-TV-SLIDESHOW-052`)**:
+   - *Chọn*: Đặt `SDL_SetHint("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK", "true")` và `SDL_SetHint("SDL_WEBOS_REGISTER_APP", "true")` trước khi tạo cửa sổ trên Linux/webOS. Tách hàm thuần `isBackKeyCode(sym, scancode)` nhận diện `SDL_SCANCODE_WEBOS_BACK` (`482`), `SDLK_AC_BACK`, `SDLK_ESCAPE`, `SDLK_BACKSPACE`, `461`, `KEY_BACK` (`158`), `XF86Back` (`0x1008FF26`), cùng `isExitKeyCode` cho `SDL_SCANCODE_WEBOS_EXIT` (`505`). Trên Web TV, map phím `Back` ở chế độ `setup` thành `'close'` để ngăn hành vi thoát mặc định.
+   - *Loại*: Chỉ dựa vào mã Web DOM `461` (không được phát ra trên SDL-webOS nếu thiếu hint và không khớp scancode `482`).
+
+3. **Chọn đường dẫn cấu hình ghi được & áp dụng đầy đủ lúc khởi động (`REQ-TV-SLIDESHOW-053`)**:
+   - *Chọn*: Thêm `resolveWritableConfigPath(candidates)` kiểm tra ưu tiên tệp đã tồn tại ở thư mục ghi được, sau đó đến thư mục đầu tiên tạo được & qua write-probe (`<appDir>/data/lg-slideshow-native.json` khi `$HOME` không ghi được dưới jailer). Gọi `audio.applySettings(settings.music)` và `renderer.applyLiveSettings(...)` ngay lúc khởi động và ở cả nhánh `KeepLocal` / `PushLocal`.
+   - *Loại*: Ghi cứng duy nhất vào `$HOME/.lg-slideshow-native.json` mà không kiểm tra quyền ghi.
+
+4. **Khôi phục mặc định 1 bước có xác nhận (`REQ-SETTINGS-SYNC-015`)**:
+   - *Chọn*: Thêm `SettingsStore.resetForDevice` và `POST /api/settings/reset` (xoá `extras`, đưa `settings` về `DEFAULT_SETTINGS`, giữ `deviceId`/`deviceName`, tăng `updatedAt` và broadcast SSE `settings:updated`). Thêm UI xác nhận 1 bước trên TV Native (thẻ 4 `reset_defaults` + `AppMode::ResetConfirm`), TV Web (`TvControlsUi` modal xác nhận) và `/config` (khối xác nhận inline), luôn giữ `serverUrl` và `deviceId`.
+   - *Loại*: Reset xoá cả `serverUrl`/`deviceId` (buộc người dùng nhập lại IP và sinh thiết bị trùng trên Pi) hoặc reset trực tiếp không có bước xác nhận.
 
 ### Risks & Trade-offs
 
+- **Rủi ro `jailer` chặn thư mục ứng dụng**: Fallback chuỗi nhiều đường dẫn (`$LGS_CONFIG_PATH`, `$XDG_CONFIG_HOME`, `$HOME`, `<appDir>/data`, `/media/internal/appdata/com.lgslideshow.app`, `/tmp`) giảm thiểu tối đa trường hợp mất quyền ghi; `/tmp` chỉ là phương án cuối vì không bền sau reboot.
+- **Polling `100ms` trong HTTP**: Thêm chi phí CPU không đáng kể trong khi bảo đảm thoát ứng dụng trong `<= 100ms` kể cả khi đang tải MP3/ảnh lớn.
+- **Tương thích ngược**: Web TV fallback sang `PUT /api/settings` nếu Pi cũ chưa có `POST /api/settings/reset`.
+
 ### Migration
 
+Không yêu cầu migrate dữ liệu cũ. Tệp cấu hình `settings.json` và `devices.json` giữ nguyên cấu trúc; `POST /api/settings/reset` chỉ reset riêng thiết bị được yêu cầu.
+
 ### Open Questions
+
+Không có.
 
 ## Outcome
 
