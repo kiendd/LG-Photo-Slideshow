@@ -92,6 +92,19 @@ const std::vector<std::string>& SettingsPanelState::tabTitles() {
   return kTabs;
 }
 
+const std::vector<ModeHubCard>& SettingsPanelState::hubCards() {
+  static const std::vector<ModeHubCard> kCards = {
+      {"slideshow", "Slideshow gia đình", "10–30s ngẫu nhiên • Smart Auto • đủ lớp phủ",
+       DisplayPreset::Slideshow},
+      {"digital-frame", "Khung tranh kỹ thuật số", "60s cố định • 1 ảnh tràn màn hình • Fade êm",
+       DisplayPreset::DigitalFrame},
+      {"party", "Tiệc / Trưng bày", "8s cố định • Smart Auto • ẩn lớp phủ",
+       DisplayPreset::Party},
+      {"custom", "Tuỳ chỉnh chi tiết…", "Mở bảng 4 thẻ chỉnh từng thông số riêng lẻ",
+       DisplayPreset::Custom}};
+  return kCards;
+}
+
 const std::vector<TransitionType>& SettingsPanelState::gridTransitions() {
   static const std::vector<TransitionType> kGrid = {
       TransitionType::Fade,
@@ -114,12 +127,79 @@ const std::vector<TransitionType>& SettingsPanelState::gridTransitions() {
 }
 
 void SettingsPanelState::open() {
+  view_ = SettingsView::ModeHub;
+  hubFocusIndex_ = 0;
   activeTab_ = 0;
   rowIndex_ = 0;
   scrollOffset_ = 0;
   focusOnTabBar_ = false;
   transitionGridOpen_ = false;
   gridFocusIndex_ = 0;
+}
+
+void SettingsPanelState::openDetailedTabs(int tabIdx,
+                                          const Settings& settings,
+                                          const std::vector<FolderInfo>& folders) {
+  view_ = SettingsView::DetailedTabs;
+  transitionGridOpen_ = false;
+  focusOnTabBar_ = false;
+  selectTab(tabIdx, settings, folders);
+}
+
+void SettingsPanelState::backToModeHub() {
+  view_ = SettingsView::ModeHub;
+  transitionGridOpen_ = false;
+  focusOnTabBar_ = false;
+}
+
+SettingsAction SettingsPanelState::activateHubItem(int idx,
+                                                   Settings& s,
+                                                   const std::vector<FolderInfo>& folders) {
+  SettingsAction act;
+  if (idx < 0 || idx >= kHubItemCount) return act;
+  hubFocusIndex_ = idx;
+
+  if (idx >= 0 && idx <= 2) {
+    std::string prevLayout = s.layoutMode;
+    DisplayPreset target = (idx == 0) ? DisplayPreset::Slideshow
+                                      : (idx == 1) ? DisplayPreset::DigitalFrame
+                                                   : DisplayPreset::Party;
+    applyDisplayPreset(s, target);
+    act.settingsChanged = true;
+    if (s.layoutMode != prevLayout) {
+      act.requiresSlidesReload = true;
+    }
+    return act;
+  }
+  if (idx == 3) {
+    openDetailedTabs(0, s, folders);
+    return act;
+  }
+  if (idx == 4) {
+    // Open folders tab directly focused on folder_all
+    openDetailedTabs(3, s, folders);
+    auto rows = buildRows(s, folders);
+    for (size_t i = 0; i < rows.size(); ++i) {
+      if (rows[i].id == "folder_all") {
+        rowIndex_ = static_cast<int>(i);
+        ensureRowVisible(static_cast<int>(rows.size()));
+        break;
+      }
+    }
+    return act;
+  }
+  if (idx == 5) {
+    s.music.enabled = !s.music.enabled;
+    act.settingsChanged = true;
+    return act;
+  }
+  if (idx == 6) {
+    int v = s.music.volume;
+    s.music.volume = (v < 20) ? 20 : (v < 40) ? 40 : (v < 60) ? 60 : (v < 80) ? 80 : (v < 100) ? 100 : 0;
+    act.settingsChanged = true;
+    return act;
+  }
+  return act;
 }
 
 void SettingsPanelState::ensureRowVisible(int totalRows) {
@@ -473,6 +553,43 @@ SettingsAction SettingsPanelState::handleKey(NavKey key,
                                              Settings& s,
                                              const std::vector<FolderInfo>& folders) {
   SettingsAction act;
+  if (view_ == SettingsView::ModeHub) {
+    switch (key) {
+      case NavKey::Left:
+        if (hubFocusIndex_ == 0) hubFocusIndex_ = 1;
+        else if (hubFocusIndex_ == 1) hubFocusIndex_ = 0;
+        else if (hubFocusIndex_ == 2) hubFocusIndex_ = 3;
+        else if (hubFocusIndex_ == 3) hubFocusIndex_ = 2;
+        else if (hubFocusIndex_ >= 4) hubFocusIndex_ = 4 + ((hubFocusIndex_ - 4 + 2) % 3);
+        break;
+      case NavKey::Right:
+        if (hubFocusIndex_ == 0) hubFocusIndex_ = 1;
+        else if (hubFocusIndex_ == 1) hubFocusIndex_ = 0;
+        else if (hubFocusIndex_ == 2) hubFocusIndex_ = 3;
+        else if (hubFocusIndex_ == 3) hubFocusIndex_ = 2;
+        else if (hubFocusIndex_ >= 4) hubFocusIndex_ = 4 + ((hubFocusIndex_ - 4 + 1) % 3);
+        break;
+      case NavKey::Up:
+        if (hubFocusIndex_ == 2) hubFocusIndex_ = 0;
+        else if (hubFocusIndex_ == 3) hubFocusIndex_ = 1;
+        else if (hubFocusIndex_ == 4 || hubFocusIndex_ == 5) hubFocusIndex_ = 2;
+        else if (hubFocusIndex_ == 6) hubFocusIndex_ = 3;
+        break;
+      case NavKey::Down:
+        if (hubFocusIndex_ == 0) hubFocusIndex_ = 2;
+        else if (hubFocusIndex_ == 1) hubFocusIndex_ = 3;
+        else if (hubFocusIndex_ == 2) hubFocusIndex_ = 4;
+        else if (hubFocusIndex_ == 3) hubFocusIndex_ = 6;
+        break;
+      case NavKey::Ok:
+        return activateHubItem(hubFocusIndex_, s, folders);
+      case NavKey::Back:
+        act.closePanel = true;
+        break;
+    }
+    return act;
+  }
+
   if (transitionGridOpen_) {
     int col = gridFocusIndex_ % 4;
     int row = gridFocusIndex_ / 4;
@@ -488,7 +605,7 @@ SettingsAction SettingsPanelState::handleKey(NavKey key,
   }
 
   if (key == NavKey::Back) {
-    act.closePanel = true;
+    backToModeHub();
     return act;
   }
 

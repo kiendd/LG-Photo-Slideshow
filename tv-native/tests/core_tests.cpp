@@ -496,11 +496,54 @@ void testFullSettingsFoldersAndPanel() {
   assert(folders[0].path == "Album 0");
   assert(folders[11].totalPhotoCount == 14);
 
-  // SettingsPanelState: 4 tabs, direct Left/Right/OK, 4x4 transition grid, >10 folders scroll
+  // SettingsPanelState: opens on ModeHub (4 mode cards + 3 shortcuts), drills into DetailedTabs, Back steps cleanly
   lgs::Settings st;
   lgs::SettingsPanelState panel;
   panel.open();
+  assert(panel.view() == lgs::SettingsView::ModeHub);
+  assert(panel.hubFocusIndex() == 0);
+  const auto& hubCards = lgs::SettingsPanelState::hubCards();
+  assert(hubCards.size() == 4);
+  assert(hubCards[0].preset == lgs::DisplayPreset::Slideshow);
+  assert(hubCards[1].preset == lgs::DisplayPreset::DigitalFrame);
+  assert(hubCards[2].preset == lgs::DisplayPreset::Party);
+  assert(hubCards[3].preset == lgs::DisplayPreset::Custom);
+
+  // Back from ModeHub closes panel
+  auto closeFromHub = panel.handleKey(lgs::NavKey::Back, st, folders);
+  assert(closeFromHub.closePanel);
+
+  // Select DigitalFrame card (index 1) right on ModeHub
+  panel.handleKey(lgs::NavKey::Right, st, folders);  // 0 -> 1
+  assert(panel.hubFocusIndex() == 1);
+  auto hubDf = panel.handleKey(lgs::NavKey::Ok, st, folders);
+  assert(hubDf.settingsChanged && hubDf.requiresSlidesReload);
+  assert(lgs::detectDisplayPreset(st) == lgs::DisplayPreset::DigitalFrame);
+  assert(panel.view() == lgs::SettingsView::ModeHub);
+
+  // Shortcut strip (4=folders, 5=music toggle, 6=music volume)
+  auto hubMusicToggle = panel.activateHubItem(5, st, folders);
+  assert(hubMusicToggle.settingsChanged && st.music.enabled == false);
+  auto hubVol = panel.activateHubItem(6, st, folders);
+  assert(hubVol.settingsChanged && st.music.volume == 60);
+  auto hubFolders = panel.activateHubItem(4, st, folders);
+  (void)hubFolders;
+  assert(panel.view() == lgs::SettingsView::DetailedTabs);
+  assert(panel.activeTab() == 3);
+  auto fRowsCheck = panel.buildRows(st, folders);
+  assert(panel.rowIndex() >= 0 && fRowsCheck[static_cast<size_t>(panel.rowIndex())].id == "folder_all");
+
+  // Back from DetailedTabs returns to ModeHub (does NOT close panel)
+  auto backToHub = panel.handleKey(lgs::NavKey::Back, st, folders);
+  assert(!backToHub.closePanel);
+  assert(panel.view() == lgs::SettingsView::ModeHub);
+
+  // Card 3 ("Tuỳ chỉnh chi tiết…") drills into DetailedTabs Tab 0
+  panel.activateHubItem(3, st, folders);
+  assert(panel.view() == lgs::SettingsView::DetailedTabs);
   assert(panel.activeTab() == 0);
+  lgs::applyDisplayPreset(st, lgs::DisplayPreset::Slideshow);
+  st.music = {true, 40, lgs::MusicOrder::Random};
 
   // Tab 0 (Trình chiếu): row 0 is display_preset, row 1 is duration_mode
   auto rows0 = panel.buildRows(st, folders);
@@ -598,7 +641,10 @@ void testFullSettingsFoldersAndPanel() {
   assert(pickAll.requiresSlidesReload);
   assert(st.folders.empty());
 
-  // Back closes panel
+  // Back from DetailedTabs returns to ModeHub, then second Back closes panel
+  auto backAct = panel.handleKey(lgs::NavKey::Back, st, folders);
+  assert(!backAct.closePanel);
+  assert(panel.view() == lgs::SettingsView::ModeHub);
   auto closeAct = panel.handleKey(lgs::NavKey::Back, st, folders);
   assert(closeAct.closePanel);
 }

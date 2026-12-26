@@ -9,7 +9,16 @@ namespace lgs {
 
 enum class NavKey { Up, Down, Left, Right, Ok, Back };
 
+enum class SettingsView { ModeHub, DetailedTabs };
+
 enum class SettingsRowKind { Toggle, Stepper, TransitionPicker, Action, Folder, Info };
+
+struct ModeHubCard {
+  std::string id;
+  std::string title;
+  std::string subtitle;
+  DisplayPreset preset = DisplayPreset::Slideshow;
+};
 
 struct SettingsRow {
   std::string id;
@@ -32,19 +41,33 @@ class SettingsPanelState {
  public:
   static constexpr int kTabCount = 4;
   static constexpr int kVisibleRows = 8;
+  static constexpr int kHubCardCount = 4;
+  static constexpr int kHubShortcutCount = 3;
+  static constexpr int kHubItemCount = kHubCardCount + kHubShortcutCount;
 
   static const std::vector<std::string>& tabTitles();
+  static const std::vector<ModeHubCard>& hubCards();
   static const std::vector<TransitionType>& gridTransitions();
 
   void open();
   void clamp(const Settings& settings, const std::vector<FolderInfo>& folders);
 
+  SettingsView view() const { return view_; }
+  int hubFocusIndex() const { return hubFocusIndex_; }
   int activeTab() const { return activeTab_; }
   int rowIndex() const { return rowIndex_; }
   int scrollOffset() const { return scrollOffset_; }
   bool focusOnTabBar() const { return focusOnTabBar_; }
   bool transitionGridOpen() const { return transitionGridOpen_; }
   int gridFocusIndex() const { return gridFocusIndex_; }
+
+  void openDetailedTabs(int tabIdx,
+                        const Settings& settings,
+                        const std::vector<FolderInfo>& folders);
+  void backToModeHub();
+  SettingsAction activateHubItem(int idx,
+                                 Settings& settings,
+                                 const std::vector<FolderInfo>& folders);
 
   std::vector<SettingsRow> buildRows(const Settings& settings,
                                      const std::vector<FolderInfo>& folders) const;
@@ -67,6 +90,8 @@ class SettingsPanelState {
   void ensureRowVisible(int totalRows);
   void openTransitionGrid(TransitionType current);
 
+  SettingsView view_ = SettingsView::ModeHub;
+  int hubFocusIndex_ = 0;
   int activeTab_ = 0;
   int rowIndex_ = 0;
   int scrollOffset_ = 0;

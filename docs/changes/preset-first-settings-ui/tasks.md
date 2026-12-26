@@ -6,7 +6,7 @@ change: preset-first-settings-ui
 
 ## 1. Giao diện Mode-First trên TV LG Native (`tv-native`)
 
-- [ ] 1.1 Bổ sung trạng thái 2 tầng (`ModeHub` / `DetailedTabs`), 4 thẻ chế độ, 3 lối tắt Thư mục/Nhạc và phím `Back` theo tầng trong `SettingsPanelState` — verify: `cmake -S tv-native -B tv-native/build-host -DBUILD_TV_APP=OFF && cmake --build tv-native/build-host && ctest --test-dir tv-native/build-host --output-on-failure`
+- [x] 1.1 Bổ sung trạng thái 2 tầng (`ModeHub` / `DetailedTabs`), 4 thẻ chế độ, 3 lối tắt Thư mục/Nhạc và phím `Back` theo tầng trong `SettingsPanelState` — verify: `cmake -S tv-native -B tv-native/build-host -DBUILD_TV_APP=OFF && cmake --build tv-native/build-host && ctest --test-dir tv-native/build-host --output-on-failure`
   - Requirements: REQ-TV-SLIDESHOW-038
   - Files: modify `tv-native/src/settings_panel.hpp`, modify `tv-native/src/settings_panel.cpp`, modify `tv-native/tests/core_tests.cpp`
   - Steps: cập nhật/bổ sung unit test cho `ModeHub`, 4 thẻ chế độ, 3 lối tắt (*Thư mục ảnh*, *Nhạc nền*, *Âm lượng*), drill-down vào `DetailedTabs`/Tab 3 và `Back` theo tầng → build host thấy fail → cài đặt trong `settings_panel.{hpp,cpp}` → chạy `ctest` xanh → commit
