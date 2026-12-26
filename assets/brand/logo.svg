@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <defs>
+    <clipPath id="deck-clip">
+      <rect x="0" y="0" width="1024" height="238" />
+    </clipPath>
+    <mask id="play-cutout">
+      <rect x="0" y="0" width="1024" height="1024" fill="#FFFFFF" />
+      <path d="M 306.00 493.74 A 22.00 22.00 0 0 1 338.84 474.60 L 438.19 530.86 A 22.00 22.00 0 0 1 438.19 569.14 L 338.84 625.40 A 22.00 22.00 0 0 1 306.00 606.26 L 306.00 493.74 Z" fill="#000000" />
+    </mask>
+  </defs>
+  <rect x="232" y="182" width="560" height="86" rx="38" fill="#FFFFFF" fill-opacity="0.42" clip-path="url(#deck-clip)" />
+  <rect x="144" y="274" width="448" height="552" rx="56" fill="#FFFFFF" mask="url(#play-cutout)" />
+  <rect x="628" y="274" width="252" height="258" rx="48" fill="#FFFFFF" fill-opacity="0.88" />
+  <rect x="628" y="568" width="252" height="258" rx="48" fill="#FFFFFF" fill-opacity="0.62" />
+</svg>
