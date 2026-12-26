@@ -65,6 +65,16 @@
         ]
       },
       {
+        "slug": "fix-settings-header-dpad-focus",
+        "title": "Fix settings header dpad focus",
+        "status": "implemented",
+        "tasks_total": 1,
+        "tasks_done": 1,
+        "domains": [
+          "tv-slideshow"
+        ]
+      },
+      {
         "slug": "initial-slideshow-system",
         "title": "Hệ thống trình chiếu ảnh LG webOS qua Raspberry Pi 2",
         "status": "implemented",

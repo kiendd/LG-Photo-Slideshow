@@ -18,6 +18,7 @@ Sinh lúc: 2026-12-26
 | Slug | Tiêu đề | Trạng thái | Task | Miền |
 |---|---|---|---|---|
 | `compact-split-overlay` | Tách riêng đồng hồ và dòng thông tin ảnh sát hai góc dưới màn hình TV | implemented | 1/1 | tv-slideshow |
+| `fix-settings-header-dpad-focus` | Fix settings header dpad focus | implemented | 1/1 | tv-slideshow |
 | `initial-slideshow-system` | Hệ thống trình chiếu ảnh LG webOS qua Raspberry Pi 2 | implemented | 15/15 | media-server, tv-slideshow, settings-sync |
 | `live-photo-transitions-music` | Hỗ trợ ảnh động Apple Live Photo, mở rộng hiệu ứng chuyển cảnh và nhạc nền MP3 | implemented | 8/8 | media-server, tv-slideshow, settings-sync |
 | `native-tv-settings-panel` | Bảng Cài đặt đầy đủ 4 thẻ ngay trên ứng dụng TV LG Native | implemented | 2/2 | tv-slideshow, settings-sync |
