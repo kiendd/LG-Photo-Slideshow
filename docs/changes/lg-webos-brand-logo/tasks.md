@@ -40,7 +40,7 @@ change: lg-webos-brand-logo
 
 ## 3. Xác minh toàn bộ build & test
 
-- [ ] 3.1 Chạy full build, simulator, native ARMv7, typecheck, test suite, CTest và ProductFlow validation — verify: `npm run build && npm run package:ipk && npm run build:sim && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-mac --output-on-failure`
+- [x] 3.1 Chạy full build, simulator, native ARMv7, typecheck, test suite, CTest và ProductFlow validation — verify: `npm run build && npm run package:ipk && npm run build:sim && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-mac --output-on-failure`
   - Requirements: REQ-TV-SLIDESHOW-057
   - Files: modify `docs/changes/lg-webos-brand-logo/change.md`, modify `docs/changes/lg-webos-brand-logo/tasks.md`
   - Steps: chạy toàn bộ chuỗi build & test → đọc output xác nhận xanh → cập nhật `status: implemented` → chạy `pf-index` và `pf-validate` đạt `0 error(s)` → commit và ghi ledger
