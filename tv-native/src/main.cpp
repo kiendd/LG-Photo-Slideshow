@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -27,7 +28,13 @@ namespace {
 
 using namespace lgs;
 
-enum class AppMode { Setup, Playing, QuickBar, SettingsPanel, QrModal, ExitConfirm };
+enum class AppMode { Setup, Playing, QuickBar, SettingsPanel, QrModal, ExitConfirm, ResetConfirm };
+
+static std::atomic<bool> gSignalQuit{false};
+
+void handleTerminationSignal(int) {
+  gSignalQuit.store(true);
+}
 
 std::string buildFrameKey(const PlannedFrame& f, const Settings& s) {
   std::string key = f.layout + "|" + std::to_string(f.cellMaxResolution) + "|" +
@@ -66,10 +73,11 @@ std::string resolveFontPath(const char* argv0) {
 }
 
 bool isBackKey(const SDL_Keysym& ks) {
-  int sym = static_cast<int>(ks.sym);
-  int sc = static_cast<int>(ks.scancode);
-  return sym == SDLK_AC_BACK || sym == SDLK_ESCAPE || sym == SDLK_BACKSPACE ||
-         sym == 461 || sc == 461;
+  return isBackKeyCode(static_cast<int>(ks.sym), static_cast<int>(ks.scancode));
+}
+
+bool isExitKey(const SDL_Keysym& ks) {
+  return isExitKeyCode(static_cast<int>(ks.sym), static_cast<int>(ks.scancode));
 }
 
 bool isPlayPauseKey(const SDL_Keysym& ks) {
@@ -97,7 +105,12 @@ int main(int argc, char* argv[]) {
   if (!std::getenv("SDL_VIDEODRIVER")) {
     SDL_setenv("SDL_VIDEODRIVER", "wayland", 0);
   }
+  SDL_SetHint("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK", "true");
+  SDL_SetHint("SDL_WEBOS_REGISTER_APP", "true");
 #endif
+  std::signal(SIGTERM, handleTerminationSignal);
+  std::signal(SIGINT, handleTerminationSignal);
+  std::signal(SIGHUP, handleTerminationSignal);
   SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 
   if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0) {
@@ -187,7 +200,13 @@ int main(int argc, char* argv[]) {
     std::fprintf(stderr, "Warning: could not load Vietnamese font\n");
   }
 
-  ConfigStore configStore(defaultConfigFilePath());
+  std::string appDir;
+  if (argc > 0 && argv[0]) {
+    std::string p(argv[0]);
+    auto slash = p.rfind('/');
+    if (slash != std::string::npos) appDir = p.substr(0, slash);
+  }
+  ConfigStore configStore(defaultConfigFilePath(appDir));
   std::string serverUrl = cliServerOverride.empty() ? configStore.loadServerUrl() : cliServerOverride;
 #ifdef __APPLE__
   const std::string deviceId = configStore.loadOrCreateDeviceId("mac");
@@ -239,6 +258,7 @@ int main(int argc, char* argv[]) {
   bool startupHintShown = false;
 
   bool manualPaused = false;
+  bool appBackgrounded = false;
   bool overlayForceHidden = false;
   float slideElapsedSec = 0.0f;
   float currentFrameDurationSec = 10.0f;
@@ -251,6 +271,7 @@ int main(int argc, char* argv[]) {
   AppMode mode = AppMode::Playing;
   int quickBarFocus = 0;
   int exitFocus = 0;
+  int resetFocus = 0;
   int keypadFocus = 15;
   KeypadState keypad;
   std::string setupStatus = "Nhập IP:port của Raspberry Pi hoặc bấm Dò LAN";
@@ -268,6 +289,9 @@ int main(int argc, char* argv[]) {
 
   AudioPlayer audio;
   audio.init();
+  audio.applySettings(settings.music);
+  currentFrameDurationSec = static_cast<float>(resolveSlideDurationSec(settings));
+  renderer.applyLiveSettings(settings, currentFrameDurationSec);
 
   SseClient sse;
   std::mutex sseMutex;
@@ -604,8 +628,47 @@ int main(int argc, char* argv[]) {
       mode = AppMode::Setup;
       keypad.setValue(serverUrl);
       keypadFocus = 15;
+    } else if (act.requestResetDefaults) {
+      resetFocus = 0;
+      mode = AppMode::ResetConfirm;
     } else if (act.closePanel) {
       mode = AppMode::Playing;
+    }
+  };
+
+  auto performResetDefaults = [&]() {
+    Settings prev = settings;
+    settings = Settings{};
+    hasLocalSettings = true;
+    localSettingsUpdatedAt = nowEpochMs();
+    configStore.saveLocalSettings(settings, localSettingsUpdatedAt);
+    settingsBeforePanel = settings;
+    panelSnapshotValid = true;
+    audio.applySettings(settings.music);
+    syncLiveDisplaySettings(prev);
+    settingsPanel.open();
+    mode = AppMode::SettingsPanel;
+    showToast("Đã khôi phục cấu hình mặc định", false, false, 3.0f);
+    if (!serverUrl.empty()) {
+      const std::string resetUrl = serverUrl + "/api/settings/reset?" + deviceQuery;
+      const std::string putUrl = serverUrl + "/api/settings?" + deviceQuery;
+      const std::string body =
+          serializeSettingsPatch(settings, localSettingsUpdatedAt, deviceId, deviceName);
+      const uint64_t mySeq = ++settingsWriteSeq;
+      settingsWritesInFlight.fetch_add(1);
+      std::thread([&, resetUrl, putUrl, body, mySeq]() {
+        {
+          std::lock_guard<std::mutex> lock(settingsPutMutex);
+          auto resp = httpPostJson(resetUrl, body, 4000);
+          if (resp.statusCode == 404 || resp.statusCode == 405) {
+            httpPutJson(putUrl, body, 4000);
+          }
+        }
+        if (mySeq == settingsWriteSeq.load()) {
+          needReloadSlidesOnly = true;
+        }
+        settingsWritesInFlight.fetch_sub(1);
+      }).detach();
     }
   };
 
@@ -726,6 +789,7 @@ int main(int argc, char* argv[]) {
   std::vector<UiButton> floatingBtns;
   std::vector<UiButton> quickBtns;
   std::vector<UiButton> exitBtns;
+  std::vector<UiButton> resetBtns;
   std::vector<UiButton> setupBtns;
   UiButton qrCloseBtn;
 
@@ -734,6 +798,10 @@ int main(int argc, char* argv[]) {
   auto lastTick = std::chrono::steady_clock::now();
 
   while (running) {
+    if (gSignalQuit.load()) {
+      running = false;
+      break;
+    }
     auto now = std::chrono::steady_clock::now();
     float dt = std::chrono::duration<float>(now - lastTick).count();
     lastTick = now;
@@ -859,11 +927,23 @@ int main(int argc, char* argv[]) {
           panelSnapshotValid = true;
           audio.applySettings(settings.music);
           settingsPanel.clamp(settings, folders);
+          if (prev.layoutMode != settings.layoutMode ||
+              prev.smartAutoBalance != settings.smartAutoBalance ||
+              prev.sortOrder != settings.sortOrder ||
+              prev.maxResolution != settings.maxResolution || prev.folders != settings.folders ||
+              prev.includeSubfolders != settings.includeSubfolders) {
+            needReloadSlidesOnly = true;
+          }
           syncLiveDisplaySettings(prev);
         } else if (decision == SyncDecision::PushLocal) {
+          audio.applySettings(settings.music);
+          settingsPanel.clamp(settings, folders);
           sendSettingsPutAsync(
               serializeSettingsPatch(settings, localSettingsUpdatedAt, deviceId, deviceName),
               true);
+        } else {
+          audio.applySettings(settings.music);
+          settingsPanel.clamp(settings, folders);
         }
         hasFetchedSettings = false;
       }
@@ -1036,9 +1116,26 @@ int main(int argc, char* argv[]) {
     // Handle SDL events
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
-      if (ev.type == SDL_QUIT) {
+      if (gSignalQuit.load() || ev.type == SDL_QUIT || ev.type == SDL_APP_TERMINATING ||
+          (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_CLOSE)) {
         running = false;
         break;
+      }
+      if (ev.type == SDL_APP_WILLENTERBACKGROUND || ev.type == SDL_APP_DIDENTERBACKGROUND ||
+          (ev.type == SDL_WINDOWEVENT &&
+           (ev.window.event == SDL_WINDOWEVENT_HIDDEN ||
+            ev.window.event == SDL_WINDOWEVENT_MINIMIZED))) {
+        appBackgrounded = true;
+        audio.setSuspended(true);
+        continue;
+      }
+      if (ev.type == SDL_APP_WILLENTERFOREGROUND || ev.type == SDL_APP_DIDENTERFOREGROUND ||
+          (ev.type == SDL_WINDOWEVENT &&
+           (ev.window.event == SDL_WINDOWEVENT_SHOWN ||
+            ev.window.event == SDL_WINDOWEVENT_RESTORED))) {
+        appBackgrounded = false;
+        audio.setSuspended(false);
+        continue;
       }
       if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
         SDL_GetWindowSize(window, &winW, &winH);
@@ -1173,6 +1270,14 @@ int main(int argc, char* argv[]) {
               break;
             }
           }
+        } else if (mode == AppMode::ResetConfirm) {
+          for (size_t i = 0; i < resetBtns.size(); ++i) {
+            if (hitTest(resetBtns[i].rect, mx, my)) {
+              if (i == 1) performResetDefaults();
+              else mode = AppMode::SettingsPanel;
+              break;
+            }
+          }
         } else if (mode == AppMode::Setup) {
           for (size_t i = 0; i < setupBtns.size(); ++i) {
             if (hitTest(setupBtns[i].rect, mx, my)) {
@@ -1194,7 +1299,10 @@ int main(int argc, char* argv[]) {
           continue;
         }
 #endif
-        if (mode == AppMode::Playing) {
+        if (isExitKey(ks)) {
+          mode = AppMode::ExitConfirm;
+          exitFocus = 0;
+        } else if (mode == AppMode::Playing) {
           if (isBackKey(ks)) {
             mode = AppMode::ExitConfirm;
             exitFocus = 0;
@@ -1242,6 +1350,13 @@ int main(int argc, char* argv[]) {
             if (exitFocus == 1) running = false;
             else mode = AppMode::Playing;
           }
+        } else if (mode == AppMode::ResetConfirm) {
+          if (isBackKey(ks)) mode = AppMode::SettingsPanel;
+          else if (ks.sym == SDLK_LEFT || ks.sym == SDLK_RIGHT) resetFocus = 1 - resetFocus;
+          else if (ks.sym == SDLK_RETURN || ks.sym == SDLK_KP_ENTER) {
+            if (resetFocus == 1) performResetDefaults();
+            else mode = AppMode::SettingsPanel;
+          }
         } else if (mode == AppMode::Setup) {
           if (isBackKey(ks) && !serverUrl.empty()) mode = AppMode::Playing;
           else if (ks.sym == SDLK_LEFT) keypadFocus = (keypadFocus + 15) % 16;
@@ -1264,7 +1379,7 @@ int main(int argc, char* argv[]) {
     }
 
     // Update timers & animation
-    bool paused = manualPaused || (mode != AppMode::Playing);
+    bool paused = manualPaused || appBackgrounded || (mode != AppMode::Playing);
     renderer.update(dt, paused);
 
     bool isTr = renderer.isTransitioning();
@@ -1351,6 +1466,8 @@ int main(int argc, char* argv[]) {
         text.drawQrModal(renderer, qrUrl, qrTex, qrCloseBtn);
       } else if (mode == AppMode::ExitConfirm) {
         text.drawExitModal(renderer, exitFocus, exitBtns);
+      } else if (mode == AppMode::ResetConfirm) {
+        text.drawResetConfirmModal(renderer, resetFocus, resetBtns);
       }
     }
 
@@ -1361,8 +1478,8 @@ int main(int argc, char* argv[]) {
     SDL_GL_SwapWindow(window);
   }
 
-  sse.stop();
   audio.shutdown();
+  sse.stop();
   loader.stop();
   if (discoveryThread.joinable()) discoveryThread.join();
   if (fetchThread.joinable()) fetchThread.join();

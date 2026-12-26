@@ -25,7 +25,7 @@ change: tv-lifecycle-back-config-reset
   - Files: modify `tv-native/src/net.hpp`, modify `tv-native/src/net.cpp`, modify `tv-native/src/audio_player.hpp`, modify `tv-native/src/audio_player.cpp`, modify `tv-native/src/image_loader.cpp`, modify `tv-native/src/models.hpp`, modify `tv-native/src/models.cpp`, modify `tv-native/src/config_store.hpp`, modify `tv-native/src/config_store.cpp`, modify `tv-native/src/settings_panel.hpp`, modify `tv-native/src/settings_panel.cpp`, modify `tv-native/tests/core_tests.cpp`
   - Steps: viết test đỏ cho `isBackKeyCode`/`isExitKeyCode`, `resolveWritableConfigPath`, `ConfigStore` round-trip/reset, `reset_defaults` row và `httpGet` với `cancelFlag` → implement tối thiểu → chạy xanh → commit
 
-- [ ] 3.2 Kết nối hint webOS Back, vòng đời nền/tín hiệu thoát, áp dụng cấu hình khi khởi động và hộp thoại xác nhận Khôi phục mặc định trên ứng dụng Native — verify: `npm run build:sim && ctest --test-dir tv-native/build-mac --output-on-failure`
+- [x] 3.2 Kết nối hint webOS Back, vòng đời nền/tín hiệu thoát, áp dụng cấu hình khi khởi động và hộp thoại xác nhận Khôi phục mặc định trên ứng dụng Native — verify: `npm run build:sim && ctest --test-dir tv-native/build-mac --output-on-failure`
   - Requirements: REQ-TV-SLIDESHOW-051, REQ-TV-SLIDESHOW-052, REQ-TV-SLIDESHOW-053, REQ-SETTINGS-SYNC-015
   - Files: modify `tv-native/src/text_renderer.hpp`, modify `tv-native/src/text_renderer.cpp`, modify `tv-native/src/main.cpp`
   - Steps: thêm `drawResetConfirmModal` và style cảnh báo cho `reset_defaults` → gắn `SDL_WEBOS_ACCESS_POLICY_KEYS_BACK`, signal handler, background pause/resume, khởi động áp dụng nhạc/display, thứ tự tắt `audio.shutdown()` trước tiên → build simulator & chạy `ctest` xanh → commit

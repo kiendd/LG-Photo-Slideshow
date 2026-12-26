@@ -464,6 +464,54 @@ void TextRenderer::drawExitModal(GlRenderer& gl,
   }
 }
 
+void TextRenderer::drawResetConfirmModal(GlRenderer& gl,
+                                         int focusedIdx,
+                                         std::vector<UiButton>& outButtons) {
+  outButtons.clear();
+  const float sw = static_cast<float>(gl.width());
+  const float sh = static_cast<float>(gl.height());
+  gl.drawSolidRect(0.0f, 0.0f, sw, sh, 0.0f, 0.0f, 0.0f, 0.84f);
+
+  float cardW = 740.0f;
+  float cardH = 290.0f;
+  float cx = (sw - cardW) * 0.5f;
+  float cy = (sh - cardH) * 0.5f;
+  gl.drawSolidRect(cx, cy, cardW, cardH, 0.07f, 0.09f, 0.15f, 0.98f);
+
+  std::string title = "Khôi phục cấu hình mặc định?";
+  float tw = measureText(title, 0.98f);
+  drawText(gl, title, cx + (cardW - tw) * 0.5f, cy + 38.0f, 0.98f, 0.98f, 0.98f, 0.99f);
+
+  std::string sub = "Đưa mọi tuỳ chọn về mặc định gốc. Giữ nguyên địa chỉ Pi Server.";
+  float subw = measureText(sub, 0.62f);
+  drawText(gl, sub, cx + (cardW - subw) * 0.5f, cy + 104.0f, 0.62f, 0.82f, 0.86f, 0.94f);
+
+  const std::string lbls[2] = {"Huỷ", "Khôi phục mặc định"};
+  const float bws[2] = {160.0f, 290.0f};
+  float gap = 28.0f;
+  float totalW = bws[0] + bws[1] + gap;
+  float x = cx + (cardW - totalW) * 0.5f;
+  float bh = 58.0f;
+  float by = cy + 186.0f;
+  for (int i = 0; i < 2; ++i) {
+    bool f = (i == focusedIdx);
+    if (f) {
+      gl.drawSolidRect(x - 4.0f, by - 4.0f, bws[i] + 8.0f, bh + 8.0f, 0.95f, 0.97f, 1.0f, 0.9f);
+    }
+    if (i == 0) {
+      gl.drawSolidRect(x, by, bws[i], bh, f ? 0.18f : 0.14f, f ? 0.42f : 0.18f, f ? 0.92f : 0.25f,
+                       1.0f);
+    } else {
+      gl.drawSolidRect(x, by, bws[i], bh, f ? 0.82f : 0.62f, f ? 0.20f : 0.16f, f ? 0.20f : 0.16f,
+                       1.0f);
+    }
+    float lw = measureText(lbls[i], 0.72f);
+    drawText(gl, lbls[i], x + (bws[i] - lw) * 0.5f, by + 14.0f, 0.72f, 1.0f, 1.0f, 1.0f);
+    outButtons.push_back({i == 0 ? "cancel" : "confirm", lbls[i], {x, by, bws[i], bh}, f});
+    x += bws[i] + gap;
+  }
+}
+
 void TextRenderer::drawSetupModal(GlRenderer& gl,
                                   const std::string& inputText,
                                   const std::string& statusText,
@@ -842,7 +890,11 @@ void TextRenderer::drawSettingsModal(GlRenderer& gl,
       float bx = cx + padX + rowW - bw - 20.0f;
       float by = ry + 12.0f;
       float bh = rowH - 24.0f;
-      gl.drawSolidRect(bx, by, bw, bh, 0.15f, 0.39f, 0.92f, 1.0f);
+      if (row.id == "reset_defaults") {
+        gl.drawSolidRect(bx, by, bw, bh, 0.72f, 0.18f, 0.18f, 1.0f);
+      } else {
+        gl.drawSolidRect(bx, by, bw, bh, 0.15f, 0.39f, 0.92f, 1.0f);
+      }
       float tw = measureText(row.valueText, 0.62f);
       drawText(gl, row.valueText, bx + (bw - tw) * 0.5f, by + 9.0f, 0.62f, 1.0f, 1.0f, 1.0f);
     }

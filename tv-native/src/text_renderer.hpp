@@ -91,6 +91,7 @@ class TextRenderer {
                     std::vector<UiButton>& outButtons);
   void drawQrModal(GlRenderer& gl, const std::string& configUrl, GLuint qrTex, UiButton& outClose);
   void drawExitModal(GlRenderer& gl, int focusedIdx, std::vector<UiButton>& outButtons);
+  void drawResetConfirmModal(GlRenderer& gl, int focusedIdx, std::vector<UiButton>& outButtons);
   void drawSetupModal(GlRenderer& gl,
                       const std::string& inputText,
                       const std::string& statusText,
