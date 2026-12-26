@@ -111,6 +111,16 @@
         ]
       },
       {
+        "slug": "preset-first-settings-ui",
+        "title": "Giao diện Cài đặt ưu tiên Chế độ (Mode-First) trên TV và điện thoại",
+        "status": "in-progress",
+        "tasks_total": 5,
+        "tasks_done": 0,
+        "domains": [
+          "tv-slideshow"
+        ]
+      },
+      {
         "slug": "server-layout-planner",
         "title": "Lập kế hoạch bố cục ghép ảnh thông minh trên Media Server",
         "status": "implemented",
