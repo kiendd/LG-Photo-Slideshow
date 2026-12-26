@@ -54,6 +54,8 @@ class GlRenderer {
                    bool immediate);
 
   void attachLiveClip(size_t cellIdx, const std::shared_ptr<DecodedLiveClip>& clip);
+  void applyLiveSettings(const Settings& settings, float frameDurationSec);
+  bool currentNeedsBlur() const;
 
   void update(float dtSec, bool paused);
   void render();

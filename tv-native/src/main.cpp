@@ -405,17 +405,43 @@ int main(int argc, char* argv[]) {
     queueFrameToShow(*prev, immediate);
   };
 
+  auto syncLiveDisplaySettings = [&](const Settings& prev) {
+    bool durationChanged =
+        prev.slideDurationMode != settings.slideDurationMode ||
+        prev.slideDurationSec != settings.slideDurationSec ||
+        prev.slideDurationMinSec != settings.slideDurationMinSec ||
+        prev.slideDurationMaxSec != settings.slideDurationMaxSec;
+    if (durationChanged) {
+      currentFrameDurationSec = static_cast<float>(resolveSlideDurationSec(settings));
+      slideElapsedSec = 0.0f;
+    }
+    renderer.applyLiveSettings(settings, currentFrameDurationSec);
+    if (hasCurrentFrame && !needReloadSlides && renderer.currentNeedsBlur()) {
+      queueFrameToShow(currentFrame, true);
+    }
+  };
+
   auto persistSettingsAsync = [&](const Settings& nextSettings) {
+    Settings prev = settings;
     settings = nextSettings;
+    syncLiveDisplaySettings(prev);
     const std::string body = serializeSettingsPatch(settings);
     const std::string url = serverUrl + "/api/settings";
     std::thread([url, body]() { httpPutJson(url, body, 4000); }).detach();
   };
 
+  Settings settingsBeforePanel;
+  bool panelSnapshotValid = false;
   auto applySettingsAction = [&](const SettingsAction& act) {
     if (act.settingsChanged) {
+      Settings prev = panelSnapshotValid ? settingsBeforePanel : settings;
       audio.applySettings(settings.music);
-      persistSettingsAsync(settings);
+      syncLiveDisplaySettings(prev);
+      const std::string body = serializeSettingsPatch(settings);
+      const std::string url = serverUrl + "/api/settings";
+      std::thread([url, body]() { httpPutJson(url, body, 4000); }).detach();
+      settingsBeforePanel = settings;
+      panelSnapshotValid = true;
     }
     if (act.requiresSlidesReload) {
       needReloadSlides = true;
@@ -445,6 +471,8 @@ int main(int argc, char* argv[]) {
         showToast(manualPaused ? "Đã tạm dừng" : "Tiếp tục trình chiếu", false, false, 2.5f);
         break;
       case 1:
+        settingsBeforePanel = settings;
+        panelSnapshotValid = true;
         settingsPanel.open();
         mode = AppMode::SettingsPanel;
         break;
@@ -457,8 +485,14 @@ int main(int argc, char* argv[]) {
       }
       case 3: {
         Settings next = settings;
-        next.kenBurns = !settings.kenBurns;
+        std::string prevLayout = settings.layoutMode;
+        DisplayPreset nextPreset = cycleNextDisplayPreset(detectDisplayPreset(settings), 1);
+        applyDisplayPreset(next, nextPreset);
         persistSettingsAsync(next);
+        if (next.layoutMode != prevLayout) {
+          needReloadSlides = true;
+        }
+        showToast("Chế độ: " + displayPresetToLabel(nextPreset), false, false, 2.5f);
         break;
       }
       case 4: {
@@ -600,6 +634,8 @@ int main(int argc, char* argv[]) {
         if (ev == "settings:updated") {
           Settings prev = settings;
           settings = parseSettingsJson(data);
+          settingsBeforePanel = settings;
+          panelSnapshotValid = true;
           audio.applySettings(settings.music);
           settingsPanel.clamp(settings, folders);
           if (prev.layoutMode != settings.layoutMode || prev.sortOrder != settings.sortOrder ||
@@ -607,6 +643,7 @@ int main(int argc, char* argv[]) {
               prev.includeSubfolders != settings.includeSubfolders) {
             needReloadSlides = true;
           }
+          syncLiveDisplaySettings(prev);
         } else if (ev == "library:updated") {
           needReloadSlides = true;
         } else if (ev == "music:updated") {
@@ -649,9 +686,13 @@ int main(int argc, char* argv[]) {
     {
       std::lock_guard<std::mutex> lock(dataMutex);
       if (hasFetchedSettings) {
+        Settings prev = settings;
         settings = fetchedSettings;
+        settingsBeforePanel = settings;
+        panelSnapshotValid = true;
         audio.applySettings(settings.music);
         settingsPanel.clamp(settings, folders);
+        syncLiveDisplaySettings(prev);
         hasFetchedSettings = false;
       }
       if (hasFetchedFolders) {
@@ -753,6 +794,8 @@ int main(int argc, char* argv[]) {
             for (size_t i = 0; i < floatingBtns.size(); ++i) {
               if (hitTest(floatingBtns[i].rect, mx, my)) {
                 if (i == 0) {
+                  settingsBeforePanel = settings;
+                  panelSnapshotValid = true;
                   settingsPanel.open();
                   mode = AppMode::SettingsPanel;
                 } else {
@@ -776,6 +819,8 @@ int main(int argc, char* argv[]) {
             }
           }
         } else if (mode == AppMode::SettingsPanel) {
+          settingsBeforePanel = settings;
+          panelSnapshotValid = true;
           if (hitTest(settingsHits.closeBtn.rect, mx, my)) {
             mode = AppMode::Playing;
           } else {
@@ -859,6 +904,8 @@ int main(int argc, char* argv[]) {
             activateQuickBarItem(quickBarFocus);
           }
         } else if (mode == AppMode::SettingsPanel) {
+          settingsBeforePanel = settings;
+          panelSnapshotValid = true;
           if (isBackKey(ks)) {
             applySettingsAction(settingsPanel.handleKey(NavKey::Back, settings, folders));
           } else if (ks.sym == SDLK_UP) {
@@ -957,7 +1004,7 @@ int main(int argc, char* argv[]) {
                                         manualPaused, ultraSmooth);
         text.drawSplitOverlay(renderer, ovData, getPixelShiftPosition(shiftStep));
       }
-      if (!ultraSmooth && !isTr && currentFrameDurationSec > 0.0f) {
+      if (settings.showProgressBar && !isTr && currentFrameDurationSec > 0.0f) {
         text.drawProgressBar(renderer, slideElapsedSec / currentFrameDurationSec);
       }
       if (hasPendingFrame && pendingWaitSec > 0.35f) {
@@ -971,7 +1018,7 @@ int main(int argc, char* argv[]) {
             manualPaused ? "Tiếp tục" : "Tạm dừng",
             "Cài đặt",
             "Bố cục: " + layoutModeToLabel(settings.layoutMode),
-            std::string("Ken Burns: ") + (settings.kenBurns ? "Bật" : "Tắt"),
+            "Chế độ: " + displayPresetToLabel(detectDisplayPreset(settings)),
             "Hiệu ứng: " + transitionTypeToLabel(settings.transitionType),
             std::string("Live Photo: ") + (settings.livePhotoEnabled ? "Bật" : "Tắt"),
             std::string("Nhạc: ") + (settings.music.enabled ? "Bật" : "Tắt"),

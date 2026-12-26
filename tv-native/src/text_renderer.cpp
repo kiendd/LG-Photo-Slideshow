@@ -210,7 +210,7 @@ void TextRenderer::drawSplitOverlay(GlRenderer& gl,
   if (!data.visible) return;
   const float sw = static_cast<float>(gl.width());
   const float sh = static_cast<float>(gl.height());
-  const float margin = 14.0f;
+  const float margin = 18.0f;
 
   if (!data.clockText.empty()) {
     float scale = 1.05f;
@@ -240,8 +240,10 @@ void TextRenderer::drawProgressBar(GlRenderer& gl, float progressRatio) {
   float sw = static_cast<float>(gl.width());
   float sh = static_cast<float>(gl.height());
   float clamped = std::max(0.0f, std::min(1.0f, progressRatio));
-  gl.drawSolidRect(0.0f, sh - 4.0f, sw, 4.0f, 1.0f, 1.0f, 1.0f, 0.14f);
-  gl.drawSolidRect(0.0f, sh - 4.0f, sw * clamped, 4.0f, 0.38f, 0.65f, 0.98f, 0.92f);
+  float y = sh - 8.0f;
+  gl.drawSolidRect(0.0f, y - 1.0f, sw, 1.0f, 0.0f, 0.0f, 0.0f, 0.45f);
+  gl.drawSolidRect(0.0f, y, sw, 6.0f, 1.0f, 1.0f, 1.0f, 0.18f);
+  gl.drawSolidRect(0.0f, y, sw * clamped, 6.0f, 0.38f, 0.65f, 0.98f, 0.96f);
 }
 
 void TextRenderer::drawToast(GlRenderer& gl, const std::string& text, bool warning) {

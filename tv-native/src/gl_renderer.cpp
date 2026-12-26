@@ -494,6 +494,30 @@ void GlRenderer::attachLiveClip(size_t cellIdx, const std::shared_ptr<DecodedLiv
   cell.liveLastFrame = -1;
 }
 
+void GlRenderer::applyLiveSettings(const Settings& settings, float frameDurationSec) {
+  if (!hasCurrent_) return;
+  current_.fitMode = settings.fitMode;
+  current_.gapPx = static_cast<float>(gapSizeToPx(settings.gapSize));
+  bool ultraSmooth = settings.performanceMode == PerformanceMode::UltraSmooth;
+  current_.kenBurns = ultraSmooth ? false : settings.kenBurns;
+  current_.kenBurnsDurationSec = std::max(4.0f, frameDurationSec + 2.0f);
+  if (!settings.livePhotoEnabled) {
+    for (auto& cell : current_.cells) {
+      if (cell.liveClip || cell.liveTex) {
+        releaseCellLive(cell);
+      }
+    }
+  }
+}
+
+bool GlRenderer::currentNeedsBlur() const {
+  if (!hasCurrent_ || current_.fitMode != FitMode::FitBlur) return false;
+  for (const auto& cell : current_.cells) {
+    if (cell.blurTex == 0) return true;
+  }
+  return false;
+}
+
 void GlRenderer::update(float dtSec, bool paused) {
   if (transitioning_) {
     transitionElapsedSec_ += dtSec;
@@ -658,14 +682,27 @@ void GlRenderer::renderGpuFrame(const GpuFrame& f, float offsetX, float scale, f
     float kbPanY = 0.0f;
     if (!playingLive && f.kenBurns && f.kenBurnsDurationSec > 0.0f) {
       float p = easeInOutCubic(f.kbElapsedSec / f.kenBurnsDurationSec);
-      if (cell.kbVariant == 0) {
-        kbScale = 1.0f + 0.10f * p;
-        kbPanX = -0.018f * p * cellRect.w;
-        kbPanY = -0.010f * p * cellRect.h;
+      if (f.fitMode == FitMode::Fill) {
+        // Overscan >= 1.06 guarantees zero exposed black edges during pan
+        if (cell.kbVariant == 0) {
+          kbScale = 1.06f + 0.09f * p;
+          kbPanX = -0.014f * p * cellRect.w;
+          kbPanY = -0.008f * p * cellRect.h;
+        } else {
+          kbScale = 1.15f - 0.09f * p;
+          kbPanX = (0.014f * (1.0f - p)) * cellRect.w;
+          kbPanY = (-0.008f + 0.016f * p) * cellRect.h;
+        }
       } else {
-        kbScale = 1.10f - 0.10f * p;
-        kbPanX = (0.018f * (1.0f - p)) * cellRect.w;
-        kbPanY = (-0.010f + 0.020f * p) * cellRect.h;
+        if (cell.kbVariant == 0) {
+          kbScale = 1.0f + 0.08f * p;
+          kbPanX = -0.012f * p * cellRect.w;
+          kbPanY = -0.008f * p * cellRect.h;
+        } else {
+          kbScale = 1.08f - 0.08f * p;
+          kbPanX = (0.012f * (1.0f - p)) * cellRect.w;
+          kbPanY = (-0.008f + 0.016f * p) * cellRect.h;
+        }
       }
     }
 

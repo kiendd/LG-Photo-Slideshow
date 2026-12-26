@@ -35,7 +35,7 @@ change: smart-layout-fill-and-live-settings
   - Files: modify `tv-native/src/models.hpp`, modify `tv-native/src/models.cpp`, modify `tv-native/src/settings_panel.cpp`, modify `tv-native/tests/core_tests.cpp`
   - Steps: cập nhật và bổ sung unit test trong `core_tests.cpp` → build host thấy fail → cài đặt trong `models.{hpp,cpp}` và `settings_panel.cpp` → build host & `ctest` xanh → commit
 
-- [ ] 3.2 Sửa Ken Burns an toàn khi `Fill`, thêm `applyLiveSettings`/`currentNeedsBlur`, thanh tiến trình `6px` rõ cả ở *Siêu mượt* và nút *Chế độ* trên Quick Bar Native TV — verify: `cmake --build tv-native/build-host && ctest --test-dir tv-native/build-host --output-on-failure && npm run build:native`
+- [x] 3.2 Sửa Ken Burns an toàn khi `Fill`, thêm `applyLiveSettings`/`currentNeedsBlur`, thanh tiến trình `6px` rõ cả ở *Siêu mượt* và nút *Chế độ* trên Quick Bar Native TV — verify: `cmake --build tv-native/build-host && ctest --test-dir tv-native/build-host --output-on-failure && npm run build:native`
   - Requirements: REQ-TV-SLIDESHOW-034, REQ-TV-SLIDESHOW-035, REQ-TV-SLIDESHOW-036, REQ-TV-SLIDESHOW-037
   - Files: modify `tv-native/src/gl_renderer.hpp`, modify `tv-native/src/gl_renderer.cpp`, modify `tv-native/src/text_renderer.cpp`, modify `tv-native/src/main.cpp`
   - Steps: cập nhật `gl_renderer`, `text_renderer`, `main.cpp` (giữ 12 nút Quick Bar bằng cách thay ô *Ken Burns* thành *Chế độ: ...*, giữ công tắc *Ken Burns* ở Cài đặt thẻ 1) → chạy `ctest` và cross-compile ARMv7 `npm run build:native` xanh → commit
