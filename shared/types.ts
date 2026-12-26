@@ -2,6 +2,10 @@ export type LayoutMode = 'smart-auto' | 'single' | 'pair' | 'trio' | 'grid4' | '
 
 export type FitMode = 'fit-blur' | 'fit-black' | 'fill';
 
+export type DisplayPreset = 'slideshow' | 'digital-frame' | 'party';
+
+export type ActiveDisplayPreset = DisplayPreset | 'custom';
+
 export type GapSize = 'none' | 'thin' | 'medium';
 
 export type TransitionType =
@@ -90,6 +94,7 @@ export interface Settings {
   kenBurns: boolean;
   performanceMode: PerformanceMode;
   livePhotoEnabled: boolean;
+  showProgressBar: boolean;
   music: MusicSettings;
   overlay: OverlaySettings;
   maxResolution: MaxResolution;

@@ -1,4 +1,6 @@
 import type {
+  ActiveDisplayPreset,
+  DisplayPreset,
   FitMode,
   GapSize,
   LayoutMode,
@@ -74,13 +76,14 @@ export const DEFAULT_SETTINGS: Settings = {
   slideDurationMaxSec: 30,
   sortOrder: 'random',
   layoutMode: 'smart-auto',
-  fitMode: 'fit-blur',
+  fitMode: 'fill',
   gapSize: 'thin',
   transitionType: 'random',
   transitionDurationSec: 0.9,
   kenBurns: true,
   performanceMode: 'balanced',
   livePhotoEnabled: true,
+  showProgressBar: true,
   music: {
     enabled: true,
     volume: 40,
@@ -94,6 +97,145 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   maxResolution: 1920
 };
+
+export type DisplayPresetSpec = Pick<
+  Settings,
+  | 'slideDurationMode'
+  | 'slideDurationSec'
+  | 'slideDurationMinSec'
+  | 'slideDurationMaxSec'
+  | 'layoutMode'
+  | 'fitMode'
+  | 'transitionType'
+  | 'transitionDurationSec'
+  | 'kenBurns'
+  | 'livePhotoEnabled'
+  | 'showProgressBar'
+  | 'overlay'
+>;
+
+export const DISPLAY_PRESET_ORDER: readonly DisplayPreset[] = [
+  'slideshow',
+  'digital-frame',
+  'party'
+];
+
+export const DISPLAY_PRESETS: Record<DisplayPreset, DisplayPresetSpec> = {
+  slideshow: {
+    slideDurationMode: 'random',
+    slideDurationSec: 10,
+    slideDurationMinSec: 10,
+    slideDurationMaxSec: 30,
+    layoutMode: 'smart-auto',
+    fitMode: 'fill',
+    transitionType: 'random',
+    transitionDurationSec: 0.9,
+    kenBurns: true,
+    livePhotoEnabled: true,
+    showProgressBar: true,
+    overlay: {
+      showClock: true,
+      showDate: true,
+      showAlbum: true,
+      showLocation: true
+    }
+  },
+  'digital-frame': {
+    slideDurationMode: 'fixed',
+    slideDurationSec: 60,
+    slideDurationMinSec: 10,
+    slideDurationMaxSec: 30,
+    layoutMode: 'single',
+    fitMode: 'fill',
+    transitionType: 'fade',
+    transitionDurationSec: 1.5,
+    kenBurns: false,
+    livePhotoEnabled: false,
+    showProgressBar: false,
+    overlay: {
+      showClock: true,
+      showDate: false,
+      showAlbum: false,
+      showLocation: false
+    }
+  },
+  party: {
+    slideDurationMode: 'fixed',
+    slideDurationSec: 8,
+    slideDurationMinSec: 10,
+    slideDurationMaxSec: 30,
+    layoutMode: 'smart-auto',
+    fitMode: 'fill',
+    transitionType: 'random',
+    transitionDurationSec: 0.7,
+    kenBurns: true,
+    livePhotoEnabled: true,
+    showProgressBar: true,
+    overlay: {
+      showClock: false,
+      showDate: false,
+      showAlbum: false,
+      showLocation: false
+    }
+  }
+};
+
+export function getDisplayPresetPatch(preset: DisplayPreset): Partial<Settings> {
+  const spec = DISPLAY_PRESETS[preset];
+  const patch: Partial<Settings> = {
+    slideDurationMode: spec.slideDurationMode,
+    layoutMode: spec.layoutMode,
+    fitMode: spec.fitMode,
+    transitionType: spec.transitionType,
+    transitionDurationSec: spec.transitionDurationSec,
+    kenBurns: spec.kenBurns,
+    livePhotoEnabled: spec.livePhotoEnabled,
+    showProgressBar: spec.showProgressBar,
+    overlay: { ...spec.overlay }
+  };
+  if (spec.slideDurationMode === 'random') {
+    patch.slideDurationMinSec = spec.slideDurationMinSec;
+    patch.slideDurationMaxSec = spec.slideDurationMaxSec;
+  } else {
+    patch.slideDurationSec = spec.slideDurationSec;
+  }
+  return patch;
+}
+
+export function applyDisplayPreset(base: Settings, preset: DisplayPreset): Settings {
+  return normalizeSettings(getDisplayPresetPatch(preset), base);
+}
+
+export function detectDisplayPreset(settings: Settings): ActiveDisplayPreset {
+  for (let i = 0; i < DISPLAY_PRESET_ORDER.length; i++) {
+    const key = DISPLAY_PRESET_ORDER[i];
+    const spec = DISPLAY_PRESETS[key];
+    const durationMatch =
+      spec.slideDurationMode === 'random'
+        ? settings.slideDurationMode === 'random' &&
+          settings.slideDurationMinSec === spec.slideDurationMinSec &&
+          settings.slideDurationMaxSec === spec.slideDurationMaxSec
+        : settings.slideDurationMode === 'fixed' &&
+          settings.slideDurationSec === spec.slideDurationSec;
+    if (
+      durationMatch &&
+      settings.layoutMode === spec.layoutMode &&
+      settings.fitMode === spec.fitMode &&
+      settings.transitionType === spec.transitionType &&
+      Math.abs(settings.transitionDurationSec - spec.transitionDurationSec) < 0.05 &&
+      settings.kenBurns === spec.kenBurns &&
+      settings.livePhotoEnabled === spec.livePhotoEnabled &&
+      settings.showProgressBar === spec.showProgressBar &&
+      settings.overlay.showClock === spec.overlay.showClock &&
+      settings.overlay.showDate === spec.overlay.showDate &&
+      settings.overlay.showAlbum === spec.overlay.showAlbum &&
+      settings.overlay.showLocation === spec.overlay.showLocation
+    ) {
+      return key;
+    }
+  }
+  return 'custom';
+}
 
 function cloneSettings(source: Settings): Settings {
   return {
@@ -273,6 +415,8 @@ export function normalizeSettings(input: unknown, base: Settings = DEFAULT_SETTI
     performanceMode,
     livePhotoEnabled:
       typeof raw.livePhotoEnabled === 'boolean' ? raw.livePhotoEnabled : fallback.livePhotoEnabled,
+    showProgressBar:
+      typeof raw.showProgressBar === 'boolean' ? raw.showProgressBar : fallback.showProgressBar,
     music: normalizeMusic(raw.music, fallback.music),
     overlay: normalizeOverlay(raw.overlay, fallback.overlay),
     maxResolution

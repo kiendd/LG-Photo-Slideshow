@@ -6,7 +6,7 @@ change: smart-layout-fill-and-live-settings
 
 ## 1. Shared schema, di trú cấu hình và cân bằng Smart Auto
 
-- [ ] 1.1 Cập nhật lược đồ cấu hình dùng chung, preset 1 chạm và di trú một lần `fit-blur` → `fill` — verify: `npx vitest run tests/shared/settings-schema.test.ts tests/server/api-sync.test.ts`
+- [x] 1.1 Cập nhật lược đồ cấu hình dùng chung, preset 1 chạm và di trú một lần `fit-blur` → `fill` — verify: `npx vitest run tests/shared/settings-schema.test.ts tests/server/api-sync.test.ts`
   - Requirements: REQ-SETTINGS-SYNC-009, REQ-SETTINGS-SYNC-010, REQ-TV-SLIDESHOW-037
   - Files: modify `shared/types.ts`, modify `shared/settings-schema.ts`, modify `server/src/settings-store.ts`, modify `tests/shared/settings-schema.test.ts`, modify `tests/server/api-sync.test.ts`
   - Steps: viết/cập nhật test kiểm tra mặc định `fill`, `showProgressBar: true`, `applyDisplayPreset`, `detectDisplayPreset` và di trú `schemaVersion: 2` (kèm giữ nguyên khi user đổi ngược lại `fit-blur`) → chạy thấy fail → cài đặt trong `shared/types.ts`, `shared/settings-schema.ts`, `server/src/settings-store.ts` → chạy xanh → commit

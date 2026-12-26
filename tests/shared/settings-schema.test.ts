@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   ANIMATED_TRANSITION_TYPES,
   DEFAULT_SETTINGS,
+  DISPLAY_PRESETS,
+  applyDisplayPreset,
+  detectDisplayPreset,
   normalizeSettings,
   resolveSlideDurationSec
 } from '../../shared/settings-schema.js';
@@ -208,5 +211,96 @@ describe('settings schema', () => {
     const b = normalizeSettings(undefined);
     a.music.volume = 99;
     expect(b.music.volume).toBe(40);
+  });
+
+  it('defaults fitMode to fill and showProgressBar to true with legacy fallback', () => {
+    expect(DEFAULT_SETTINGS.fitMode).toBe('fill');
+    expect(DEFAULT_SETTINGS.showProgressBar).toBe(true);
+    expect(normalizeSettings({ showProgressBar: false }).showProgressBar).toBe(false);
+    const legacy = normalizeSettings({ slideDurationSec: 20, fitMode: 'fit-blur' });
+    expect(legacy.showProgressBar).toBe(true);
+    expect(legacy.fitMode).toBe('fit-blur');
+  });
+
+  it('applies 3 display presets without overwriting folders/sort/resolution/music and detects custom edits', () => {
+    expect(Object.keys(DISPLAY_PRESETS).sort()).toEqual(['digital-frame', 'party', 'slideshow']);
+
+    const base = normalizeSettings({
+      folders: ['DaLat', 'HaNoi'],
+      includeSubfolders: false,
+      sortOrder: 'date-desc',
+      maxResolution: 3840,
+      gapSize: 'medium',
+      performanceMode: 'ultra-smooth',
+      music: { enabled: false, volume: 75, order: 'name-asc' }
+    });
+
+    const frame = applyDisplayPreset(base, 'digital-frame');
+    expect(frame.slideDurationMode).toBe('fixed');
+    expect(frame.slideDurationSec).toBe(60);
+    expect(frame.layoutMode).toBe('single');
+    expect(frame.fitMode).toBe('fill');
+    expect(frame.transitionType).toBe('fade');
+    expect(frame.transitionDurationSec).toBe(1.5);
+    expect(frame.kenBurns).toBe(false);
+    expect(frame.livePhotoEnabled).toBe(false);
+    expect(frame.showProgressBar).toBe(false);
+    expect(frame.overlay).toEqual({
+      showClock: true,
+      showDate: false,
+      showAlbum: false,
+      showLocation: false
+    });
+    // Preserved user-specific fields
+    expect(frame.folders).toEqual(['DaLat', 'HaNoi']);
+    expect(frame.includeSubfolders).toBe(false);
+    expect(frame.sortOrder).toBe('date-desc');
+    expect(frame.maxResolution).toBe(3840);
+    expect(frame.gapSize).toBe('medium');
+    expect(frame.performanceMode).toBe('ultra-smooth');
+    expect(frame.music).toEqual({ enabled: false, volume: 75, order: 'name-asc' });
+    expect(detectDisplayPreset(frame)).toBe('digital-frame');
+
+    // Manual tweak turns detected preset into 'custom'
+    expect(detectDisplayPreset({ ...frame, slideDurationSec: 45 })).toBe('custom');
+    expect(detectDisplayPreset({ ...frame, overlay: { ...frame.overlay, showDate: true } })).toBe('custom');
+
+    const party = applyDisplayPreset(frame, 'party');
+    expect(party.slideDurationMode).toBe('fixed');
+    expect(party.slideDurationSec).toBe(8);
+    expect(party.layoutMode).toBe('smart-auto');
+    expect(party.transitionType).toBe('random');
+    expect(party.transitionDurationSec).toBe(0.7);
+    expect(party.kenBurns).toBe(true);
+    expect(party.livePhotoEnabled).toBe(true);
+    expect(party.showProgressBar).toBe(true);
+    expect(party.overlay).toEqual({
+      showClock: false,
+      showDate: false,
+      showAlbum: false,
+      showLocation: false
+    });
+    expect(party.music).toEqual({ enabled: false, volume: 75, order: 'name-asc' });
+    expect(detectDisplayPreset(party)).toBe('party');
+
+    const slideshow = applyDisplayPreset(party, 'slideshow');
+    expect(slideshow.slideDurationMode).toBe('random');
+    expect(slideshow.slideDurationMinSec).toBe(10);
+    expect(slideshow.slideDurationMaxSec).toBe(30);
+    expect(slideshow.layoutMode).toBe('smart-auto');
+    expect(slideshow.fitMode).toBe('fill');
+    expect(slideshow.transitionType).toBe('random');
+    expect(slideshow.transitionDurationSec).toBe(0.9);
+    expect(slideshow.kenBurns).toBe(true);
+    expect(slideshow.livePhotoEnabled).toBe(true);
+    expect(slideshow.showProgressBar).toBe(true);
+    expect(slideshow.overlay).toEqual({
+      showClock: true,
+      showDate: true,
+      showAlbum: true,
+      showLocation: true
+    });
+    expect(detectDisplayPreset(slideshow)).toBe('slideshow');
+    expect(detectDisplayPreset(DEFAULT_SETTINGS)).toBe('slideshow');
   });
 });

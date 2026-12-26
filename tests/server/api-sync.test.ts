@@ -76,6 +76,38 @@ describe('settings store and sse', () => {
     }
   });
 
+  it('migrates legacy fit-blur settings to fill exactly once and preserves later fit-blur choices', async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), 'lg-settings-mig-'));
+    try {
+      await writeFile(
+        join(dataDir, 'settings.json'),
+        JSON.stringify({
+          folders: ['Trip'],
+          slideDurationSec: 18,
+          fitMode: 'fit-blur'
+        }),
+        'utf8'
+      );
+
+      const store1 = new SettingsStore(dataDir);
+      const migrated = await store1.load();
+      expect(migrated.fitMode).toBe('fill');
+      expect(migrated.showProgressBar).toBe(true);
+      expect(migrated.folders).toEqual(['Trip']);
+      expect(migrated.slideDurationSec).toBe(18);
+
+      // User explicitly switches back to fit-blur after migration
+      await store1.update({ fitMode: 'fit-blur' });
+
+      const store2 = new SettingsStore(dataDir);
+      const reloaded = await store2.load();
+      expect(reloaded.fitMode).toBe('fit-blur');
+      expect(reloaded.folders).toEqual(['Trip']);
+    } finally {
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+
   it('broadcasts settings, library, and source status events to connected SSE clients', () => {
     const hub = new SseHub(60000);
     const client1 = createMockSseResponse();
