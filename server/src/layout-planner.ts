@@ -226,14 +226,10 @@ function planSmartAutoGroup(
     frames.push(makeFrame('pair', pair, maxRes));
   }
 
-  // 5. Remaining landscapes -> grid4 when >= 4, pair when >= 2, otherwise single
+  // 5. Remaining landscapes -> grid4 when >= 4, otherwise single
   while (landscapes.length >= 4) {
     const quad = landscapes.splice(0, 4);
     frames.push(makeFrame('grid4', quad, maxRes));
-  }
-  while (landscapes.length >= 2) {
-    const pair = landscapes.splice(0, 2);
-    frames.push(makeFrame('pair', pair, maxRes));
   }
   for (const l of landscapes) {
     frames.push(makeFrame('single', [l], maxRes));

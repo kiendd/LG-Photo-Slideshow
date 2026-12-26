@@ -168,7 +168,7 @@ describe('server layout planner', () => {
         makePhoto(`ml${i}`, 1600, 1067, { mtimeMs: 1000 + i * 1000 })
       ),
       ...Array.from({ length: 6 }, (_, i) =>
-        makePhoto(`mp${i}`, 1067, 1600, { mtimeMs: 1500 + i * 1000 })
+        makePhoto(`mp${i}`, 1200, 1600, { mtimeMs: 1500 + i * 1000 })
       )
     ];
     const mixedFrames = planSlideFrames(mixed, {
