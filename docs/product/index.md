@@ -9,9 +9,9 @@ Sinh lúc: 2026-12-26
 | ID | Tiêu đề | Loại | Trạng thái | Yêu cầu | Đường dẫn |
 |---|---|---|---|---|---|
 | `product` | LG Slideshow | product | draft | 0 | `docs/product/PRD.md` |
-| `product.media-server` | Media Server | domain | draft | 0 | `docs/product/media-server/PRD.md` |
+| `product.media-server` | Media Server | domain | draft | 1 | `docs/product/media-server/PRD.md` |
 | `product.settings-sync` | Settings & Sync | domain | draft | 1 | `docs/product/settings-sync/PRD.md` |
-| `product.tv-slideshow` | TV Slideshow | domain | draft | 5 | `docs/product/tv-slideshow/PRD.md` |
+| `product.tv-slideshow` | TV Slideshow | domain | draft | 7 | `docs/product/tv-slideshow/PRD.md` |
 
 ## Thay đổi đang chạy
 
@@ -20,7 +20,6 @@ Sinh lúc: 2026-12-26
 | `compact-split-overlay` | Tách riêng đồng hồ và dòng thông tin ảnh sát hai góc dưới màn hình TV | implemented | 1/1 | tv-slideshow |
 | `fix-settings-header-dpad-focus` | Fix settings header dpad focus | implemented | 1/1 | tv-slideshow |
 | `initial-slideshow-system` | Hệ thống trình chiếu ảnh LG webOS qua Raspberry Pi 2 | implemented | 15/15 | media-server, tv-slideshow, settings-sync |
-| `instant-background-preload` | Tải nền đón đầu đa tầng cho Media Server và ứng dụng TV giúp chuyển cảnh tức thì | implemented | 4/4 | media-server, tv-slideshow |
 | `live-photo-transitions-music` | Hỗ trợ ảnh động Apple Live Photo, mở rộng hiệu ứng chuyển cảnh và nhạc nền MP3 | implemented | 8/8 | media-server, tv-slideshow, settings-sync |
 | `native-tv-settings-panel` | Bảng Cài đặt đầy đủ 4 thẻ ngay trên ứng dụng TV LG Native | implemented | 2/2 | tv-slideshow, settings-sync |
 | `native-webos-tv-app` | Viết lại ứng dụng TV LG webOS dạng Native tăng độ mượt 60fps | implemented | 4/4 | tv-slideshow, media-server |
@@ -41,4 +40,5 @@ Sinh lúc: 2026-12-26
 |---|---|---|
 | `fix-hide-root-placeholder-album` | 2026-12-26 | `docs/changes/archive/2026-12-26-fix-hide-root-placeholder-album` |
 | `fix-native-pending-frame-livelock` | 2026-12-26 | `docs/changes/archive/2026-12-26-fix-native-pending-frame-livelock` |
+| `instant-background-preload` | 2026-12-26 | `docs/changes/archive/2026-12-26-instant-background-preload` |
 | `tv-lifecycle-back-config-reset` | 2026-12-26 | `docs/changes/archive/2026-12-26-tv-lifecycle-back-config-reset` |

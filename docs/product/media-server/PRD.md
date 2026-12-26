@@ -5,7 +5,8 @@ type: domain
 domain: media-server
 parent: product
 status: draft
-updated: 2026-12-24
+updated: 2026-12-26
+source_changes: [2026-12-26-instant-background-preload]
 ---
 
 # Media Server
@@ -29,6 +30,18 @@ TV LG chưa root không thể đọc trực tiếp USB vật lý, đồng thời
 
 ## Requirements
 
+### REQ-MEDIA-SERVER-023: Làm nóng bộ đệm ưu tiên đúng thứ tự khung sắp chiếu của các thiết bị đang hoạt động
+**Status**: active
+**Statement**: Hệ thống PHẢI ưu tiên làm nóng bộ đệm đĩa cho ít nhất `10` khung sắp chiếu kế tiếp theo đúng danh sách khung và đúng kích thước ô thực tế của từng thiết bị TV đang hoạt động (trước khi quét phần còn lại của thư viện), đồng thời vẫn giữ giới hạn xử lý tài nguyên an toàn cho Raspberry Pi 2 và luôn nhường ưu tiên tức thời cho yêu cầu tải khung trực tiếp từ TV.
+
+#### Scenario: Thiết bị TV đang xem danh sách khung ở chế độ Smart Auto
+- **WHEN** một thiết bị TV hoặc Simulator đang kết nối với cấu hình bố cục riêng (ví dụ *Smart Auto* có các ô ghép 2–3 ảnh)
+- **THEN** Media Server ưu tiên làm nóng trước tối thiểu `10` khung sắp chiếu kế tiếp của đúng thiết bị đó ở đúng độ phân giải ô (kèm nền mờ nếu thiết bị bật *Fit nền mờ*) thay vì chỉ làm nóng hồ sơ mặc định
+
+#### Scenario: Có yêu cầu tải tức thời khi đang làm nóng nền
+- **WHEN** người dùng bấm chuyển khung trên TV đúng lúc bộ đệm đang làm nóng nền
+- **THEN** yêu cầu tải khung trực tiếp được xử lý trước tác vụ làm nóng nền mà không gây treo hay vượt giới hạn tài nguyên của máy chủ
+
 ## Behavior Details
 
 Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-system` và sẽ được hợp nhất khi đóng thay đổi.
@@ -49,6 +62,7 @@ Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-s
 
 | Requirement | Code | Tests |
 |---|---|---|
+| REQ-MEDIA-SERVER-023 | server/src/prewarmer.ts, server/src/app.ts | tests/server/cache-resizer.test.ts |
 
 ## Open Questions
 
@@ -59,3 +73,4 @@ Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-s
 | Date | Change | Summary |
 |---|---|---|
 | 2026-12-24 | initial-slideshow-system | Khởi tạo khung PRD domain Media Server (draft) |
+| 2026-12-26 | instant-background-preload | Làm nóng bộ đệm ưu tiên đúng thứ tự khung sắp chiếu và cỡ ô của các thiết bị đang hoạt động (REQ-MEDIA-SERVER-023) |

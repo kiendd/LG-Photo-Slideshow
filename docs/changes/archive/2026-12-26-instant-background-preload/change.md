@@ -1,9 +1,10 @@
 ---
 id: instant-background-preload
 title: Tải nền đón đầu đa tầng cho Media Server và ứng dụng TV giúp chuyển cảnh tức thì
-status: implemented
+status: archived
 classification: architectural
 created: 2026-12-26
+archived: 2026-12-26
 domains: [media-server, tv-slideshow]
 ---
 
@@ -81,10 +82,27 @@ Không có.
 
 ### Shipped
 
+Cơ chế tải nền đón đầu đa tầng trên Pi Media Server (`15` khung sắp chiếu đúng cỡ ô từng thiết bị), TV gốc / Simulator (dự báo đổi ô + tải trước `3` khung + LRU `5` khung + tải song song giới hạn `2` ô), và TV Web (prefetch `2–3` khung không tăng tầng DOM).
+
 ### Requirements merged
+
+- `REQ-MEDIA-SERVER-023` → `product.media-server`
+- `REQ-TV-SLIDESHOW-055` → `product.tv-slideshow`
+- `REQ-TV-SLIDESHOW-056` → `product.tv-slideshow`
 
 ### Deviations from plan
 
+Không có.
+
 ### Commits
 
+- `4d35214`
+- `ae29f55`
+- `b02b047`
+- `90e4ea2`
+- `07f8237`
+- `52a56cc`
+
 ### Follow-ups
+
+- Cập nhật Pi và cài lại IPK mới để tận hưởng chuyển cảnh tức thì (owner: user).

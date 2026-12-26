@@ -23,9 +23,16 @@
       "parent": "product",
       "status": "draft",
       "title": "Media Server",
-      "updated": "2026-12-24",
+      "updated": "2026-12-26",
       "implements": [],
-      "requirements": []
+      "requirements": [
+        {
+          "id": "REQ-MEDIA-SERVER-023",
+          "title": "Làm nóng bộ đệm ưu tiên đúng thứ tự khung sắp chiếu của các thiết bị đang hoạt động",
+          "status": "active",
+          "scenarios": 2
+        }
+      ]
     },
     {
       "id": "product.settings-sync",
@@ -86,6 +93,18 @@
           "title": "Ẩn tên album giữ chỗ Root đối với ảnh không nằm trong thư mục con",
           "status": "active",
           "scenarios": 1
+        },
+        {
+          "id": "REQ-TV-SLIDESHOW-055",
+          "title": "Tải nền 2–3 khung kế tiếp, dự báo đổi từng ô và bộ đệm lùi trên TV gốc",
+          "status": "active",
+          "scenarios": 2
+        },
+        {
+          "id": "REQ-TV-SLIDESHOW-056",
+          "title": "Tải nền nhẹ 2–3 khung sắp tới trên TV Web mà không vượt quá giới hạn DOM",
+          "status": "active",
+          "scenarios": 1
         }
       ]
     }
@@ -122,17 +141,6 @@
           "media-server",
           "tv-slideshow",
           "settings-sync"
-        ]
-      },
-      {
-        "slug": "instant-background-preload",
-        "title": "Tải nền đón đầu đa tầng cho Media Server và ứng dụng TV giúp chuyển cảnh tức thì",
-        "status": "implemented",
-        "tasks_total": 4,
-        "tasks_done": 4,
-        "domains": [
-          "media-server",
-          "tv-slideshow"
         ]
       },
       {
@@ -294,6 +302,11 @@
         "slug": "fix-native-pending-frame-livelock",
         "archived": "2026-12-26",
         "path": "docs/changes/archive/2026-12-26-fix-native-pending-frame-livelock"
+      },
+      {
+        "slug": "instant-background-preload",
+        "archived": "2026-12-26",
+        "path": "docs/changes/archive/2026-12-26-instant-background-preload"
       },
       {
         "slug": "tv-lifecycle-back-config-reset",

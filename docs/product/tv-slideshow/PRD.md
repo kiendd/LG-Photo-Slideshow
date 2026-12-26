@@ -6,7 +6,7 @@ domain: tv-slideshow
 parent: product
 status: draft
 updated: 2026-12-26
-source_changes: [2026-12-26-fix-native-pending-frame-livelock, 2026-12-26-tv-lifecycle-back-config-reset, 2026-12-26-fix-hide-root-placeholder-album]
+source_changes: [2026-12-26-fix-native-pending-frame-livelock, 2026-12-26-tv-lifecycle-back-config-reset, 2026-12-26-fix-hide-root-placeholder-album, 2026-12-26-instant-background-preload]
 ---
 
 # TV Slideshow
@@ -82,6 +82,26 @@ TV Slideshow là ứng dụng trình chiếu ảnh chạy trên TV LG UN7350PTD 
 - **WHEN** người dùng bật tuỳ chọn *Hiện tên album* và ảnh đang chiếu nằm trực tiếp ở gốc USB hoặc trực tiếp trong `photo/` (hoặc nhận dữ liệu cũ có nhãn `Root`)
 - **THEN** lớp phủ thông tin trên TV (cả bản gốc lẫn bản Web) bỏ qua nhãn giữ chỗ `Root` và chỉ hiển thị tên album thật khi ảnh nằm trong thư mục con
 
+### REQ-TV-SLIDESHOW-055: Tải nền 2–3 khung kế tiếp, dự báo đổi từng ô và bộ đệm lùi trên TV gốc
+**Status**: active
+**Statement**: Ứng dụng TV gốc (và Simulator macOS) PHẢI tải và giải mã nền trước `2–3` khung sắp chiếu kế tiếp ở mức ưu tiên thấp (kèm dự báo tải trước ô ảnh kế tiếp khi bật chế độ đổi từng ô khung ghép) và giữ bộ đệm nhớ tạm có giới hạn cứng an toàn cho cả khung sắp tới lẫn `1–2` khung vừa xem, bảo đảm chuyển cảnh tự động hoặc bấm `Phải`/`Trái` diễn ra gần như tức thì mà không làm tăng bộ nhớ không kiểm soát.
+
+#### Scenario: Chuyển cảnh tự động hoặc bấm Phải/Trái trên slideshow đang chạy
+- **WHEN** slideshow chạy liên tục ở chế độ đổi cả khung hoặc đổi từng ô và người dùng chờ tự chuyển cảnh hoặc bấm `Phải` rồi `Trái` để quay lại
+- **THEN** khung/ô kế tiếp và `1–2` khung vừa xem đã sẵn sàng trong bộ đệm nên chuyển cảnh bắt đầu ngay lập tức không hiện nhãn chờ tải
+
+#### Scenario: Chạy kéo dài qua nhiều chục khung trên TV LG webOS 5.0
+- **WHEN** slideshow trình chiếu liên tục qua hàng chục khung ghép nhiều ảnh
+- **THEN** bộ đệm giải mã luôn bị chặn bởi giới hạn số lượng khung an toàn và giải phóng đúng các khung cũ nhất, không gây tràn bộ nhớ hay giật khung hình
+
+### REQ-TV-SLIDESHOW-056: Tải nền nhẹ 2–3 khung sắp tới trên TV Web mà không vượt quá giới hạn DOM
+**Status**: active
+**Statement**: Ứng dụng TV Web dự phòng PHẢI kích hoạt tải nền mức ưu tiên thấp cho `2–3` khung sắp chiếu kế tiếp (bao gồm ô ảnh kế tiếp khi bật đổi từng ô) để làm nóng bộ đệm trình duyệt và bộ đệm đĩa trên Media Server, trong khi vẫn giữ tối đa `2` tầng khung giải mã trong cây hiển thị để bảo đảm độ ổn định bộ nhớ trên Chromium 68.
+
+#### Scenario: Xem slideshow trên trình duyệt web TV hoặc gói Web TV
+- **WHEN** một khung ảnh hoàn tất hiển thị trên ứng dụng TV Web
+- **THEN** hệ thống âm thầm tải nền `2–3` khung sắp tới ở mức ưu tiên thấp mà không tạo thêm quá `2` tầng khung giải mã đồng thời trong cây hiển thị
+
 ## Behavior Details
 
 Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-system` và sẽ được hợp nhất khi đóng thay đổi.
@@ -107,6 +127,8 @@ Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-s
 | REQ-TV-SLIDESHOW-052 | tv-native/src/models.hpp, tv-native/src/models.cpp, tv-native/src/main.cpp, tv-app/src/remote.ts, tv-app/src/main.ts | tv-native/tests/core_tests.cpp, tests/tv/remote-overlay.test.ts |
 | REQ-TV-SLIDESHOW-053 | tv-native/src/config_store.hpp, tv-native/src/config_store.cpp, tv-native/src/main.cpp | tv-native/tests/core_tests.cpp |
 | REQ-TV-SLIDESHOW-054 | server/src/scanner.ts, tv-app/src/overlay.ts, tv-native/src/models.cpp | tests/server/scanner.test.ts, tests/tv/remote-overlay.test.ts, tv-native/tests/core_tests.cpp |
+| REQ-TV-SLIDESHOW-055 | tv-native/src/models.hpp, tv-native/src/models.cpp, tv-native/src/image_loader.hpp, tv-native/src/image_loader.cpp, tv-native/src/main.cpp | tv-native/tests/core_tests.cpp |
+| REQ-TV-SLIDESHOW-056 | tv-app/src/collage.ts, tv-app/src/transitions.ts, tv-app/src/main.ts | tests/tv/collage-playlist.test.ts |
 
 ## Open Questions
 
@@ -120,3 +142,4 @@ Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-s
 | 2026-12-26 | fix-native-pending-frame-livelock | Ngăn vòng lặp bộ đếm thời gian khi chờ tải khung và tự phục hồi khi tải/giải mã lỗi trên ứng dụng TV gốc (REQ-TV-SLIDESHOW-050) |
 | 2026-12-26 | tv-lifecycle-back-config-reset | Tắt nhạc nền tức thì khi ẩn/thoát app, bắt phím Back webOS và lưu bền vững cấu hình trên sandbox TV (REQ-TV-SLIDESHOW-051..053) |
 | 2026-12-26 | fix-hide-root-placeholder-album | Bỏ gán và ẩn tên album giữ chỗ Root trên Media Server và lớp phủ TV (REQ-TV-SLIDESHOW-054) |
+| 2026-12-26 | instant-background-preload | Tải nền đón đầu đa tầng trên TV gốc (LRU 5 khung) và TV Web (prefetch không tăng DOM) (REQ-TV-SLIDESHOW-055..056) |
