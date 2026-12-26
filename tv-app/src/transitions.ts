@@ -6,6 +6,7 @@ import {
 import type {
   ConcreteLayout,
   FitMode,
+  FocalPoint,
   GapSize,
   ImageResolution,
   ImageVariant,
@@ -28,6 +29,7 @@ export interface CellRenderSpec {
   liveVideoSrc?: string;
   alt: string;
   kenBurnsVariant: number;
+  focal?: FocalPoint;
 }
 
 export interface FrameRenderSpec {
@@ -136,7 +138,8 @@ export function buildFrameRenderSpec(
             ? getLivePhotoUrl(photo.id, 960)
             : undefined,
         alt: photo.filename,
-        kenBurnsVariant: kbVariant
+        kenBurnsVariant: kbVariant,
+        focal: photo.focal
       };
     })
   };
@@ -261,6 +264,9 @@ function populateStage(stageEl: HTMLElement, spec: FrameRenderSpec): void {
 
     const fg = document.createElement('img');
     fg.className = 'cell-fg';
+    if (spec.fitMode === 'fill' && cellSpec.focal) {
+      fg.style.objectPosition = `${Math.round(cellSpec.focal.x * 100)}% ${Math.round(cellSpec.focal.y * 100)}%`;
+    }
     if (spec.kenBurns && cellSpec.kenBurnsVariant >= 0) {
       fg.className += ` ken-burns-${cellSpec.kenBurnsVariant}`;
       fg.style.animationDuration = `${spec.kenBurnsDurationSec}s`;
@@ -515,6 +521,9 @@ export class SlideRenderer {
 
     const fg = document.createElement('img');
     fg.className = 'cell-fg';
+    if (options.fitMode === 'fill' && cellSpec.focal) {
+      fg.style.objectPosition = `${Math.round(cellSpec.focal.x * 100)}% ${Math.round(cellSpec.focal.y * 100)}%`;
+    }
     if (options.kenBurns && cellSpec.kenBurnsVariant >= 0) {
       fg.className += ` ken-burns-${cellSpec.kenBurnsVariant}`;
       fg.style.animationDuration = `${options.kenBurnsDurationSec}s`;

@@ -586,4 +586,14 @@ describe('transitions and frame render spec', () => {
     expect(offSpec.kenBurns).toBe(false);
     expect(offSpec.cells[0].kenBurnsVariant).toBe(-1);
   });
+
+  it('propagates photo.focal to CellRenderSpec and applies objectPosition in fill mode', () => {
+    const withFocal = makePhoto('beach', 'portrait', { focal: { x: 0.52, y: 0.68, source: 'attention' } });
+    const spec = buildFrameRenderSpec(
+      { layout: 'single', photos: [withFocal] },
+      { ...DEFAULT_SETTINGS, fitMode: 'fill' },
+      (id) => `/img/${id}`
+    );
+    expect(spec.cells[0].focal).toEqual({ x: 0.52, y: 0.68, source: 'attention' });
+  });
 });

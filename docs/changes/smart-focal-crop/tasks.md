@@ -11,7 +11,7 @@ change: smart-focal-crop
   - Files: modify `shared/types.ts`, create `server/src/focal-analyzer.ts`, modify `server/src/app.ts`, modify `server/src/index.ts`, create `tests/server/focal-analyzer.test.ts`
   - Steps: viết test đỏ cho `computeSaliencyFocalPoint`, cache bền vững & vô hiệu hoá theo `mtimeMs`, không chặn `/api/slides` → chạy thấy fail → cài đặt tối thiểu → chạy xanh → commit
 
-- [ ] 1.2 Áp dụng `objectPosition` theo `photo.focal` ở chế độ *Lấp đầy* trên ứng dụng TV Web — verify: `npx vitest run tests/tv/collage-playlist.test.ts`
+- [x] 1.2 Áp dụng `objectPosition` theo `photo.focal` ở chế độ *Lấp đầy* trên ứng dụng TV Web — verify: `npx vitest run tests/tv/collage-playlist.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-047, REQ-TV-SLIDESHOW-048
   - Files: modify `tv-app/src/transitions.ts`, modify `tests/tv/collage-playlist.test.ts`
   - Steps: viết test đỏ kiểm tra `CellRenderSpec.focal` và gán `objectPosition` khi `fitMode === 'fill'` → chạy thấy fail → cài đặt tối thiểu → chạy xanh → commit
