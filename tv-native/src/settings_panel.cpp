@@ -107,6 +107,8 @@ const std::vector<ModeHubCard>& SettingsPanelState::hubCards() {
 
 const std::vector<TransitionType>& SettingsPanelState::gridTransitions() {
   static const std::vector<TransitionType> kGrid = {
+      TransitionType::Random,
+      TransitionType::RandomGentle,
       TransitionType::Fade,
       TransitionType::FadeBlack,
       TransitionType::Slide,
@@ -121,8 +123,7 @@ const std::vector<TransitionType>& SettingsPanelState::gridTransitions() {
       TransitionType::Flip3D,
       TransitionType::Cube3D,
       TransitionType::BlurDissolve,
-      TransitionType::Cut,
-      TransitionType::Random};
+      TransitionType::Cut};
   return kGrid;
 }
 
@@ -266,19 +267,31 @@ std::vector<SettingsRow> SettingsPanelState::buildRows(
   } else if (activeTab_ == 1) {
     rows.push_back({"layout_mode", "Bố cục ghép ảnh", layoutModeToLabel(s.layoutMode),
                     SettingsRowKind::Stepper, false});
+    rows.push_back({"frame_update_mode", "Kiểu đổi ảnh khung ghép",
+                    frameUpdateModeToLabel(s.frameUpdateMode), SettingsRowKind::Stepper, false});
     rows.push_back({"fit_mode", "Tỷ lệ hiển thị ảnh", fitModeToLabel(s.fitMode),
                     SettingsRowKind::Stepper, false});
     rows.push_back({"gap_size", "Khoảng cách viền ngăn cách", gapSizeToLabel(s.gapSize),
                     SettingsRowKind::Stepper, false});
-    rows.push_back({"transition_type", "Kiểu chuyển cảnh (16 chế độ)",
+    rows.push_back({"transition_type", "Kiểu chuyển cảnh (17 chế độ)",
                     transitionTypeToLabel(s.transitionType), SettingsRowKind::TransitionPicker,
                     false});
-    rows.push_back({"transition_duration", "Thời lượng chuyển cảnh",
-                    formatFloat1(s.transitionDurationSec), SettingsRowKind::Stepper, false});
-    rows.push_back({"ken_burns", "Chuyển động Ken Burns", s.kenBurns ? "Bật" : "Tắt",
-                    SettingsRowKind::Toggle, s.kenBurns});
+    rows.push_back({"transition_duration_mode", "Chế độ tốc độ chuyển cảnh",
+                    transitionDurationModeToLabel(s.transitionDurationMode),
+                    SettingsRowKind::Stepper, false});
+    if (s.transitionDurationMode == TransitionDurationMode::Fixed) {
+      rows.push_back({"transition_duration", "Thời lượng chuyển cảnh",
+                      formatFloat1(s.transitionDurationSec), SettingsRowKind::Stepper, false});
+    }
+    rows.push_back({"ken_burns", "Chuyển động Ken Burns",
+                    kenBurnsModeToLabel(s.kenBurnsMode), SettingsRowKind::Stepper, false});
     rows.push_back({"perf_mode", "Chế độ hiệu năng TV", performanceModeToLabel(s.performanceMode),
                     SettingsRowKind::Stepper, false});
+    if (s.performanceMode == PerformanceMode::UltraSmooth) {
+      rows.push_back({"perf_notice",
+                      "Lưu ý: Siêu mượt khoá chuyển cảnh về Fade nhẹ & tắt Ken Burns. Đổi sang Cân bằng để mở đủ hiệu ứng.",
+                      "", SettingsRowKind::Info, false});
+    }
   } else if (activeTab_ == 2) {
     rows.push_back({"music_enabled", "Nhạc nền tự động (.MP3)",
                     s.music.enabled ? "Bật" : "Tắt", SettingsRowKind::Toggle, s.music.enabled});
@@ -442,6 +455,11 @@ SettingsAction SettingsPanelState::adjustRow(int rowIdx,
     s.layoutMode = kLayouts[stepStringList(kLayouts, kLayoutsCount, s.layoutMode, step)];
     act.settingsChanged = true;
     act.requiresSlidesReload = true;
+  } else if (id == "frame_update_mode") {
+    static const FrameUpdateMode kModes[] = {
+        FrameUpdateMode::WholeFrame, FrameUpdateMode::SingleCell, FrameUpdateMode::Random};
+    s.frameUpdateMode = stepList(kModes, 3, s.frameUpdateMode, step);
+    act.settingsChanged = true;
   } else if (id == "fit_mode") {
     s.fitMode = stepList(kFits, kFitsCount, s.fitMode, step);
     act.settingsChanged = true;
@@ -457,13 +475,22 @@ SettingsAction SettingsPanelState::adjustRow(int rowIdx,
     int n = static_cast<int>(grid.size());
     s.transitionType = grid[static_cast<size_t>(((curIdx + step) % n + n) % n)];
     act.settingsChanged = true;
+  } else if (id == "transition_duration_mode") {
+    s.transitionDurationMode = (s.transitionDurationMode == TransitionDurationMode::Fixed)
+                                   ? TransitionDurationMode::Random
+                                   : TransitionDurationMode::Fixed;
+    act.settingsChanged = true;
   } else if (id == "transition_duration") {
     s.transitionDurationSec =
         kTransDurations[stepFloatNearest(kTransDurations, kTransDurationsCount,
                                          s.transitionDurationSec, step)];
     act.settingsChanged = true;
   } else if (id == "ken_burns") {
-    s.kenBurns = !s.kenBurns;
+    static const KenBurnsMode kKbModes[] = {
+        KenBurnsMode::Off, KenBurnsMode::Random, KenBurnsMode::ZoomIn,
+        KenBurnsMode::ZoomOut, KenBurnsMode::PanHorizontal, KenBurnsMode::PanVertical};
+    s.kenBurnsMode = stepList(kKbModes, 6, s.kenBurnsMode, step);
+    s.kenBurns = (s.kenBurnsMode != KenBurnsMode::Off);
     act.settingsChanged = true;
   } else if (id == "perf_mode") {
     s.performanceMode = (s.performanceMode == PerformanceMode::Balanced)
@@ -613,13 +640,16 @@ SettingsAction SettingsPanelState::handleKey(NavKey key,
   }
 
   if (transitionGridOpen_) {
-    int col = gridFocusIndex_ % 4;
-    int row = gridFocusIndex_ / 4;
+    const int n = static_cast<int>(gridTransitions().size());
     switch (key) {
-      case NavKey::Left: col = (col + 3) % 4; gridFocusIndex_ = row * 4 + col; break;
-      case NavKey::Right: col = (col + 1) % 4; gridFocusIndex_ = row * 4 + col; break;
-      case NavKey::Up: row = (row + 3) % 4; gridFocusIndex_ = row * 4 + col; break;
-      case NavKey::Down: row = (row + 1) % 4; gridFocusIndex_ = row * 4 + col; break;
+      case NavKey::Left: gridFocusIndex_ = (gridFocusIndex_ + n - 1) % n; break;
+      case NavKey::Right: gridFocusIndex_ = (gridFocusIndex_ + 1) % n; break;
+      case NavKey::Up:
+        gridFocusIndex_ = (gridFocusIndex_ >= 4) ? (gridFocusIndex_ - 4) : (n - 1);
+        break;
+      case NavKey::Down:
+        gridFocusIndex_ = (gridFocusIndex_ + 4 < n) ? (gridFocusIndex_ + 4) : (gridFocusIndex_ % 4);
+        break;
       case NavKey::Ok: return selectTransitionGrid(gridFocusIndex_, s);
       case NavKey::Back: transitionGridOpen_ = false; break;
     }

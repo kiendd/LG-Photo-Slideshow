@@ -30,7 +30,7 @@ change: random-effects-options
 
 ## 3. Ứng dụng TV Gốc (`tv-native/`)
 
-- [ ] 3.1 Mở rộng lõi C++ (`models`, `settings_panel`) cho các tuỳ chọn hiệu ứng ngẫu nhiên, `CollageSwapPlanner`, lưới 17 hiệu ứng và cảnh báo Siêu mượt — verify: `cmake --build tv-native/build-mac --target core_tests && ctest --test-dir tv-native/build-mac --output-on-failure`
+- [x] 3.1 Mở rộng lõi C++ (`models`, `settings_panel`) cho các tuỳ chọn hiệu ứng ngẫu nhiên, `CollageSwapPlanner`, lưới 17 hiệu ứng và cảnh báo Siêu mượt — verify: `cmake --build tv-native/build-mac --target core_tests && ctest --test-dir tv-native/build-mac --output-on-failure`
   - Requirements: REQ-TV-SLIDESHOW-043, REQ-TV-SLIDESHOW-044, REQ-TV-SLIDESHOW-045, REQ-TV-SLIDESHOW-046, REQ-SETTINGS-SYNC-013
   - Files: modify `tv-native/src/models.hpp`, modify `tv-native/src/models.cpp`, modify `tv-native/src/settings_panel.hpp`, modify `tv-native/src/settings_panel.cpp`, modify `tv-native/tests/core_tests.cpp`
   - Steps: viết test đỏ trong `core_tests.cpp` cho parse/serialize tương thích ngược, bộ chọn không lặp, `CollageSwapPlanner` và `SettingsPanelState` (lưới 17 ô bắt đầu bằng *Ngẫu nhiên* & *Ngẫu nhiên êm dịu*, các dòng mới, dòng cảnh báo *Siêu mượt*) → chạy thấy fail → cài đặt tối thiểu → chạy xanh → commit

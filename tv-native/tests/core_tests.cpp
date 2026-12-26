@@ -366,9 +366,9 @@ void testTransitionsMusicAndLslp() {
     assert(!lgs::transitionTypeToLabel(s.transitionType).empty());
   }
 
-  // Cycle visits all 16 modes back to start
+  // Cycle visits all 17 modes back to start
   lgs::TransitionType cur = lgs::TransitionType::Random;
-  for (int i = 0; i < 16; ++i) {
+  for (int i = 0; i < 17; ++i) {
     cur = lgs::cycleNextTransition(cur);
   }
   assert(cur == lgs::TransitionType::Random);
@@ -615,7 +615,7 @@ void testFullSettingsFoldersAndPanel() {
   assert(transRow >= 0);
   panel.activateRow(transRow, st, folders);
   assert(panel.transitionGridOpen());
-  auto actGrid = panel.selectTransitionGrid(9, st);  // IrisCircle
+  auto actGrid = panel.selectTransitionGrid(11, st);  // IrisCircle (offset +2 for Random & RandomGentle)
   assert(actGrid.settingsChanged);
   assert(!panel.transitionGridOpen());
   assert(st.transitionType == lgs::TransitionType::IrisCircle);
@@ -734,6 +734,98 @@ void testFullSettingsFoldersAndPanel() {
   assert(panel.headerFocus() == lgs::SettingsHeaderFocus::None);
 }
 
+void testRandomEffectsAndSwapPlanner() {
+  // 17 transition grid cells starting with Random & RandomGentle
+  const auto& grid = lgs::SettingsPanelState::gridTransitions();
+  assert(grid.size() == 17);
+  assert(grid[0] == lgs::TransitionType::Random);
+  assert(grid[1] == lgs::TransitionType::RandomGentle);
+  assert(lgs::gentleTransitions().size() == 5);
+
+  // Backward-compatible parsing of legacy kenBurns boolean + new fields
+  auto legacyOn = lgs::parseSettingsJson(R"({"kenBurns":true,"transitionDurationSec":1.3})");
+  assert(legacyOn.kenBurns == true);
+  assert(legacyOn.kenBurnsMode == lgs::KenBurnsMode::Random);
+  assert(legacyOn.transitionDurationMode == lgs::TransitionDurationMode::Fixed);
+  assert(legacyOn.frameUpdateMode == lgs::FrameUpdateMode::WholeFrame);
+
+  auto legacyOff = lgs::parseSettingsJson(R"({"kenBurns":false})");
+  assert(legacyOff.kenBurns == false);
+  assert(legacyOff.kenBurnsMode == lgs::KenBurnsMode::Off);
+
+  auto explicitFx = lgs::parseSettingsJson(R"({
+    "transitionType": "random-gentle",
+    "transitionDurationMode": "random",
+    "kenBurnsMode": "pan-horizontal",
+    "kenBurns": false,
+    "frameUpdateMode": "single-cell"
+  })");
+  assert(explicitFx.transitionType == lgs::TransitionType::RandomGentle);
+  assert(explicitFx.transitionDurationMode == lgs::TransitionDurationMode::Random);
+  assert(explicitFx.kenBurnsMode == lgs::KenBurnsMode::PanHorizontal);
+  assert(explicitFx.kenBurns == true);
+  assert(explicitFx.frameUpdateMode == lgs::FrameUpdateMode::SingleCell);
+  auto wire = lgs::serializeSettingsPatch(explicitFx);
+  assert(wire.find("\"random-gentle\"") != std::string::npos);
+  assert(wire.find("\"pan-horizontal\"") != std::string::npos);
+  assert(wire.find("\"frameUpdateMode\":\"single-cell\"") != std::string::npos);
+  assert(wire.find("\"transitionDurationMode\":\"random\"") != std::string::npos);
+
+  // frameUpdateMode stays outside preset detection
+  lgs::Settings df;
+  lgs::applyDisplayPreset(df, lgs::DisplayPreset::DigitalFrame);
+  df.frameUpdateMode = lgs::FrameUpdateMode::SingleCell;
+  assert(lgs::detectDisplayPreset(df) == lgs::DisplayPreset::DigitalFrame);
+
+  // Non-repeating resolvers
+  auto gPick = lgs::resolveTransitionType(
+      lgs::TransitionType::RandomGentle, lgs::TransitionType::Fade, true, [] { return 0.0; });
+  assert(gPick != lgs::TransitionType::Fade);
+  auto durLow = lgs::resolveTransitionDurationSec(explicitFx, [] { return 0.0; });
+  auto durHi = lgs::resolveTransitionDurationSec(explicitFx, [] { return 0.999; });
+  assert(approx(durLow, 0.7f, 0.01f));
+  assert(approx(durHi, 1.5f, 0.01f));
+  assert(lgs::resolveKenBurnsVariant(lgs::KenBurnsMode::Off, 2) == -1);
+  assert(lgs::resolveKenBurnsVariant(lgs::KenBurnsMode::PanHorizontal, 2, [] { return 0.0; }) == 3);
+  assert(lgs::resolveKenBurnsVariant(lgs::KenBurnsMode::Random, 0, [] { return 0.0; }) != 0);
+
+  // CollageSwapPlanner rules
+  std::vector<lgs::PhotoItem> pool = {
+      {"p1", "p1.jpg", "A", 1000, 1500},
+      {"p2", "p2.jpg", "A", 1000, 1500},
+      {"p3", "p3.jpg", "A", 1000, 1500},
+      {"p4", "p4.jpg", "A", 1000, 1500},
+  };
+  lgs::PlannedFrame pairFrame{"pair", {pool[0], pool[1]}, 1280};
+  lgs::CollageSwapPlanner planner;
+  assert(!planner.planNextStep(pairFrame, pool, lgs::FrameUpdateMode::WholeFrame, "pair").isSwap);
+  auto sw1 = planner.planNextStep(pairFrame, pool, lgs::FrameUpdateMode::SingleCell, "smart-auto",
+                                  [] { return 0.0; });
+  assert(sw1.isSwap);
+  assert(sw1.nextFrame.photos[0].id != sw1.nextFrame.photos[1].id);
+  auto sw2 = planner.planNextStep(sw1.nextFrame, pool, lgs::FrameUpdateMode::SingleCell,
+                                  "smart-auto", [] { return 0.0; });
+  assert(sw2.isSwap);
+  assert(sw2.cellIndex != sw1.cellIndex);
+  auto sw3 = planner.planNextStep(sw2.nextFrame, pool, lgs::FrameUpdateMode::SingleCell,
+                                  "smart-auto", [] { return 0.0; });
+  assert(!sw3.isSwap);  // capped after cellCount swaps in smart-auto
+
+  // SettingsPanel Tab 1 exposes new rows and ultra-smooth warning notice
+  lgs::Settings st;
+  st.performanceMode = lgs::PerformanceMode::UltraSmooth;
+  lgs::SettingsPanelState panel;
+  panel.openDetailedTabs(1, st, {});
+  auto rows = panel.buildRows(st, {});
+  bool hasSwap = false, hasDurMode = false, hasNotice = false;
+  for (const auto& r : rows) {
+    if (r.id == "frame_update_mode") hasSwap = true;
+    if (r.id == "transition_duration_mode") hasDurMode = true;
+    if (r.id == "perf_notice") hasNotice = true;
+  }
+  assert(hasSwap && hasDurMode && hasNotice);
+}
+
 }  // namespace
 
 int main() {
@@ -746,6 +838,7 @@ int main() {
   testUtf8AndOverlayAndKeypad();
   testTransitionsMusicAndLslp();
   testFullSettingsFoldersAndPanel();
+  testRandomEffectsAndSwapPlanner();
   std::cout << "All slideshow_core tests passed!" << std::endl;
   return 0;
 }

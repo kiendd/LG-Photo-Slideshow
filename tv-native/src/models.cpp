@@ -47,7 +47,23 @@ TransitionType parseTransitionType(const std::string& s) {
   if (s == "cube-3d") return TransitionType::Cube3D;
   if (s == "blur-dissolve") return TransitionType::BlurDissolve;
   if (s == "cut") return TransitionType::Cut;
+  if (s == "random-gentle") return TransitionType::RandomGentle;
   return TransitionType::Random;
+}
+
+KenBurnsMode parseKenBurnsMode(const std::string& s) {
+  if (s == "off") return KenBurnsMode::Off;
+  if (s == "zoom-in") return KenBurnsMode::ZoomIn;
+  if (s == "zoom-out") return KenBurnsMode::ZoomOut;
+  if (s == "pan-horizontal") return KenBurnsMode::PanHorizontal;
+  if (s == "pan-vertical") return KenBurnsMode::PanVertical;
+  return KenBurnsMode::Random;
+}
+
+FrameUpdateMode parseFrameUpdateMode(const std::string& s) {
+  if (s == "single-cell") return FrameUpdateMode::SingleCell;
+  if (s == "random") return FrameUpdateMode::Random;
+  return FrameUpdateMode::WholeFrame;
 }
 
 const char* const kLayoutCycle[] = {"smart-auto", "single", "pair", "trio", "grid4", "mix"};
@@ -55,6 +71,7 @@ constexpr size_t kLayoutCycleCount = 6;
 
 const TransitionType kTransitionCycle[] = {
     TransitionType::Random,
+    TransitionType::RandomGentle,
     TransitionType::Fade,
     TransitionType::FadeBlack,
     TransitionType::Slide,
@@ -70,7 +87,7 @@ const TransitionType kTransitionCycle[] = {
     TransitionType::Cube3D,
     TransitionType::BlurDissolve,
     TransitionType::Cut};
-constexpr size_t kTransitionCycleCount = 16;
+constexpr size_t kTransitionCycleCount = 17;
 
 }  // namespace
 
@@ -127,11 +144,26 @@ Settings parseSettingsJson(const std::string& jsonText, const Settings& fallback
     if (j.contains("transitionType") && j["transitionType"].is_string()) {
       s.transitionType = parseTransitionType(j["transitionType"].get<std::string>());
     }
+    if (j.contains("transitionDurationMode") && j["transitionDurationMode"].is_string()) {
+      s.transitionDurationMode = (j["transitionDurationMode"].get<std::string>() == "random")
+                                     ? TransitionDurationMode::Random
+                                     : TransitionDurationMode::Fixed;
+    }
     if (j.contains("transitionDurationSec") && j["transitionDurationSec"].is_number()) {
       s.transitionDurationSec = clampFloat(j["transitionDurationSec"].get<float>(), 0.5f, 2.0f);
     }
-    if (j.contains("kenBurns") && j["kenBurns"].is_boolean()) {
-      s.kenBurns = j["kenBurns"].get<bool>();
+    if (j.contains("kenBurnsMode") && j["kenBurnsMode"].is_string()) {
+      s.kenBurnsMode = parseKenBurnsMode(j["kenBurnsMode"].get<std::string>());
+      s.kenBurns = (s.kenBurnsMode != KenBurnsMode::Off);
+    } else if (j.contains("kenBurns") && j["kenBurns"].is_boolean()) {
+      bool kb = j["kenBurns"].get<bool>();
+      s.kenBurns = kb;
+      s.kenBurnsMode = kb ? (fallback.kenBurnsMode != KenBurnsMode::Off ? fallback.kenBurnsMode
+                                                                         : KenBurnsMode::Random)
+                          : KenBurnsMode::Off;
+    }
+    if (j.contains("frameUpdateMode") && j["frameUpdateMode"].is_string()) {
+      s.frameUpdateMode = parseFrameUpdateMode(j["frameUpdateMode"].get<std::string>());
     }
     if (j.contains("performanceMode") && j["performanceMode"].is_string()) {
       s.performanceMode = (j["performanceMode"].get<std::string>() == "ultra-smooth")
@@ -425,6 +457,95 @@ const std::vector<TransitionType>& animatedTransitions() {
   return kAnimated;
 }
 
+const std::vector<TransitionType>& gentleTransitions() {
+  static const std::vector<TransitionType> kGentle = {
+      TransitionType::Fade,
+      TransitionType::FadeBlack,
+      TransitionType::CrossZoom,
+      TransitionType::CurtainSplit,
+      TransitionType::BlurDissolve};
+  return kGentle;
+}
+
+namespace {
+
+double sampleUnitRng(const std::function<double()>& rng) {
+  double r = 0.0;
+  if (rng) {
+    r = rng();
+  } else {
+    static thread_local std::mt19937 gen(std::random_device{}());
+    std::uniform_real_distribution<double> dist(0.0, 0.9999999);
+    r = dist(gen);
+  }
+  return std::max(0.0, std::min(0.9999999, r));
+}
+
+template <typename T>
+T pickNonRepeatingItem(const std::vector<T>& pool,
+                       bool hasPrev,
+                       const T& prev,
+                       const std::function<double()>& rng) {
+  std::vector<T> candidates;
+  if (hasPrev && pool.size() > 1) {
+    for (const auto& item : pool) {
+      if (item != prev) candidates.push_back(item);
+    }
+  }
+  if (candidates.empty()) candidates = pool;
+  double r = sampleUnitRng(rng);
+  size_t idx = std::min(candidates.size() - 1,
+                        static_cast<size_t>(std::floor(r * static_cast<double>(candidates.size()))));
+  return candidates[idx];
+}
+
+}  // namespace
+
+TransitionType resolveTransitionType(TransitionType type,
+                                     TransitionType prev,
+                                     bool hasPrev,
+                                     const std::function<double()>& rng) {
+  if (type == TransitionType::Random) {
+    return pickNonRepeatingItem(animatedTransitions(), hasPrev, prev, rng);
+  }
+  if (type == TransitionType::RandomGentle) {
+    return pickNonRepeatingItem(gentleTransitions(), hasPrev, prev, rng);
+  }
+  return type;
+}
+
+float resolveTransitionDurationSec(const Settings& s, const std::function<double()>& rng) {
+  if (s.transitionDurationMode == TransitionDurationMode::Random) {
+    static const float kSteps[] = {0.7f, 0.8f, 0.9f, 1.0f, 1.1f, 1.2f, 1.3f, 1.4f, 1.5f};
+    constexpr size_t kCount = 9;
+    double r = sampleUnitRng(rng);
+    size_t idx = std::min(kCount - 1, static_cast<size_t>(std::floor(r * static_cast<double>(kCount))));
+    return kSteps[idx];
+  }
+  return clampFloat(s.transitionDurationSec, 0.5f, 2.0f);
+}
+
+int resolveKenBurnsVariant(KenBurnsMode mode,
+                           int prevVariant,
+                           const std::function<double()>& rng) {
+  bool hasPrev = (prevVariant >= 0);
+  switch (mode) {
+    case KenBurnsMode::Off:
+      return -1;
+    case KenBurnsMode::ZoomIn:
+      return 0;
+    case KenBurnsMode::ZoomOut:
+      return 1;
+    case KenBurnsMode::PanHorizontal:
+      return pickNonRepeatingItem<int>({2, 3}, hasPrev, prevVariant, rng);
+    case KenBurnsMode::PanVertical:
+      return pickNonRepeatingItem<int>({4, 5}, hasPrev, prevVariant, rng);
+    case KenBurnsMode::Random:
+      return pickNonRepeatingItem<int>({0, 1, 2, 3, 4, 5}, hasPrev, prevVariant, rng);
+  }
+  return 0;
+}
+
 std::string serializeSettingsPatch(const Settings& s,
                                    int64_t updatedAt,
                                    const std::string& deviceId,
@@ -445,9 +566,13 @@ std::string serializeSettingsPatch(const Settings& s,
   j["fitMode"] = fitModeToWire(s.fitMode);
   j["gapSize"] = gapSizeToWire(s.gapSize);
   j["transitionType"] = transitionTypeToWire(s.transitionType);
+  j["transitionDurationMode"] =
+      s.transitionDurationMode == TransitionDurationMode::Random ? "random" : "fixed";
   j["transitionDurationSec"] =
       std::round(clampFloat(s.transitionDurationSec, 0.5f, 2.0f) * 100.0f) / 100.0f;
-  j["kenBurns"] = s.kenBurns;
+  j["kenBurns"] = (s.kenBurnsMode != KenBurnsMode::Off);
+  j["kenBurnsMode"] = kenBurnsModeToWire(s.kenBurnsMode);
+  j["frameUpdateMode"] = frameUpdateModeToWire(s.frameUpdateMode);
   j["performanceMode"] = performanceModeToWire(s.performanceMode);
   j["livePhotoEnabled"] = s.livePhotoEnabled;
   j["showProgressBar"] = s.showProgressBar;
@@ -497,8 +622,9 @@ DisplayPreset detectDisplayPreset(const Settings& s) {
       s.layoutMode == "smart-auto" &&
       s.fitMode == FitMode::Fill &&
       s.transitionType == TransitionType::Random &&
+      s.transitionDurationMode == TransitionDurationMode::Fixed &&
       std::fabs(s.transitionDurationSec - 0.9f) < 0.05f &&
-      s.kenBurns && s.livePhotoEnabled && s.showProgressBar &&
+      s.kenBurnsMode == KenBurnsMode::Random && s.livePhotoEnabled && s.showProgressBar &&
       s.overlay.showClock && s.overlay.showDate && s.overlay.showAlbum && s.overlay.showLocation) {
     return DisplayPreset::Slideshow;
   }
@@ -507,8 +633,9 @@ DisplayPreset detectDisplayPreset(const Settings& s) {
       s.layoutMode == "single" &&
       s.fitMode == FitMode::Fill &&
       s.transitionType == TransitionType::Fade &&
+      s.transitionDurationMode == TransitionDurationMode::Fixed &&
       std::fabs(s.transitionDurationSec - 1.5f) < 0.05f &&
-      !s.kenBurns && !s.livePhotoEnabled && !s.showProgressBar &&
+      s.kenBurnsMode == KenBurnsMode::Off && !s.livePhotoEnabled && !s.showProgressBar &&
       s.overlay.showClock && !s.overlay.showDate && !s.overlay.showAlbum && !s.overlay.showLocation) {
     return DisplayPreset::DigitalFrame;
   }
@@ -517,8 +644,9 @@ DisplayPreset detectDisplayPreset(const Settings& s) {
       s.layoutMode == "smart-auto" &&
       s.fitMode == FitMode::Fill &&
       s.transitionType == TransitionType::Random &&
+      s.transitionDurationMode == TransitionDurationMode::Fixed &&
       std::fabs(s.transitionDurationSec - 0.7f) < 0.05f &&
-      s.kenBurns && s.livePhotoEnabled && s.showProgressBar &&
+      s.kenBurnsMode == KenBurnsMode::Random && s.livePhotoEnabled && s.showProgressBar &&
       !s.overlay.showClock && !s.overlay.showDate && !s.overlay.showAlbum && !s.overlay.showLocation) {
     return DisplayPreset::Party;
   }
@@ -534,8 +662,10 @@ void applyDisplayPreset(Settings& s, DisplayPreset preset) {
       s.layoutMode = "smart-auto";
       s.fitMode = FitMode::Fill;
       s.transitionType = TransitionType::Random;
+      s.transitionDurationMode = TransitionDurationMode::Fixed;
       s.transitionDurationSec = 0.9f;
       s.kenBurns = true;
+      s.kenBurnsMode = KenBurnsMode::Random;
       s.livePhotoEnabled = true;
       s.showProgressBar = true;
       s.overlay = {true, true, true, true};
@@ -546,8 +676,10 @@ void applyDisplayPreset(Settings& s, DisplayPreset preset) {
       s.layoutMode = "single";
       s.fitMode = FitMode::Fill;
       s.transitionType = TransitionType::Fade;
+      s.transitionDurationMode = TransitionDurationMode::Fixed;
       s.transitionDurationSec = 1.5f;
       s.kenBurns = false;
+      s.kenBurnsMode = KenBurnsMode::Off;
       s.livePhotoEnabled = false;
       s.showProgressBar = false;
       s.overlay = {true, false, false, false};
@@ -558,8 +690,10 @@ void applyDisplayPreset(Settings& s, DisplayPreset preset) {
       s.layoutMode = "smart-auto";
       s.fitMode = FitMode::Fill;
       s.transitionType = TransitionType::Random;
+      s.transitionDurationMode = TransitionDurationMode::Fixed;
       s.transitionDurationSec = 0.7f;
       s.kenBurns = true;
+      s.kenBurnsMode = KenBurnsMode::Random;
       s.livePhotoEnabled = true;
       s.showProgressBar = true;
       s.overlay = {false, false, false, false};
@@ -798,8 +932,56 @@ std::string transitionTypeToLabel(TransitionType type) {
       return "Cut";
     case TransitionType::Random:
       return "Ngẫu nhiên";
+    case TransitionType::RandomGentle:
+      return "Ngẫu nhiên êm dịu";
   }
   return "Ngẫu nhiên";
+}
+
+std::string kenBurnsModeToLabel(KenBurnsMode mode) {
+  switch (mode) {
+    case KenBurnsMode::Off: return "Tắt";
+    case KenBurnsMode::Random: return "Ngẫu nhiên (6 hướng)";
+    case KenBurnsMode::ZoomIn: return "Zoom vào";
+    case KenBurnsMode::ZoomOut: return "Zoom ra";
+    case KenBurnsMode::PanHorizontal: return "Lia ngang";
+    case KenBurnsMode::PanVertical: return "Lia dọc";
+  }
+  return "Ngẫu nhiên (6 hướng)";
+}
+
+std::string kenBurnsModeToWire(KenBurnsMode mode) {
+  switch (mode) {
+    case KenBurnsMode::Off: return "off";
+    case KenBurnsMode::Random: return "random";
+    case KenBurnsMode::ZoomIn: return "zoom-in";
+    case KenBurnsMode::ZoomOut: return "zoom-out";
+    case KenBurnsMode::PanHorizontal: return "pan-horizontal";
+    case KenBurnsMode::PanVertical: return "pan-vertical";
+  }
+  return "random";
+}
+
+std::string transitionDurationModeToLabel(TransitionDurationMode mode) {
+  return mode == TransitionDurationMode::Random ? "Ngẫu nhiên (0,7–1,5s)" : "Cố định";
+}
+
+std::string frameUpdateModeToLabel(FrameUpdateMode mode) {
+  switch (mode) {
+    case FrameUpdateMode::SingleCell: return "Đổi từng ô";
+    case FrameUpdateMode::Random: return "Ngẫu nhiên";
+    case FrameUpdateMode::WholeFrame: return "Đổi cả khung";
+  }
+  return "Đổi cả khung";
+}
+
+std::string frameUpdateModeToWire(FrameUpdateMode mode) {
+  switch (mode) {
+    case FrameUpdateMode::SingleCell: return "single-cell";
+    case FrameUpdateMode::Random: return "random";
+    case FrameUpdateMode::WholeFrame: return "whole-frame";
+  }
+  return "whole-frame";
 }
 
 std::string layoutModeToWire(const std::string& mode) {
@@ -840,6 +1022,8 @@ std::string transitionTypeToWire(TransitionType type) {
       return "cut";
     case TransitionType::Random:
       return "random";
+    case TransitionType::RandomGentle:
+      return "random-gentle";
   }
   return "random";
 }
@@ -937,6 +1121,90 @@ std::optional<PlannedFrame> FrameHistory::forward() {
 void FrameHistory::clear() {
   items_.clear();
   index_ = -1;
+}
+
+void CollageSwapPlanner::reset() {
+  lastSwappedCell_ = -1;
+  consecutiveSwaps_ = 0;
+}
+
+SwapStepResult CollageSwapPlanner::planNextStep(const PlannedFrame& currentFrame,
+                                                const std::vector<PhotoItem>& pool,
+                                                FrameUpdateMode frameUpdateMode,
+                                                const std::string& layoutMode,
+                                                const std::function<double()>& rng) {
+  SwapStepResult res;
+  const size_t cellCount = currentFrame.photos.size();
+  if (cellCount < 2 || frameUpdateMode == FrameUpdateMode::WholeFrame || pool.size() <= cellCount) {
+    consecutiveSwaps_ = 0;
+    return res;
+  }
+
+  const bool isMixed = (layoutMode == "smart-auto" || layoutMode == "mix");
+  if (isMixed && consecutiveSwaps_ >= cellCount) {
+    consecutiveSwaps_ = 0;
+    return res;
+  }
+
+  if (frameUpdateMode == FrameUpdateMode::Random && sampleUnitRng(rng) >= 0.6) {
+    consecutiveSwaps_ = 0;
+    return res;
+  }
+
+  std::vector<int> slots;
+  for (size_t i = 0; i < cellCount; ++i) {
+    if (static_cast<int>(i) != lastSwappedCell_ || cellCount == 1) {
+      slots.push_back(static_cast<int>(i));
+    }
+  }
+  size_t pickSlot = std::min(
+      slots.size() - 1,
+      static_cast<size_t>(std::floor(sampleUnitRng(rng) * static_cast<double>(slots.size()))));
+  int cellIdx = slots[pickSlot];
+
+  auto isVisible = [&](const std::string& id) -> bool {
+    for (const auto& p : currentFrame.photos) {
+      if (p.id == id) return true;
+    }
+    return false;
+  };
+
+  bool preferPortrait = (currentFrame.layout == "pair" || currentFrame.layout == "trio-cols" ||
+                         (currentFrame.layout == "trio" && cellIdx > 0));
+  bool curPortrait = (currentFrame.photos[static_cast<size_t>(cellIdx)].height >
+                      currentFrame.photos[static_cast<size_t>(cellIdx)].width);
+  bool wantPortrait = preferPortrait ? true : curPortrait;
+
+  int chosenIdx = -1;
+  int fallbackIdx = -1;
+  const size_t len = pool.size();
+  for (size_t off = 0; off < len; ++off) {
+    size_t idx = (poolCursor_ + off) % len;
+    if (isVisible(pool[idx].id)) continue;
+    if (fallbackIdx < 0) fallbackIdx = static_cast<int>(idx);
+    bool candPortrait = (pool[idx].height > pool[idx].width);
+    if (candPortrait == wantPortrait) {
+      chosenIdx = static_cast<int>(idx);
+      poolCursor_ = (idx + 1) % len;
+      break;
+    }
+  }
+  if (chosenIdx < 0 && fallbackIdx >= 0) {
+    chosenIdx = fallbackIdx;
+    poolCursor_ = (static_cast<size_t>(fallbackIdx) + 1) % len;
+  }
+  if (chosenIdx < 0) {
+    consecutiveSwaps_ = 0;
+    return res;
+  }
+
+  res.isSwap = true;
+  res.cellIndex = cellIdx;
+  res.nextFrame = currentFrame;
+  res.nextFrame.photos[static_cast<size_t>(cellIdx)] = pool[static_cast<size_t>(chosenIdx)];
+  lastSwappedCell_ = cellIdx;
+  consecutiveSwaps_ += 1;
+  return res;
 }
 
 std::vector<uint32_t> decodeUtf8(const std::string& utf8) {

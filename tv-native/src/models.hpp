@@ -29,8 +29,12 @@ enum class TransitionType {
   Cube3D,
   BlurDissolve,
   Cut,
-  Random
+  Random,
+  RandomGentle
 };
+enum class KenBurnsMode { Off, Random, ZoomIn, ZoomOut, PanHorizontal, PanVertical };
+enum class TransitionDurationMode { Fixed, Random };
+enum class FrameUpdateMode { WholeFrame, SingleCell, Random };
 enum class PerformanceMode { Balanced, UltraSmooth };
 enum class MusicOrder { Random, NameAsc };
 
@@ -70,8 +74,11 @@ struct Settings {
   FitMode fitMode = FitMode::Fill;
   GapSize gapSize = GapSize::Thin;
   TransitionType transitionType = TransitionType::Random;
+  TransitionDurationMode transitionDurationMode = TransitionDurationMode::Fixed;
   float transitionDurationSec = 0.9f;
   bool kenBurns = true;
+  KenBurnsMode kenBurnsMode = KenBurnsMode::Random;
+  FrameUpdateMode frameUpdateMode = FrameUpdateMode::WholeFrame;
   PerformanceMode performanceMode = PerformanceMode::Balanced;
   bool livePhotoEnabled = true;
   bool showProgressBar = true;
@@ -154,10 +161,25 @@ std::string serializeSettingsPatch(const Settings& s,
                                    const std::string& deviceName = "");
 
 const std::vector<TransitionType>& animatedTransitions();
+const std::vector<TransitionType>& gentleTransitions();
+TransitionType resolveTransitionType(TransitionType type,
+                                     TransitionType prev,
+                                     bool hasPrev,
+                                     const std::function<double()>& rng = nullptr);
+float resolveTransitionDurationSec(const Settings& s,
+                                   const std::function<double()>& rng = nullptr);
+int resolveKenBurnsVariant(KenBurnsMode mode,
+                           int prevVariant,
+                           const std::function<double()>& rng = nullptr);
 int resolveSlideDurationSec(const Settings& s, const std::function<double()>& rng = nullptr);
 int gapSizeToPx(GapSize gap);
 std::string layoutModeToLabel(const std::string& mode);
 std::string transitionTypeToLabel(TransitionType type);
+std::string kenBurnsModeToLabel(KenBurnsMode mode);
+std::string kenBurnsModeToWire(KenBurnsMode mode);
+std::string transitionDurationModeToLabel(TransitionDurationMode mode);
+std::string frameUpdateModeToLabel(FrameUpdateMode mode);
+std::string frameUpdateModeToWire(FrameUpdateMode mode);
 std::string sortOrderToLabel(const std::string& order);
 std::string fitModeToLabel(FitMode mode);
 std::string displayPresetToLabel(DisplayPreset preset);
@@ -214,6 +236,27 @@ class FrameHistory {
   size_t maxItems_;
   std::deque<PlannedFrame> items_;
   int index_ = -1;
+};
+
+struct SwapStepResult {
+  bool isSwap = false;
+  int cellIndex = -1;
+  PlannedFrame nextFrame;
+};
+
+class CollageSwapPlanner {
+ public:
+  void reset();
+  SwapStepResult planNextStep(const PlannedFrame& currentFrame,
+                              const std::vector<PhotoItem>& pool,
+                              FrameUpdateMode frameUpdateMode,
+                              const std::string& layoutMode,
+                              const std::function<double()>& rng = nullptr);
+
+ private:
+  int lastSwappedCell_ = -1;
+  size_t consecutiveSwaps_ = 0;
+  size_t poolCursor_ = 0;
 };
 
 struct OverlayData {
