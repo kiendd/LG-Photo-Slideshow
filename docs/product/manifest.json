@@ -143,6 +143,17 @@
         ]
       },
       {
+        "slug": "random-effects-options",
+        "title": "Tuỳ chọn ngẫu nhiên cho hiệu ứng chuyển cảnh, Ken Burns và thời lượng chuyển cảnh",
+        "status": "draft",
+        "tasks_total": 0,
+        "tasks_done": 0,
+        "domains": [
+          "tv-slideshow",
+          "settings-sync"
+        ]
+      },
+      {
         "slug": "server-layout-planner",
         "title": "Lập kế hoạch bố cục ghép ảnh thông minh trên Media Server",
         "status": "implemented",
