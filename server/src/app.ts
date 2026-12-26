@@ -367,6 +367,33 @@ export function createAppServer(deps: AppServerDeps): Server {
         return;
       }
 
+      if (pathname === '/api/settings/reset' && method === 'POST') {
+        let body: unknown = {};
+        try {
+          body = await readJsonBody(req);
+        } catch (err) {
+          sendJson(res, 400, { error: err instanceof Error ? err.message : 'Invalid JSON' });
+          return;
+        }
+        const { deviceId, deviceName } = extractDevice(req, url, body);
+        const bodyUpdatedAt =
+          typeof body === 'object' && body !== null && 'updatedAt' in body &&
+          typeof (body as { updatedAt?: unknown }).updatedAt === 'number'
+            ? (body as { updatedAt: number }).updatedAt
+            : undefined;
+        const { payload, isNewDevice } = await settingsStore.resetForDevice(deviceId, {
+          deviceName,
+          updatedAt: bodyUpdatedAt
+        });
+        sseHub.broadcast('settings:updated', payload);
+        if (isNewDevice) {
+          sseHub.broadcast('devices:updated', { devices: settingsStore.listDevices() });
+        }
+        if (prewarmer) prewarmer.trigger();
+        sendJson(res, 200, payload);
+        return;
+      }
+
       if (pathname === '/api/events' && method === 'GET') {
         const { deviceId, deviceName } = extractDevice(req, url);
         if (deviceId !== 'default') {

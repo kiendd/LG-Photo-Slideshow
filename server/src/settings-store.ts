@@ -303,6 +303,55 @@ export class SettingsStore {
     };
   }
 
+  async resetForDevice(
+    deviceId?: string,
+    opts: { deviceName?: string; updatedAt?: number } = {}
+  ): Promise<{ payload: Record<string, unknown>; isNewDevice: boolean }> {
+    const id = sanitizeDeviceId(deviceId);
+    const now = Date.now();
+    const freshDefaults = normalizeSettings(DEFAULT_SETTINGS);
+    if (id === DEFAULT_DEVICE_ID) {
+      this.defaultUpdatedAt = Math.max(now, this.defaultUpdatedAt + 1);
+      this.current = freshDefaults;
+      await this.persistDefault(this.current);
+      return {
+        isNewDevice: false,
+        payload: { ...this.get(), updatedAt: this.defaultUpdatedAt }
+      };
+    }
+
+    const existing = this.devices.get(id);
+    const isNewDevice = !existing;
+    const nextUpdatedAt =
+      typeof opts.updatedAt === 'number' && Number.isFinite(opts.updatedAt) && opts.updatedAt > 0
+        ? Math.max(opts.updatedAt, now, existing ? existing.updatedAt + 1 : now)
+        : Math.max(now, existing ? existing.updatedAt + 1 : now);
+    const nextName = existing
+      ? existing.deviceName
+      : sanitizeDeviceName(opts.deviceName, id);
+
+    const record: DeviceRecord = {
+      deviceId: id,
+      deviceName: nextName,
+      settings: freshDefaults,
+      extras: {},
+      updatedAt: nextUpdatedAt,
+      lastSeenAt: now
+    };
+    this.devices.set(id, record);
+    await this.persistDevices();
+
+    return {
+      isNewDevice,
+      payload: {
+        ...normalizeSettings(record.settings),
+        deviceId: record.deviceId,
+        deviceName: record.deviceName,
+        updatedAt: record.updatedAt
+      }
+    };
+  }
+
   listDevices(): DeviceSummary[] {
     const list: DeviceSummary[] = [];
     for (const rec of this.devices.values()) {

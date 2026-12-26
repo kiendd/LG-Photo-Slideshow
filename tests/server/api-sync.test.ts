@@ -585,6 +585,64 @@ describe('companion HTTP server integration', () => {
       ).json()) as typeof fxSaved;
       expect(fxAfterLegacyToggle.kenBurns).toBe(false);
       expect(fxAfterLegacyToggle.kenBurnsMode).toBe('off');
+
+      // POST /api/settings/reset resets ONLY target device to DEFAULT_SETTINGS, clears extras, keeps deviceName, broadcasts SSE
+      const resetSsePromise = new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('SSE reset timeout')), 2000);
+        const req = httpGet(`${baseUrl}/api/events`, (res) => {
+          let buf = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk: string) => {
+            buf += chunk;
+            if (
+              buf.includes('event: settings:updated') &&
+              buf.includes('"deviceId":"tv-living"') &&
+              buf.includes('"layoutMode":"smart-auto"')
+            ) {
+              clearTimeout(timer);
+              req.destroy();
+              resolve(buf);
+            }
+          });
+        });
+        req.on('error', () => {});
+      });
+      await new Promise((r) => setTimeout(r, 40));
+      const beforeResetA = (await (
+        await fetch(`${baseUrl}/api/settings?deviceId=tv-living`)
+      ).json()) as typeof savedA;
+      const resetRes = await fetch(`${baseUrl}/api/settings/reset?deviceId=tv-living`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      expect(resetRes.status).toBe(200);
+      const resetPayload = (await resetRes.json()) as {
+        deviceId: string;
+        deviceName: string;
+        layoutMode: string;
+        sortOrder: string;
+        updatedAt: number;
+        futureFlag?: string;
+        music: { enabled: boolean; volume: number };
+      };
+      expect(resetPayload.deviceId).toBe('tv-living');
+      expect(resetPayload.deviceName).toBe(beforeResetA.deviceName);
+      expect(resetPayload.deviceName).toBe('LG TV');
+      expect(resetPayload.layoutMode).toBe('smart-auto');
+      expect(resetPayload.sortOrder).toBe('random');
+      expect(resetPayload.music.enabled).toBe(true);
+      expect(resetPayload.music.volume).toBe(40);
+      expect(resetPayload.futureFlag).toBeUndefined();
+      expect(resetPayload.updatedAt).toBeGreaterThan(beforeResetA.updatedAt);
+      await resetSsePromise;
+
+      // Second device tv-b (mac-sim) remains completely untouched
+      const afterResetB = (await (
+        await fetch(`${baseUrl}/api/settings?deviceId=mac-sim`)
+      ).json()) as typeof savedA;
+      expect(afterResetB.layoutMode).toBe('grid4');
+      expect(afterResetB.sortOrder).toBe('name-asc');
     } finally {
       locationResolver.stop();
       sseHub.closeAll();

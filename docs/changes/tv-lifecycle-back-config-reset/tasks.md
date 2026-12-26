@@ -6,7 +6,7 @@ change: tv-lifecycle-back-config-reset
 
 ## 1. Media Server Reset API
 
-- [ ] 1.1 Thêm `resetForDevice` và endpoint `POST /api/settings/reset` kèm kiểm thử cô lập theo thiết bị — verify: `npx vitest run tests/server/api-sync.test.ts`
+- [x] 1.1 Thêm `resetForDevice` và endpoint `POST /api/settings/reset` kèm kiểm thử cô lập theo thiết bị — verify: `npx vitest run tests/server/api-sync.test.ts`
   - Requirements: REQ-SETTINGS-SYNC-015
   - Files: modify `server/src/settings-store.ts`, modify `server/src/app.ts`, modify `tests/server/api-sync.test.ts`
   - Steps: viết test đỏ cho `POST /api/settings/reset` (reset `tv-a` về mặc định, xoá `extras`, giữ `deviceName`, broadcast SSE, không chạm `tv-b`) → implement tối thiểu → chạy xanh → commit
