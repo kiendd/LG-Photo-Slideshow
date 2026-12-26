@@ -1377,7 +1377,19 @@ OverlayData formatOverlayData(const PlannedFrame* frame,
     if (settings.showAlbum) {
       std::vector<std::string> albums;
       for (const auto& p : frame->photos) {
-        pushUnique(albums, p.album);
+        std::string a = p.album;
+        size_t s = 0;
+        while (s < a.size() && (a[s] == ' ' || a[s] == '\t' || a[s] == '\r' || a[s] == '\n')) s++;
+        size_t e = a.size();
+        while (e > s && (a[e - 1] == ' ' || a[e - 1] == '\t' || a[e - 1] == '\r' || a[e - 1] == '\n')) e--;
+        a = a.substr(s, e - s);
+        std::string lower = a;
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) {
+          return static_cast<char>(c >= 'A' && c <= 'Z' ? (c - 'A' + 'a') : c);
+        });
+        if (!a.empty() && lower != "root") {
+          pushUnique(albums, a);
+        }
       }
       if (!albums.empty()) parts.push_back(joinWith(albums, " • "));
     }

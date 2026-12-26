@@ -77,8 +77,9 @@ export function formatOverlayData(
     if (settings.showAlbum) {
       const albums: string[] = [];
       for (const p of frame.photos) {
-        if (p.album && albums.indexOf(p.album) === -1) {
-          albums.push(p.album);
+        const albumName = p.album ? p.album.trim() : '';
+        if (albumName && albumName.toLowerCase() !== 'root' && albums.indexOf(albumName) === -1) {
+          albums.push(albumName);
         }
       }
       if (albums.length > 0) {

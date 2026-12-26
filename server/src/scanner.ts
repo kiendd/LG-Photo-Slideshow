@@ -246,7 +246,7 @@ export async function scanUsbDirectory(
           }
         }
 
-        const album = relDir ? basename(relDir) : 'Root';
+        const album = relDir ? basename(relDir) : '';
         allPhotos.push({
           id: makePhotoId(entryRel),
           relPath: entryRel,

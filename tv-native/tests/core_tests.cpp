@@ -341,6 +341,22 @@ void testUtf8AndOverlayAndKeypad() {
   auto dPaused = lgs::formatOverlayData(&frame, ov, 9, 5, 12, true, true);
   assert(dPaused.metaText.find("Tạm dừng") != std::string::npos);
 
+  // Placeholder "Root" / "root" album is hidden even when showAlbum is enabled
+  lgs::PlannedFrame rootFrame;
+  rootFrame.layout = "single";
+  rootFrame.photos.push_back({"1", "r.jpg", "Root", 1000, 1500, "", ""});
+  rootFrame.photos.push_back({"2", "r2.jpg", "root", 1000, 1500, "", ""});
+  lgs::OverlaySettings albumOnly{false, false, true, false};
+  auto dRoot = lgs::formatOverlayData(&rootFrame, albumOnly, 9, 5, 0, false, true);
+  assert(!dRoot.visible);
+  assert(dRoot.metaText.empty());
+  lgs::PlannedFrame realAlbumFrame;
+  realAlbumFrame.layout = "single";
+  realAlbumFrame.photos.push_back({"3", "d.jpg", "Đà Lạt", 1000, 1500, "", ""});
+  auto dReal = lgs::formatOverlayData(&realAlbumFrame, albumOnly, 9, 5, 0, false, true);
+  assert(dReal.visible);
+  assert(dReal.metaText == "Đà Lạt");
+
   for (int i = 0; i < 6; ++i) {
     auto p = lgs::getPixelShiftPosition(i);
     assert(std::abs(p.offsetX) <= 6);

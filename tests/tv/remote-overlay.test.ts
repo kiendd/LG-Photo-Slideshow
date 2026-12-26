@@ -525,6 +525,23 @@ describe('info overlay and keep-awake', () => {
       now
     );
     expect(hidden.visible).toBe(false);
+
+    // Hide placeholder "Root" / "root" / empty album even when showAlbum is enabled
+    const rootFrame = {
+      layout: 'single' as const,
+      photos: [
+        { ...frame.photos[0], id: 'r1', album: 'Root' },
+        { ...frame.photos[0], id: 'r2', album: 'root' },
+        { ...frame.photos[0], id: 'r3', album: '' }
+      ]
+    };
+    const rootOnly = formatOverlayData(
+      rootFrame,
+      { showClock: false, showDate: false, showAlbum: true, showLocation: false },
+      now
+    );
+    expect(rootOnly.visible).toBe(false);
+    expect(rootOnly.metaText).toBe('');
   });
 
   it('cycles pixel-shift corner and pixel offsets to avoid static burn-in', () => {

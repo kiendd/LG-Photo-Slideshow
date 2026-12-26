@@ -84,6 +84,9 @@ describe('read-only USB photo scanner', () => {
       expect(beach?.orientation).toBe('portrait');
       expect(beach?.album).toBe('Day1');
       expect(beach?.id).toMatch(/^[a-f0-9]{16}$/);
+
+      const rootPhoto = result.photos.find((p) => p.relPath === 'root.jpg');
+      expect(rootPhoto?.album).toBe('');
     } finally {
       await rm(root, { recursive: true, force: true });
     }
