@@ -1128,6 +1128,54 @@ void testLifecycleBackConfigAndReset() {
   assert(ms < 100);
 }
 
+void testPreloadPeekAndQueueCapacity() {
+  // 1. CollageSwapPlanner::peekNextStep returns identical result consumed by planNextStep
+  lgs::CollageSwapPlanner planner;
+  lgs::PhotoItem p1{"p1", "p1.jpg", "Trip", 1000, 1500, "", ""};
+  lgs::PhotoItem p2{"p2", "p2.jpg", "Trip", 1000, 1500, "", ""};
+  lgs::PhotoItem p3{"p3", "p3.jpg", "Trip", 1000, 1500, "", ""};
+  lgs::PhotoItem p4{"p4", "p4.jpg", "Trip", 1000, 1500, "", ""};
+  std::vector<lgs::PhotoItem> pool = {p1, p2, p3, p4};
+  lgs::PlannedFrame pair;
+  pair.layout = "pair";
+  pair.photos = {p1, p2};
+
+  auto peek1 = planner.peekNextStep(pair, pool, lgs::FrameUpdateMode::SingleCell, "pair", [] { return 0.1; });
+  auto peek2 = planner.peekNextStep(pair, pool, lgs::FrameUpdateMode::SingleCell, "pair", [] { return 0.9; });
+  assert(peek1.isSwap && peek2.isSwap);
+  assert(peek1.cellIndex == peek2.cellIndex);
+  assert(peek1.nextFrame.photos[static_cast<size_t>(peek1.cellIndex)].id ==
+         peek2.nextFrame.photos[static_cast<size_t>(peek2.cellIndex)].id);
+
+  auto consumed = planner.planNextStep(pair, pool, lgs::FrameUpdateMode::SingleCell, "pair", [] { return 0.9; });
+  assert(consumed.isSwap);
+  assert(consumed.cellIndex == peek1.cellIndex);
+  assert(consumed.nextFrame.photos[static_cast<size_t>(consumed.cellIndex)].id ==
+         peek1.nextFrame.photos[static_cast<size_t>(peek1.cellIndex)].id);
+
+  planner.reset();
+  auto afterReset = planner.peekNextStep(pair, pool, lgs::FrameUpdateMode::SingleCell, "pair", [] { return 0.1; });
+  assert(afterReset.isSwap);
+
+  // 2. ImageLoader tracks up to 6 queued jobs (3 lookahead frames + swap cell + high-priority live frame)
+  lgs::ImageLoader loader;
+  lgs::PlannedFrame f;
+  f.layout = "single";
+  f.cellMaxResolution = 1280;
+  f.photos = {p1};
+  loader.requestFrame("lookahead-1", "http://127.0.0.1:1", f, lgs::FitMode::Fill, false);
+  loader.requestFrame("lookahead-2", "http://127.0.0.1:1", f, lgs::FitMode::Fill, false);
+  loader.requestFrame("lookahead-3", "http://127.0.0.1:1", f, lgs::FitMode::Fill, false);
+  loader.requestSingleCell("swap-next", "http://127.0.0.1:1", p2, 1280, lgs::FitMode::Fill, false);
+  loader.requestFrame("live-high", "http://127.0.0.1:1", f, lgs::FitMode::Fill, true);
+  assert(loader.isTracked("live-high"));
+  assert(loader.isTracked("lookahead-1"));
+  assert(loader.isTracked("lookahead-2"));
+  assert(loader.isTracked("lookahead-3"));
+  assert(loader.isTracked("swap-next"));
+  loader.clearQueue();
+}
+
 }  // namespace
 
 int main() {
@@ -1145,6 +1193,7 @@ int main() {
   testSmartAutoBalance();
   testPendingFrameTimerAndLoader();
   testLifecycleBackConfigAndReset();
+  testPreloadPeekAndQueueCapacity();
   std::cout << "All slideshow_core tests passed!" << std::endl;
   return 0;
 }

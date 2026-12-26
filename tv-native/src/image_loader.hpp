@@ -85,6 +85,7 @@ class ImageLoader {
     std::string baseUrl;
     PlannedFrame frame;
     FitMode fitMode;
+    bool highPriority = true;
   };
 
   struct LiveJob {

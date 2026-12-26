@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <future>
 
 #include "focal_analyzer.hpp"
 #include "net.hpp"
@@ -14,6 +15,11 @@
 #define STBI_NO_PIC
 #define STBI_NO_PNM
 #include "stb_image.h"
+
+namespace {
+constexpr size_t kMaxQueueSize = 6u;
+constexpr size_t kMaxCachedFrames = 5u;
+}  // namespace
 
 namespace lgs {
 
@@ -81,21 +87,24 @@ void ImageLoader::requestFrame(const std::string& key,
   }
   for (auto it = queue_.begin(); it != queue_.end(); ++it) {
     if (it->key == key) {
-      if (highPriority && it != queue_.begin()) {
-        Job promoted = std::move(*it);
-        queue_.erase(it);
-        queue_.push_front(std::move(promoted));
+      if (highPriority) {
+        it->highPriority = true;
+        if (it != queue_.begin()) {
+          Job promoted = std::move(*it);
+          queue_.erase(it);
+          queue_.push_front(std::move(promoted));
+        }
       }
       return;
     }
   }
-  Job job{key, baseUrl, frame, fitMode};
+  Job job{key, baseUrl, frame, fitMode, highPriority};
   if (highPriority) {
     queue_.push_front(std::move(job));
   } else {
     queue_.push_back(std::move(job));
   }
-  while (queue_.size() > 3) {
+  while (queue_.size() > kMaxQueueSize) {
     queue_.pop_back();
   }
   cv_.notify_one();
@@ -139,7 +148,9 @@ std::shared_ptr<DecodedFrame> ImageLoader::popCompleted(const std::string& key) 
   for (auto it = completed_.begin(); it != completed_.end(); ++it) {
     if ((*it)->key == key) {
       auto res = *it;
+      // Move hit to MRU (back) and retain in bounded 5-slot LRU cache for instant Back/revisit
       completed_.erase(it);
+      completed_.push_back(res);
       return res;
     }
   }
@@ -218,30 +229,77 @@ void ImageLoader::workerLoop() {
     decoded->fitMode = job.fitMode;
 
     int maxRes = job.frame.cellMaxResolution > 0 ? job.frame.cellMaxResolution : 1920;
-    for (const auto& photo : job.frame.photos) {
-      if (stop_) break;
-      DecodedCell cell;
-      cell.photoId = photo.id;
-      const std::string photoUrl =
-          job.baseUrl + "/api/image/" + photo.id + "?max=" + std::to_string(maxRes);
-      cell.main = fetchAndDecode(photoUrl);
-      if (cell.main.valid() && !stop_) {
-        cell.focal = analyzeFocalPoint(cell.main.rgba.data(), cell.main.width, cell.main.height);
+    const std::string prioSuffix = job.highPriority ? "" : "&priority=low";
+    const size_t nPhotos = job.frame.photos.size();
+    for (size_t i = 0; i < nPhotos && !stop_; i += 2) {
+      const auto& photoA = job.frame.photos[i];
+      const std::string urlA =
+          job.baseUrl + "/api/image/" + photoA.id + "?max=" + std::to_string(maxRes) + prioSuffix;
+      const std::string blurUrlA =
+          job.baseUrl + "/api/image/" + photoA.id + "?max=" + std::to_string(maxRes) +
+          "&variant=blur" + prioSuffix;
+
+      const bool hasB = (i + 1 < nPhotos);
+      std::future<std::pair<DecodedImage, DecodedImage>> futB;
+      if (hasB) {
+        const auto& photoB = job.frame.photos[i + 1];
+        const std::string urlB = job.baseUrl + "/api/image/" + photoB.id + "?max=" +
+                                 std::to_string(maxRes) + prioSuffix;
+        const std::string blurUrlB = job.baseUrl + "/api/image/" + photoB.id + "?max=" +
+                                     std::to_string(maxRes) + "&variant=blur" + prioSuffix;
+        futB = std::async(std::launch::async, [this, urlB, blurUrlB, needBlur = (job.fitMode == FitMode::FitBlur)]() {
+          DecodedImage mainImg = fetchAndDecode(urlB);
+          DecodedImage blurImg;
+          if (needBlur && !stop_) {
+            blurImg = fetchAndDecode(blurUrlB);
+          }
+          return std::make_pair(std::move(mainImg), std::move(blurImg));
+        });
       }
+
+      DecodedCell cellA;
+      cellA.photoId = photoA.id;
+      cellA.main = fetchAndDecode(urlA);
       if (job.fitMode == FitMode::FitBlur && !stop_) {
-        const std::string blurUrl =
-            job.baseUrl + "/api/image/" + photo.id + "?max=" + std::to_string(maxRes) + "&variant=blur";
-        cell.blur = fetchAndDecode(blurUrl);
+        cellA.blur = fetchAndDecode(blurUrlA);
       }
-      decoded->cells.push_back(std::move(cell));
+
+      std::pair<DecodedImage, DecodedImage> pairB;
+      if (hasB) {
+        pairB = futB.get();
+      }
+
+      // Run analyzeFocalPoint serially on worker thread for guaranteed thread-safety
+      if (cellA.main.valid() && !stop_) {
+        cellA.focal = analyzeFocalPoint(cellA.main.rgba.data(), cellA.main.width, cellA.main.height);
+      }
+      decoded->cells.push_back(std::move(cellA));
+
+      if (hasB && !stop_) {
+        DecodedCell cellB;
+        cellB.photoId = job.frame.photos[i + 1].id;
+        cellB.main = std::move(pairB.first);
+        cellB.blur = std::move(pairB.second);
+        if (cellB.main.valid() && !stop_) {
+          cellB.focal =
+              analyzeFocalPoint(cellB.main.rgba.data(), cellB.main.width, cellB.main.height);
+        }
+        decoded->cells.push_back(std::move(cellB));
+      }
     }
 
     {
       std::lock_guard<std::mutex> lock(mutex_);
       activeKey_.clear();
       if (!stop_) {
+        for (auto it = completed_.begin(); it != completed_.end(); ++it) {
+          if ((*it)->key == decoded->key) {
+            completed_.erase(it);
+            break;
+          }
+        }
         completed_.push_back(std::move(decoded));
-        while (completed_.size() > 2) {
+        while (completed_.size() > kMaxCachedFrames) {
           auto evictIt = completed_.begin();
           for (auto it = completed_.begin(); it != completed_.end(); ++it) {
             if ((*it)->key != priorityKey_) {

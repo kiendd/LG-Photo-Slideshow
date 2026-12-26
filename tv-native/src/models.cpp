@@ -1167,29 +1167,44 @@ void FrameHistory::clear() {
 void CollageSwapPlanner::reset() {
   lastSwappedCell_ = -1;
   consecutiveSwaps_ = 0;
+  hasPeeked_ = false;
+  peekedSig_.clear();
 }
 
-SwapStepResult CollageSwapPlanner::planNextStep(const PlannedFrame& currentFrame,
-                                                const std::vector<PhotoItem>& pool,
-                                                FrameUpdateMode frameUpdateMode,
-                                                const std::string& layoutMode,
-                                                const std::function<double()>& rng) {
-  SwapStepResult res;
+std::string CollageSwapPlanner::buildSig(const PlannedFrame& currentFrame,
+                                         FrameUpdateMode frameUpdateMode,
+                                         const std::string& layoutMode) {
+  std::string sig = currentFrame.layout + "|" +
+                    std::to_string(static_cast<int>(frameUpdateMode)) + "|" + layoutMode + "|";
+  for (const auto& p : currentFrame.photos) {
+    sig += p.id + ",";
+  }
+  return sig;
+}
+
+CollageSwapPlanner::ComputedStep CollageSwapPlanner::computeStep(
+    const PlannedFrame& currentFrame,
+    const std::vector<PhotoItem>& pool,
+    FrameUpdateMode frameUpdateMode,
+    const std::string& layoutMode,
+    const std::function<double()>& rng) const {
+  ComputedStep out;
+  out.nextLastSwappedCell = lastSwappedCell_;
+  out.nextConsecutiveSwaps = 0;
+  out.nextPoolCursor = poolCursor_;
+
   const size_t cellCount = currentFrame.photos.size();
   if (cellCount < 2 || frameUpdateMode == FrameUpdateMode::WholeFrame || pool.size() <= cellCount) {
-    consecutiveSwaps_ = 0;
-    return res;
+    return out;
   }
 
   const bool isMixed = (layoutMode == "smart-auto" || layoutMode == "mix");
   if (isMixed && consecutiveSwaps_ >= cellCount) {
-    consecutiveSwaps_ = 0;
-    return res;
+    return out;
   }
 
   if (frameUpdateMode == FrameUpdateMode::Random && sampleUnitRng(rng) >= 0.6) {
-    consecutiveSwaps_ = 0;
-    return res;
+    return out;
   }
 
   std::vector<int> slots;
@@ -1218,6 +1233,7 @@ SwapStepResult CollageSwapPlanner::planNextStep(const PlannedFrame& currentFrame
 
   int chosenIdx = -1;
   int fallbackIdx = -1;
+  size_t nextCursor = poolCursor_;
   const size_t len = pool.size();
   for (size_t off = 0; off < len; ++off) {
     size_t idx = (poolCursor_ + off) % len;
@@ -1226,26 +1242,64 @@ SwapStepResult CollageSwapPlanner::planNextStep(const PlannedFrame& currentFrame
     bool candPortrait = (pool[idx].height > pool[idx].width);
     if (candPortrait == wantPortrait) {
       chosenIdx = static_cast<int>(idx);
-      poolCursor_ = (idx + 1) % len;
+      nextCursor = (idx + 1) % len;
       break;
     }
   }
   if (chosenIdx < 0 && fallbackIdx >= 0) {
     chosenIdx = fallbackIdx;
-    poolCursor_ = (static_cast<size_t>(fallbackIdx) + 1) % len;
+    nextCursor = (static_cast<size_t>(fallbackIdx) + 1) % len;
   }
   if (chosenIdx < 0) {
-    consecutiveSwaps_ = 0;
-    return res;
+    out.nextPoolCursor = nextCursor;
+    return out;
   }
 
-  res.isSwap = true;
-  res.cellIndex = cellIdx;
-  res.nextFrame = currentFrame;
-  res.nextFrame.photos[static_cast<size_t>(cellIdx)] = pool[static_cast<size_t>(chosenIdx)];
-  lastSwappedCell_ = cellIdx;
-  consecutiveSwaps_ += 1;
-  return res;
+  out.result.isSwap = true;
+  out.result.cellIndex = cellIdx;
+  out.result.nextFrame = currentFrame;
+  out.result.nextFrame.photos[static_cast<size_t>(cellIdx)] = pool[static_cast<size_t>(chosenIdx)];
+  out.nextLastSwappedCell = cellIdx;
+  out.nextConsecutiveSwaps = consecutiveSwaps_ + 1;
+  out.nextPoolCursor = nextCursor;
+  return out;
+}
+
+SwapStepResult CollageSwapPlanner::peekNextStep(const PlannedFrame& currentFrame,
+                                                const std::vector<PhotoItem>& pool,
+                                                FrameUpdateMode frameUpdateMode,
+                                                const std::string& layoutMode,
+                                                const std::function<double()>& rng) {
+  std::string sig = buildSig(currentFrame, frameUpdateMode, layoutMode);
+  if (hasPeeked_ && peekedSig_ == sig) {
+    return peekedStep_.result;
+  }
+  peekedStep_ = computeStep(currentFrame, pool, frameUpdateMode, layoutMode, rng);
+  peekedSig_ = std::move(sig);
+  hasPeeked_ = true;
+  return peekedStep_.result;
+}
+
+SwapStepResult CollageSwapPlanner::planNextStep(const PlannedFrame& currentFrame,
+                                                const std::vector<PhotoItem>& pool,
+                                                FrameUpdateMode frameUpdateMode,
+                                                const std::string& layoutMode,
+                                                const std::function<double()>& rng) {
+  std::string sig = buildSig(currentFrame, frameUpdateMode, layoutMode);
+  ComputedStep chosen;
+  if (hasPeeked_ && peekedSig_ == sig) {
+    chosen = peekedStep_;
+    hasPeeked_ = false;
+    peekedSig_.clear();
+  } else {
+    hasPeeked_ = false;
+    peekedSig_.clear();
+    chosen = computeStep(currentFrame, pool, frameUpdateMode, layoutMode, rng);
+  }
+  lastSwappedCell_ = chosen.nextLastSwappedCell;
+  consecutiveSwaps_ = chosen.nextConsecutiveSwaps;
+  poolCursor_ = chosen.nextPoolCursor;
+  return chosen.result;
 }
 
 std::vector<uint32_t> decodeUtf8(const std::string& utf8) {

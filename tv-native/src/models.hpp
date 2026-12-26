@@ -261,6 +261,11 @@ struct SwapStepResult {
 class CollageSwapPlanner {
  public:
   void reset();
+  SwapStepResult peekNextStep(const PlannedFrame& currentFrame,
+                              const std::vector<PhotoItem>& pool,
+                              FrameUpdateMode frameUpdateMode,
+                              const std::string& layoutMode,
+                              const std::function<double()>& rng = nullptr);
   SwapStepResult planNextStep(const PlannedFrame& currentFrame,
                               const std::vector<PhotoItem>& pool,
                               FrameUpdateMode frameUpdateMode,
@@ -268,9 +273,27 @@ class CollageSwapPlanner {
                               const std::function<double()>& rng = nullptr);
 
  private:
+  struct ComputedStep {
+    SwapStepResult result;
+    int nextLastSwappedCell = -1;
+    size_t nextConsecutiveSwaps = 0;
+    size_t nextPoolCursor = 0;
+  };
+  ComputedStep computeStep(const PlannedFrame& currentFrame,
+                           const std::vector<PhotoItem>& pool,
+                           FrameUpdateMode frameUpdateMode,
+                           const std::string& layoutMode,
+                           const std::function<double()>& rng) const;
+  static std::string buildSig(const PlannedFrame& currentFrame,
+                              FrameUpdateMode frameUpdateMode,
+                              const std::string& layoutMode);
+
   int lastSwappedCell_ = -1;
   size_t consecutiveSwaps_ = 0;
   size_t poolCursor_ = 0;
+  bool hasPeeked_ = false;
+  std::string peekedSig_;
+  ComputedStep peekedStep_;
 };
 
 struct PlaybackTimerStep {

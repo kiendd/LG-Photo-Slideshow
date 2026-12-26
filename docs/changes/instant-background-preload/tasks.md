@@ -20,7 +20,7 @@ change: instant-background-preload
 
 ## 3. Native TV Multi-Frame Lookahead & LRU Cache
 
-- [ ] 3.1 Thêm `peekNextStep`, bộ đệm LRU `5` khung (giữ khung vừa xem + khung tới), tải nền `3` khung + ô dự báo với `&priority=low` và tải song song giới hạn `2` ô trên TV gốc — verify: `npm run build:sim && ctest --test-dir tv-native/build-mac --output-on-failure`
+- [x] 3.1 Thêm `peekNextStep`, bộ đệm LRU `5` khung (giữ khung vừa xem + khung tới), tải nền `3` khung + ô dự báo với `&priority=low` và tải song song giới hạn `2` ô trên TV gốc — verify: `npm run build:sim && ctest --test-dir tv-native/build-mac --output-on-failure`
   - Requirements: REQ-TV-SLIDESHOW-055
   - Files: modify `tv-native/src/models.hpp`, modify `tv-native/src/models.cpp`, modify `tv-native/src/image_loader.hpp`, modify `tv-native/src/image_loader.cpp`, modify `tv-native/src/main.cpp`, modify `tv-native/tests/core_tests.cpp`
   - Steps: kiểm tra thread-safety của `analyzeFocalPoint` → viết test đỏ cho `peekNextStep` và hàng đợi/LRU `ImageLoader` → implement tối thiểu → build simulator & chạy `ctest` xanh → commit

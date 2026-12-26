@@ -487,10 +487,32 @@ int main(int argc, char* argv[]) {
 
   auto preloadNext = [&]() {
     if (frames.empty() || serverUrl.empty()) return;
-    int nextIdx = (frameIndex + 1) % static_cast<int>(frames.size());
-    const auto& next = frames[static_cast<size_t>(nextIdx)];
-    std::string key = buildFrameKey(next, settings);
-    loader.requestFrame(key, serverUrl, next, settings.fitMode, false);
+    // 1. Predictively preload next single-cell swap when frame has >= 2 cells
+    if (hasCurrentFrame && currentFrame.photos.size() >= 2 &&
+        settings.frameUpdateMode != FrameUpdateMode::WholeFrame) {
+      std::vector<PhotoItem> pool;
+      for (const auto& fr : frames) {
+        for (const auto& p : fr.photos) pool.push_back(p);
+      }
+      auto sw = swapPlanner.peekNextStep(
+          currentFrame, pool, settings.frameUpdateMode, settings.layoutMode);
+      if (sw.isSwap && sw.cellIndex >= 0 &&
+          static_cast<size_t>(sw.cellIndex) < sw.nextFrame.photos.size()) {
+        const auto& photo = sw.nextFrame.photos[static_cast<size_t>(sw.cellIndex)];
+        int res = sw.nextFrame.cellMaxResolution > 0 ? sw.nextFrame.cellMaxResolution : 1280;
+        std::string swapKey = "swap|" + photo.id + "|" + std::to_string(res) + "|" +
+                              std::to_string(static_cast<int>(settings.fitMode));
+        loader.requestSingleCell(swapKey, serverUrl, photo, res, settings.fitMode, false);
+      }
+    }
+    // 2. Preload next 3 whole frames at low priority
+    const int totalFrames = static_cast<int>(frames.size());
+    for (int offset = 1; offset <= 3 && offset < totalFrames; ++offset) {
+      int nextIdx = (frameIndex + offset) % totalFrames;
+      const auto& next = frames[static_cast<size_t>(nextIdx)];
+      std::string key = buildFrameKey(next, settings);
+      loader.requestFrame(key, serverUrl, next, settings.fitMode, false);
+    }
   };
 
   auto showNext = [&](bool fromRemote) {
@@ -1002,6 +1024,7 @@ int main(int argc, char* argv[]) {
             pendingLiveKeys[pendingSwapCellIdx] = lpKey;
             loader.requestLivePhoto(lpKey, serverUrl, currentFrame.photos[pendingSwapCellIdx].id, 720);
           }
+          preloadNext();
         } else {
           hasPendingSwap = false;
           swapPlanner.reset();
