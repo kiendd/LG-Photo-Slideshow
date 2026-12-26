@@ -63,11 +63,51 @@ void testSettingsAndDuration() {
   // Legacy payload missing newer fields keeps defaults
   auto legacy = lgs::parseSettingsJson(R"({"slideDurationSec": 12})");
   assert(legacy.slideDurationSec == 12);
+  assert(legacy.fitMode == lgs::FitMode::Fill);
+  assert(legacy.showProgressBar == true);
   assert(legacy.slideDurationMode == lgs::SlideDurationMode::Random);
   assert(legacy.slideDurationMinSec == 10);
   assert(legacy.slideDurationMaxSec == 30);
   assert(legacy.overlay.showLocation == true);
   assert(legacy.performanceMode == lgs::PerformanceMode::Balanced);
+
+  // Display presets apply cleanly without overwriting folders/sort/resolution/music
+  lgs::Settings base;
+  base.folders = {"DaLat"};
+  base.includeSubfolders = false;
+  base.sortOrder = "date-desc";
+  base.maxResolution = 3840;
+  base.gapSize = lgs::GapSize::Medium;
+  base.music = {false, 75, lgs::MusicOrder::NameAsc};
+  assert(lgs::detectDisplayPreset(base) == lgs::DisplayPreset::Slideshow);
+
+  lgs::applyDisplayPreset(base, lgs::DisplayPreset::DigitalFrame);
+  assert(base.slideDurationMode == lgs::SlideDurationMode::Fixed);
+  assert(base.slideDurationSec == 60);
+  assert(base.layoutMode == "single");
+  assert(base.fitMode == lgs::FitMode::Fill);
+  assert(base.transitionType == lgs::TransitionType::Fade);
+  assert(approx(base.transitionDurationSec, 1.5f, 0.01f));
+  assert(base.kenBurns == false);
+  assert(base.livePhotoEnabled == false);
+  assert(base.showProgressBar == false);
+  assert(base.overlay.showClock == true && !base.overlay.showDate &&
+         !base.overlay.showAlbum && !base.overlay.showLocation);
+  assert(base.folders.size() == 1 && base.folders[0] == "DaLat");
+  assert(base.includeSubfolders == false);
+  assert(base.sortOrder == "date-desc");
+  assert(base.maxResolution == 3840);
+  assert(base.music.enabled == false && base.music.volume == 75);
+  assert(lgs::detectDisplayPreset(base) == lgs::DisplayPreset::DigitalFrame);
+
+  // Manual tweak turns active preset into Custom
+  base.slideDurationSec = 45;
+  assert(lgs::detectDisplayPreset(base) == lgs::DisplayPreset::Custom);
+
+  assert(lgs::cycleNextDisplayPreset(lgs::DisplayPreset::Custom) == lgs::DisplayPreset::Slideshow);
+  assert(lgs::cycleNextDisplayPreset(lgs::DisplayPreset::Slideshow) == lgs::DisplayPreset::DigitalFrame);
+  assert(lgs::cycleNextDisplayPreset(lgs::DisplayPreset::DigitalFrame) == lgs::DisplayPreset::Party);
+  assert(lgs::cycleNextDisplayPreset(lgs::DisplayPreset::Party) == lgs::DisplayPreset::Slideshow);
 }
 
 void testSlidesParsing() {
@@ -132,8 +172,9 @@ void testFrameHistory() {
 }
 
 void testCellRects() {
-  auto rSingle = lgs::computeCellRects("single", 1920, 1080, 0);
+  auto rSingle = lgs::computeCellRects("single", 1920, 1080, 14);
   assert(rSingle.size() == 1);
+  assert(approx(rSingle[0].x, 0) && approx(rSingle[0].y, 0));
   assert(approx(rSingle[0].w, 1920) && approx(rSingle[0].h, 1080));
 
   auto rPair = lgs::computeCellRects("pair", 1920, 1080, 6);
@@ -374,6 +415,7 @@ void testFullSettingsFoldersAndPanel() {
     "kenBurns": false,
     "performanceMode": "ultra-smooth",
     "livePhotoEnabled": false,
+    "showProgressBar": false,
     "music": { "enabled": false, "volume": 65, "order": "name-asc" },
     "overlay": {
       "showClock": false,
@@ -404,6 +446,7 @@ void testFullSettingsFoldersAndPanel() {
   assert(s2.kenBurns == false);
   assert(s2.performanceMode == lgs::PerformanceMode::UltraSmooth);
   assert(s2.livePhotoEnabled == false);
+  assert(s2.showProgressBar == false);
   assert(s2.music.enabled == false);
   assert(s2.music.volume == 65);
   assert(s2.music.order == lgs::MusicOrder::NameAsc);
@@ -431,7 +474,16 @@ void testFullSettingsFoldersAndPanel() {
   panel.open();
   assert(panel.activeTab() == 0);
 
-  // Tab 0 (Trình chiếu): switch to Fixed/Random and toggle Live Photo
+  // Tab 0 (Trình chiếu): row 0 is display_preset, row 1 is duration_mode
+  auto rows0 = panel.buildRows(st, folders);
+  assert(!rows0.empty() && rows0[0].id == "display_preset");
+  auto aPreset = panel.handleKey(lgs::NavKey::Right, st, folders);  // Slideshow -> DigitalFrame
+  assert(aPreset.settingsChanged && aPreset.requiresSlidesReload);
+  assert(lgs::detectDisplayPreset(st) == lgs::DisplayPreset::DigitalFrame);
+  assert(st.showProgressBar == false);
+  panel.handleKey(lgs::NavKey::Left, st, folders);  // back to Slideshow
+  assert(lgs::detectDisplayPreset(st) == lgs::DisplayPreset::Slideshow);
+  panel.handleKey(lgs::NavKey::Down, st, folders);  // focus duration_mode
   auto a0 = panel.handleKey(lgs::NavKey::Right, st, folders);  // durationMode -> Fixed
   assert(a0.settingsChanged);
   assert(st.slideDurationMode == lgs::SlideDurationMode::Fixed);
@@ -439,13 +491,16 @@ void testFullSettingsFoldersAndPanel() {
   assert(aBack.settingsChanged);
   assert(st.slideDurationMode == lgs::SlideDurationMode::Random);
 
-  // Move to Tab 1 (Bố cục & Hiệu ứng) and open 4x4 transition grid
+  // Move to Tab 1 (Bố cục & Hiệu ứng), verify clearer fit label, and open 4x4 transition grid
   panel.selectTab(1, st, folders);
   auto rows1 = panel.buildRows(st, folders);
   int transRow = -1;
+  bool foundFitLabel = false;
   for (size_t i = 0; i < rows1.size(); ++i) {
     if (rows1[i].id == "transition_type") transRow = static_cast<int>(i);
+    if (rows1[i].id == "fit_mode" && rows1[i].label == "Tỷ lệ hiển thị ảnh") foundFitLabel = true;
   }
+  assert(foundFitLabel);
   assert(transRow >= 0);
   panel.activateRow(transRow, st, folders);
   assert(panel.transitionGridOpen());
@@ -454,16 +509,20 @@ void testFullSettingsFoldersAndPanel() {
   assert(!panel.transitionGridOpen());
   assert(st.transitionType == lgs::TransitionType::IrisCircle);
 
-  // Tab 2 (Nhạc & Lớp phủ): step volume & send next track command
+  // Tab 2 (Nhạc & Lớp phủ): step volume, toggle show_progress & send next track command
   panel.selectTab(2, st, folders);
   auto rows2 = panel.buildRows(st, folders);
   int volRow = -1;
   int nextRow = -1;
+  int progRow = -1;
   for (size_t i = 0; i < rows2.size(); ++i) {
     if (rows2[i].id == "music_volume") volRow = static_cast<int>(i);
     if (rows2[i].id == "music_next") nextRow = static_cast<int>(i);
+    if (rows2[i].id == "show_progress") progRow = static_cast<int>(i);
   }
-  assert(volRow >= 0 && nextRow >= 0);
+  assert(volRow >= 0 && nextRow >= 0 && progRow >= 0);
+  auto aProg = panel.activateRow(progRow, st, folders);
+  assert(aProg.settingsChanged && st.showProgressBar == false);
   int oldVol = st.music.volume;
   auto aVol = panel.adjustRow(volRow, 1, st, folders);
   assert(aVol.settingsChanged && st.music.volume == oldVol + 5);

@@ -153,6 +153,9 @@ std::vector<SettingsRow> SettingsPanelState::buildRows(
     const Settings& s, const std::vector<FolderInfo>& folders) const {
   std::vector<SettingsRow> rows;
   if (activeTab_ == 0) {
+    rows.push_back({"display_preset", "Chế độ trình chiếu",
+                    displayPresetToLabel(detectDisplayPreset(s)),
+                    SettingsRowKind::Stepper, false});
     rows.push_back({"duration_mode", "Chế độ thời gian mỗi khung",
                     slideDurationModeToLabel(s.slideDurationMode), SettingsRowKind::Stepper, false});
     if (s.slideDurationMode == SlideDurationMode::Random) {
@@ -179,7 +182,7 @@ std::vector<SettingsRow> SettingsPanelState::buildRows(
   } else if (activeTab_ == 1) {
     rows.push_back({"layout_mode", "Bố cục ghép ảnh", layoutModeToLabel(s.layoutMode),
                     SettingsRowKind::Stepper, false});
-    rows.push_back({"fit_mode", "Xử lý tỷ lệ viền", fitModeToLabel(s.fitMode),
+    rows.push_back({"fit_mode", "Tỷ lệ hiển thị ảnh", fitModeToLabel(s.fitMode),
                     SettingsRowKind::Stepper, false});
     rows.push_back({"gap_size", "Khoảng cách viền ngăn cách", gapSizeToLabel(s.gapSize),
                     SettingsRowKind::Stepper, false});
@@ -201,6 +204,9 @@ std::vector<SettingsRow> SettingsPanelState::buildRows(
                     SettingsRowKind::Stepper, false});
     rows.push_back({"music_prev", "Điều khiển nhạc", "Bài trước", SettingsRowKind::Action, false});
     rows.push_back({"music_next", "Điều khiển nhạc", "Bài tiếp", SettingsRowKind::Action, false});
+    rows.push_back({"show_progress", "Hiện thanh tiến trình thời gian",
+                    s.showProgressBar ? "Bật" : "Tắt", SettingsRowKind::Toggle,
+                    s.showProgressBar});
     rows.push_back({"ov_clock", "Hiện đồng hồ hiện tại",
                     s.overlay.showClock ? "Bật" : "Tắt", SettingsRowKind::Toggle,
                     s.overlay.showClock});
@@ -297,7 +303,15 @@ SettingsAction SettingsPanelState::adjustRow(int rowIdx,
   const std::string& id = rows[static_cast<size_t>(rowIdx)].id;
   int step = dir >= 0 ? 1 : -1;
 
-  if (id == "duration_mode") {
+  if (id == "display_preset") {
+    std::string prevLayout = s.layoutMode;
+    DisplayPreset nextPreset = cycleNextDisplayPreset(detectDisplayPreset(s), step);
+    applyDisplayPreset(s, nextPreset);
+    act.settingsChanged = true;
+    if (s.layoutMode != prevLayout) {
+      act.requiresSlidesReload = true;
+    }
+  } else if (id == "duration_mode") {
     s.slideDurationMode = (s.slideDurationMode == SlideDurationMode::Fixed)
                               ? SlideDurationMode::Random
                               : SlideDurationMode::Fixed;
@@ -380,6 +394,9 @@ SettingsAction SettingsPanelState::adjustRow(int rowIdx,
   } else if (id == "music_order") {
     s.music.order = (s.music.order == MusicOrder::Random) ? MusicOrder::NameAsc
                                                           : MusicOrder::Random;
+    act.settingsChanged = true;
+  } else if (id == "show_progress") {
+    s.showProgressBar = !s.showProgressBar;
     act.settingsChanged = true;
   } else if (id == "ov_clock") {
     s.overlay.showClock = !s.overlay.showClock;

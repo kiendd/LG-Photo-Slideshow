@@ -11,6 +11,7 @@ namespace lgs {
 
 enum class SlideDurationMode { Fixed, Random };
 enum class FitMode { FitBlur, FitBlack, Fill };
+enum class DisplayPreset { Slideshow, DigitalFrame, Party, Custom };
 enum class GapSize { None, Thin, Medium };
 enum class TransitionType {
   Fade,
@@ -66,13 +67,14 @@ struct Settings {
   int slideDurationMaxSec = 30;
   std::string sortOrder = "random";
   std::string layoutMode = "smart-auto";
-  FitMode fitMode = FitMode::FitBlur;
+  FitMode fitMode = FitMode::Fill;
   GapSize gapSize = GapSize::Thin;
   TransitionType transitionType = TransitionType::Random;
   float transitionDurationSec = 0.9f;
   bool kenBurns = true;
   PerformanceMode performanceMode = PerformanceMode::Balanced;
   bool livePhotoEnabled = true;
+  bool showProgressBar = true;
   MusicSettings music;
   int maxResolution = 1920;
   OverlaySettings overlay;
@@ -138,6 +140,10 @@ std::string layoutModeToLabel(const std::string& mode);
 std::string transitionTypeToLabel(TransitionType type);
 std::string sortOrderToLabel(const std::string& order);
 std::string fitModeToLabel(FitMode mode);
+std::string displayPresetToLabel(DisplayPreset preset);
+DisplayPreset detectDisplayPreset(const Settings& s);
+void applyDisplayPreset(Settings& s, DisplayPreset preset);
+DisplayPreset cycleNextDisplayPreset(DisplayPreset current, int dir = 1);
 std::string gapSizeToLabel(GapSize gap);
 std::string performanceModeToLabel(PerformanceMode mode);
 std::string musicOrderToLabel(MusicOrder order);

@@ -30,7 +30,7 @@ change: smart-layout-fill-and-live-settings
 
 ## 3. Ứng dụng TV LG Native (`tv-native`)
 
-- [ ] 3.1 Cập nhật mô hình dữ liệu, preset 1 chạm, `showProgressBar`, mặc định `FitMode::Fill` và giao diện logic `SettingsPanelState` — verify: `cmake -S tv-native -B tv-native/build-host -DBUILD_TV_APP=OFF -DBUILD_TESTS=ON && cmake --build tv-native/build-host && ctest --test-dir tv-native/build-host --output-on-failure`
+- [x] 3.1 Cập nhật mô hình dữ liệu, preset 1 chạm, `showProgressBar`, mặc định `FitMode::Fill` và giao diện logic `SettingsPanelState` — verify: `cmake -S tv-native -B tv-native/build-host -DBUILD_TV_APP=OFF -DBUILD_TESTS=ON && cmake --build tv-native/build-host && ctest --test-dir tv-native/build-host --output-on-failure`
   - Requirements: REQ-TV-SLIDESHOW-034, REQ-TV-SLIDESHOW-035, REQ-TV-SLIDESHOW-037, REQ-SETTINGS-SYNC-009, REQ-SETTINGS-SYNC-010
   - Files: modify `tv-native/src/models.hpp`, modify `tv-native/src/models.cpp`, modify `tv-native/src/settings_panel.cpp`, modify `tv-native/tests/core_tests.cpp`
   - Steps: cập nhật và bổ sung unit test trong `core_tests.cpp` → build host thấy fail → cài đặt trong `models.{hpp,cpp}` và `settings_panel.cpp` → build host & `ctest` xanh → commit

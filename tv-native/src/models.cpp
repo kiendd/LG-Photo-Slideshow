@@ -21,8 +21,8 @@ float clampFloat(float v, float lo, float hi) {
 
 FitMode parseFitMode(const std::string& s) {
   if (s == "fit-black") return FitMode::FitBlack;
-  if (s == "fill") return FitMode::Fill;
-  return FitMode::FitBlur;
+  if (s == "fit-blur") return FitMode::FitBlur;
+  return FitMode::Fill;
 }
 
 GapSize parseGapSize(const std::string& s) {
@@ -144,6 +144,9 @@ Settings parseSettingsJson(const std::string& jsonText) {
     }
     if (j.contains("livePhotoEnabled") && j["livePhotoEnabled"].is_boolean()) {
       s.livePhotoEnabled = j["livePhotoEnabled"].get<bool>();
+    }
+    if (j.contains("showProgressBar") && j["showProgressBar"].is_boolean()) {
+      s.showProgressBar = j["showProgressBar"].get<bool>();
     }
     if (j.contains("music") && j["music"].is_object()) {
       const auto& m = j["music"];
@@ -386,6 +389,7 @@ std::string serializeSettingsPatch(const Settings& s) {
   j["kenBurns"] = s.kenBurns;
   j["performanceMode"] = performanceModeToWire(s.performanceMode);
   j["livePhotoEnabled"] = s.livePhotoEnabled;
+  j["showProgressBar"] = s.showProgressBar;
   j["music"] = {
       {"enabled", s.music.enabled},
       {"volume", clampInt(s.music.volume, 0, 100)},
@@ -409,11 +413,119 @@ std::string sortOrderToLabel(const std::string& order) {
 
 std::string fitModeToLabel(FitMode mode) {
   switch (mode) {
-    case FitMode::FitBlack: return "Fit nền đen";
-    case FitMode::Fill: return "Fill (cắt vừa)";
-    case FitMode::FitBlur: return "Fit nền mờ";
+    case FitMode::FitBlack: return "Khớp khung + viền đen";
+    case FitMode::Fill: return "Lấp đầy (cắt gọn)";
+    case FitMode::FitBlur: return "Khớp khung + nền mờ";
   }
-  return "Fit nền mờ";
+  return "Lấp đầy (cắt gọn)";
+}
+
+std::string displayPresetToLabel(DisplayPreset preset) {
+  switch (preset) {
+    case DisplayPreset::Slideshow: return "Slideshow gia đình";
+    case DisplayPreset::DigitalFrame: return "Khung tranh kỹ thuật số";
+    case DisplayPreset::Party: return "Tiệc / Trưng bày";
+    case DisplayPreset::Custom: return "Tuỳ chỉnh";
+  }
+  return "Tuỳ chỉnh";
+}
+
+DisplayPreset detectDisplayPreset(const Settings& s) {
+  if (s.slideDurationMode == SlideDurationMode::Random &&
+      s.slideDurationMinSec == 10 && s.slideDurationMaxSec == 30 &&
+      s.layoutMode == "smart-auto" &&
+      s.fitMode == FitMode::Fill &&
+      s.transitionType == TransitionType::Random &&
+      std::fabs(s.transitionDurationSec - 0.9f) < 0.05f &&
+      s.kenBurns && s.livePhotoEnabled && s.showProgressBar &&
+      s.overlay.showClock && s.overlay.showDate && s.overlay.showAlbum && s.overlay.showLocation) {
+    return DisplayPreset::Slideshow;
+  }
+  if (s.slideDurationMode == SlideDurationMode::Fixed &&
+      s.slideDurationSec == 60 &&
+      s.layoutMode == "single" &&
+      s.fitMode == FitMode::Fill &&
+      s.transitionType == TransitionType::Fade &&
+      std::fabs(s.transitionDurationSec - 1.5f) < 0.05f &&
+      !s.kenBurns && !s.livePhotoEnabled && !s.showProgressBar &&
+      s.overlay.showClock && !s.overlay.showDate && !s.overlay.showAlbum && !s.overlay.showLocation) {
+    return DisplayPreset::DigitalFrame;
+  }
+  if (s.slideDurationMode == SlideDurationMode::Fixed &&
+      s.slideDurationSec == 8 &&
+      s.layoutMode == "smart-auto" &&
+      s.fitMode == FitMode::Fill &&
+      s.transitionType == TransitionType::Random &&
+      std::fabs(s.transitionDurationSec - 0.7f) < 0.05f &&
+      s.kenBurns && s.livePhotoEnabled && s.showProgressBar &&
+      !s.overlay.showClock && !s.overlay.showDate && !s.overlay.showAlbum && !s.overlay.showLocation) {
+    return DisplayPreset::Party;
+  }
+  return DisplayPreset::Custom;
+}
+
+void applyDisplayPreset(Settings& s, DisplayPreset preset) {
+  switch (preset) {
+    case DisplayPreset::Slideshow:
+      s.slideDurationMode = SlideDurationMode::Random;
+      s.slideDurationMinSec = 10;
+      s.slideDurationMaxSec = 30;
+      s.layoutMode = "smart-auto";
+      s.fitMode = FitMode::Fill;
+      s.transitionType = TransitionType::Random;
+      s.transitionDurationSec = 0.9f;
+      s.kenBurns = true;
+      s.livePhotoEnabled = true;
+      s.showProgressBar = true;
+      s.overlay = {true, true, true, true};
+      break;
+    case DisplayPreset::DigitalFrame:
+      s.slideDurationMode = SlideDurationMode::Fixed;
+      s.slideDurationSec = 60;
+      s.layoutMode = "single";
+      s.fitMode = FitMode::Fill;
+      s.transitionType = TransitionType::Fade;
+      s.transitionDurationSec = 1.5f;
+      s.kenBurns = false;
+      s.livePhotoEnabled = false;
+      s.showProgressBar = false;
+      s.overlay = {true, false, false, false};
+      break;
+    case DisplayPreset::Party:
+      s.slideDurationMode = SlideDurationMode::Fixed;
+      s.slideDurationSec = 8;
+      s.layoutMode = "smart-auto";
+      s.fitMode = FitMode::Fill;
+      s.transitionType = TransitionType::Random;
+      s.transitionDurationSec = 0.7f;
+      s.kenBurns = true;
+      s.livePhotoEnabled = true;
+      s.showProgressBar = true;
+      s.overlay = {false, false, false, false};
+      break;
+    case DisplayPreset::Custom:
+      break;
+  }
+}
+
+DisplayPreset cycleNextDisplayPreset(DisplayPreset current, int dir) {
+  static const DisplayPreset kOrder[] = {
+      DisplayPreset::Slideshow,
+      DisplayPreset::DigitalFrame,
+      DisplayPreset::Party};
+  constexpr int kCount = 3;
+  if (current == DisplayPreset::Custom) {
+    return dir >= 0 ? kOrder[0] : kOrder[kCount - 1];
+  }
+  int idx = 0;
+  for (int i = 0; i < kCount; ++i) {
+    if (kOrder[i] == current) {
+      idx = i;
+      break;
+    }
+  }
+  int step = dir >= 0 ? 1 : -1;
+  return kOrder[((idx + step) % kCount + kCount) % kCount];
 }
 
 std::string gapSizeToLabel(GapSize gap) {
