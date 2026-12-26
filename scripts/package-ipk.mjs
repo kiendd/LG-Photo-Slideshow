@@ -1,102 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { deflateSync, gzipSync } from 'node:zlib';
-
-const CRC_TABLE = new Uint32Array(256);
-for (let i = 0; i < 256; i++) {
-  let c = i;
-  for (let k = 0; k < 8; k++) {
-    c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  }
-  CRC_TABLE[i] = c >>> 0;
-}
-
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) {
-    c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
-
-function pngChunk(type, data) {
-  const typeBuf = Buffer.from(type, 'ascii');
-  const lenBuf = Buffer.alloc(4);
-  lenBuf.writeUInt32BE(data.length, 0);
-  const crcBuf = Buffer.alloc(4);
-  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
-  return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
-}
-
-function generateIconPng(width, height) {
-  const raw = Buffer.alloc((width * 4 + 1) * height);
-  const padX = Math.floor(width * 0.14);
-  const padY = Math.floor(height * 0.18);
-  const border = Math.max(2, Math.floor(width * 0.05));
-
-  for (let y = 0; y < height; y++) {
-    const rowStart = y * (width * 4 + 1);
-    raw[rowStart] = 0; // filter none
-    for (let x = 0; x < width; x++) {
-      const p = rowStart + 1 + x * 4;
-      const inOuter = x >= padX && x < width - padX && y >= padY && y < height - padY;
-      const inInner =
-        x >= padX + border &&
-        x < width - padX - border &&
-        y >= padY + border &&
-        y < height - padY - border;
-
-      let r = 15;
-      let g = 23;
-      let b = 42;
-      if (inOuter && !inInner) {
-        r = 248;
-        g = 250;
-        b = 252;
-      } else if (inInner) {
-        // Simple sky + warm sunset mountain graphic
-        const nx = (x - (padX + border)) / (width - 2 * (padX + border));
-        const ny = (y - (padY + border)) / (height - 2 * (padY + border));
-        const ridge = 0.65 - 0.22 * Math.sin(nx * Math.PI * 1.6);
-        const sunDist = Math.hypot(nx - 0.72, ny - 0.3);
-        if (sunDist < 0.14) {
-          r = 251;
-          g = 191;
-          b = 36;
-        } else if (ny > ridge) {
-          r = 16;
-          g = 185;
-          b = 129;
-        } else {
-          r = 37;
-          g = 99;
-          b = 235;
-        }
-      }
-      raw[p] = r;
-      raw[p + 1] = g;
-      raw[p + 2] = b;
-      raw[p + 3] = 255;
-    }
-  }
-
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-
-  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  return Buffer.concat([
-    sig,
-    pngChunk('IHDR', ihdr),
-    pngChunk('IDAT', deflateSync(raw)),
-    pngChunk('IEND', Buffer.alloc(0))
-  ]);
-}
+import { gzipSync } from 'node:zlib';
 
 function writeOctal(buf, offset, length, value) {
   const str = value.toString(8).padStart(length - 1, '0') + '\0';
@@ -186,8 +90,10 @@ async function main() {
   const indexHtml = await readFile(join(tvDistDir, 'index.html'));
   const stylesCss = await readFile(join(tvDistDir, 'styles.css'));
   const appJs = await readFile(join(tvDistDir, 'app.js'));
-  const iconPng = generateIconPng(80, 80);
-  const largeIconPng = generateIconPng(130, 130);
+  const brandDir = join(root, 'assets/brand');
+  const iconPng = await readFile(join(brandDir, 'icon.png'));
+  const largeIconPng = await readFile(join(brandDir, 'largeIcon.png'));
+  const splashPng = await readFile(join(brandDir, 'splashBackground.png'));
 
   const debianBinary = Buffer.from('2.0\n', 'ascii');
   const controlContent = [
@@ -216,7 +122,8 @@ async function main() {
     { name: `${base}/styles.css`, type: 'file', data: stylesCss },
     { name: `${base}/app.js`, type: 'file', data: appJs },
     { name: `${base}/icon.png`, type: 'file', data: iconPng },
-    { name: `${base}/largeIcon.png`, type: 'file', data: largeIconPng }
+    { name: `${base}/largeIcon.png`, type: 'file', data: largeIconPng },
+    { name: `${base}/splashBackground.png`, type: 'file', data: splashPng }
   ]);
 
   const ipkBuf = buildAr([

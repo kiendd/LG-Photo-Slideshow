@@ -33,7 +33,7 @@ change: lg-webos-brand-logo
 
 ## 2. Đóng gói IPK, trang cấu hình & kiểm thử tự động
 
-- [ ] 2.1 Cập nhật `appinfo.json`, script đóng gói IPK, build script, giao diện `/config` và test đóng gói (TDD) — verify: `npm run build && npm run package:ipk && npm run build:native && npm run package:ipk:native && npx vitest run tests/packaging/ipk-chrome68.test.ts tests/packaging/native-ipk.test.ts`
+- [x] 2.1 Cập nhật `appinfo.json`, script đóng gói IPK, build script, giao diện `/config` và test đóng gói (TDD) — verify: `npm run build && npm run package:ipk && npm run build:native && npm run package:ipk:native && npx vitest run tests/packaging/ipk-chrome68.test.ts tests/packaging/native-ipk.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-057
   - Files: modify `tv-native/webos/appinfo.json`, modify `tv-app/webos/appinfo.json`, modify `scripts/package-native-ipk.mjs`, modify `scripts/package-ipk.mjs`, modify `scripts/build.mjs`, modify `mobile-ui/public/index.html`, modify `mobile-ui/public/styles.css`, modify `tests/packaging/ipk-chrome68.test.ts`, modify `tests/packaging/native-ipk.test.ts`
   - Steps: bổ sung kiểm thử đỏ cho `iconColor`, `splashBackground`, kích thước PNG, RGBA alpha góc và `/config` SVG → chạy vitest thấy fail → cập nhật code & đóng gói → build + package + chạy vitest xanh → commit

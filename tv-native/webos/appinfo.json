@@ -9,5 +9,6 @@
   "largeIcon": "largeIcon.png",
   "resolution": "1920x1080",
   "bgColor": "#000000",
-  "iconColor": "#2563eb"
+  "iconColor": "#A50034",
+  "splashBackground": "splashBackground.png"
 }
