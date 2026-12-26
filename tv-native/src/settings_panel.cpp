@@ -329,6 +329,8 @@ std::vector<SettingsRow> SettingsPanelState::buildRows(
                     SettingsRowKind::Action, false});
     rows.push_back({"open_server", "Máy chủ Raspberry Pi", "Đổi Server",
                     SettingsRowKind::Action, false});
+    rows.push_back({"reset_defaults", "Khôi phục cài đặt gốc", "Khôi phục mặc định",
+                    SettingsRowKind::Action, false});
     rows.push_back({"folder_all", "Tất cả thư mục ảnh",
                     s.folders.empty() ? "Đang chọn" : "Chọn lại", SettingsRowKind::Folder,
                     s.folders.empty()});
@@ -572,6 +574,10 @@ SettingsAction SettingsPanelState::activateRow(int rowIdx,
   }
   if (id == "open_server") {
     act.openServerSetup = true;
+    return act;
+  }
+  if (id == "reset_defaults") {
+    act.requestResetDefaults = true;
     return act;
   }
   if (id == "folder_all") {

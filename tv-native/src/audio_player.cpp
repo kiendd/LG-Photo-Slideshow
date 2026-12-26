@@ -68,14 +68,13 @@ void AudioPlayer::shutdown() {
   {
     std::lock_guard<std::mutex> lock(mutex_);
     stop_ = true;
+    suspended_ = true;
     trackEpoch_ += 1;
   }
-  cv_.notify_all();
-  if (worker_.joinable()) {
-    worker_.join();
-  }
+  // Silence and close audio device immediately before waiting for worker thread
 #ifdef LGS_HAS_SDL2
   if (deviceId_ != 0) {
+    SDL_PauseAudioDevice(deviceId_, 1);
     SDL_CloseAudioDevice(deviceId_);
     deviceId_ = 0;
   }
@@ -83,12 +82,18 @@ void AudioPlayer::shutdown() {
   {
     std::lock_guard<std::mutex> lock(pcmMutex_);
     pcmRing_.clear();
+    fadeGain_ = 0.0f;
   }
   available_ = false;
+  cv_.notify_all();
+  if (worker_.joinable()) {
+    worker_.join();
+  }
 }
 
 bool AudioPlayer::shouldPlay() const {
-  return available_ && enabled_.load() && !disconnected_.load();
+  return !stop_.load() && available_ && enabled_.load() && !disconnected_.load() &&
+         !suspended_.load();
 }
 
 void AudioPlayer::setServerUrl(const std::string& url) {
@@ -132,6 +137,21 @@ void AudioPlayer::applySettings(const MusicSettings& settings) {
 
 void AudioPlayer::setSourceDisconnected(bool disconnected) {
   disconnected_.store(disconnected);
+  cv_.notify_all();
+}
+
+void AudioPlayer::setSuspended(bool suspended) {
+  bool prev = suspended_.exchange(suspended);
+  if (prev == suspended) return;
+#ifdef LGS_HAS_SDL2
+  if (deviceId_ != 0) {
+    SDL_PauseAudioDevice(deviceId_, suspended ? 1 : 0);
+  }
+#endif
+  if (suspended) {
+    std::lock_guard<std::mutex> lock(pcmMutex_);
+    fadeGain_ = 0.0f;
+  }
   cv_.notify_all();
 }
 
@@ -255,7 +275,7 @@ void AudioPlayer::workerLoop() {
       currentTrackFullyDecoded_ = false;
     }
 
-    auto resp = httpGet(url, 30000);
+    auto resp = httpGet(url, 30000, &stop_);
     if (stop_ || epoch != trackEpoch_.load()) continue;
     if (!resp.ok() || resp.body.empty() || resp.body.size() > kMaxMp3Bytes) {
       std::lock_guard<std::mutex> lock(mutex_);

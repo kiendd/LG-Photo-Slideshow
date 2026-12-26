@@ -26,6 +26,7 @@ class AudioPlayer {
   void setTracks(const std::vector<MusicTrack>& tracks);
   void applySettings(const MusicSettings& settings);
   void setSourceDisconnected(bool disconnected);
+  void setSuspended(bool suspended);
   void commandNext();
   void commandPrev();
 
@@ -42,6 +43,7 @@ class AudioPlayer {
   std::atomic<bool> stop_{false};
   std::atomic<bool> enabled_{true};
   std::atomic<bool> disconnected_{false};
+  std::atomic<bool> suspended_{false};
   std::atomic<float> targetVolume_{0.4f};
   std::atomic<bool> forceReload_{false};
   std::atomic<uint32_t> trackEpoch_{0};

@@ -20,7 +20,7 @@ change: tv-lifecycle-back-config-reset
 
 ## 3. Native TV (Core + UI Wiring)
 
-- [ ] 3.1 Cài đặt huỷ HTTP theo cờ `cancel`, tạm dừng/đóng âm thanh tức thì, nhận diện mã phím Back/Exit webOS, dò đường dẫn cấu hình ghi được và dòng Reset trên bảng cài đặt Native — verify: `cmake --build tv-native/build-mac --target core_tests && ctest --test-dir tv-native/build-mac --output-on-failure`
+- [x] 3.1 Cài đặt huỷ HTTP theo cờ `cancel`, tạm dừng/đóng âm thanh tức thì, nhận diện mã phím Back/Exit webOS, dò đường dẫn cấu hình ghi được và dòng Reset trên bảng cài đặt Native — verify: `cmake --build tv-native/build-mac --target core_tests && ctest --test-dir tv-native/build-mac --output-on-failure`
   - Requirements: REQ-TV-SLIDESHOW-051, REQ-TV-SLIDESHOW-052, REQ-TV-SLIDESHOW-053, REQ-SETTINGS-SYNC-015
   - Files: modify `tv-native/src/net.hpp`, modify `tv-native/src/net.cpp`, modify `tv-native/src/audio_player.hpp`, modify `tv-native/src/audio_player.cpp`, modify `tv-native/src/image_loader.cpp`, modify `tv-native/src/models.hpp`, modify `tv-native/src/models.cpp`, modify `tv-native/src/config_store.hpp`, modify `tv-native/src/config_store.cpp`, modify `tv-native/src/settings_panel.hpp`, modify `tv-native/src/settings_panel.cpp`, modify `tv-native/tests/core_tests.cpp`
   - Steps: viết test đỏ cho `isBackKeyCode`/`isExitKeyCode`, `resolveWritableConfigPath`, `ConfigStore` round-trip/reset, `reset_defaults` row và `httpGet` với `cancelFlag` → implement tối thiểu → chạy xanh → commit

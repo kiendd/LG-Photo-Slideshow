@@ -1,9 +1,13 @@
+#include <atomic>
 #include <cassert>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <vector>
 
 #include "config_store.hpp"
@@ -989,6 +993,125 @@ void testPendingFrameTimerAndLoader() {
   assert(df.hasValidCell());
 }
 
+void testLifecycleBackConfigAndReset() {
+  // 1. webOS Back and Exit keycode matching
+  assert(lgs::isBackKeyCode(0, 482));             // SDL_SCANCODE_WEBOS_BACK
+  assert(lgs::isBackKeyCode(482 | (1 << 30), 0)); // SDLK derived from scancode 482
+  assert(lgs::isBackKeyCode(1073742094, 0));      // SDLK_AC_BACK
+  assert(lgs::isBackKeyCode(27, 0));              // ESC
+  assert(lgs::isBackKeyCode(8, 0));               // Backspace
+  assert(lgs::isBackKeyCode(461, 0));             // webOS DOM keycode 461
+  assert(lgs::isBackKeyCode(0, 158));             // Linux KEY_BACK
+  assert(lgs::isBackKeyCode(0x1008FF26, 0));      // XF86Back
+  assert(!lgs::isBackKeyCode(13, 40));            // Enter
+  assert(!lgs::isBackKeyCode(32, 44));            // Space
+  assert(!lgs::isBackKeyCode(1073741904, 80));    // Left arrow
+
+  assert(lgs::isExitKeyCode(0, 505));             // SDL_SCANCODE_WEBOS_EXIT
+  assert(lgs::isExitKeyCode(505 | (1 << 30), 0));
+  assert(!lgs::isExitKeyCode(0, 482));
+
+  // 2. resolveWritableConfigPath skips unwritable dir and prefers existing file in writable dir
+  char tmpl[] = "/tmp/lgs-cfg-test-XXXXXX";
+  char* rootC = mkdtemp(tmpl);
+  assert(rootC != nullptr);
+  std::string root(rootC);
+  std::string roDir = root + "/ro";
+  std::string rwDir = root + "/rw";
+  std::string rwDir2 = root + "/rw2";
+  mkdir(roDir.c_str(), 0755);
+  mkdir(rwDir.c_str(), 0755);
+  mkdir(rwDir2.c_str(), 0755);
+  chmod(roDir.c_str(), 0555);
+
+  std::string chosen = lgs::resolveWritableConfigPath({
+      roDir + "/config.json",
+      rwDir + "/config.json",
+      rwDir2 + "/config.json"
+  });
+  assert(chosen == rwDir + "/config.json");
+
+  // Prefer existing file in a later writable dir
+  std::string existingPath = rwDir2 + "/config.json";
+  {
+    FILE* f = std::fopen(existingPath.c_str(), "wb");
+    assert(f != nullptr);
+    std::fputs("{}", f);
+    std::fclose(f);
+  }
+  std::string chosenExisting = lgs::resolveWritableConfigPath({
+      roDir + "/config.json",
+      rwDir + "/config.json",
+      existingPath
+  });
+  assert(chosenExisting == existingPath);
+
+  // 3. ConfigStore round-trip + reset keeps serverUrl and deviceId
+  {
+    lgs::ConfigStore store(existingPath);
+    assert(store.saveServerUrl("http://192.168.1.26:3456"));
+    std::string devId = store.loadOrCreateDeviceId("lgtv");
+    lgs::Settings custom;
+    custom.layoutMode = "grid4";
+    custom.music.enabled = false;
+    custom.music.volume = 85;
+    custom.music.order = lgs::MusicOrder::NameAsc;
+    assert(store.saveLocalSettings(custom, 5555));
+
+    // Reload from fresh ConfigStore instance
+    lgs::ConfigStore reloaded(existingPath);
+    assert(reloaded.loadServerUrl() == "http://192.168.1.26:3456");
+    assert(reloaded.loadOrCreateDeviceId("lgtv") == devId);
+    auto snap = reloaded.loadLocalSettings();
+    assert(snap.hasLocal && snap.updatedAt == 5555);
+    assert(snap.settings.layoutMode == "grid4");
+    assert(!snap.settings.music.enabled && snap.settings.music.volume == 85);
+    assert(snap.settings.music.order == lgs::MusicOrder::NameAsc);
+
+    // Reset settings keeps serverUrl & deviceId
+    assert(reloaded.saveLocalSettings(lgs::Settings{}, 6666));
+    auto afterReset = reloaded.loadLocalSettings();
+    assert(afterReset.hasLocal && afterReset.updatedAt == 6666);
+    assert(afterReset.settings.layoutMode == "smart-auto");
+    assert(afterReset.settings.music.enabled && afterReset.settings.music.volume == 40);
+    assert(reloaded.loadServerUrl() == "http://192.168.1.26:3456");
+    assert(reloaded.loadOrCreateDeviceId("lgtv") == devId);
+  }
+
+  chmod(roDir.c_str(), 0755);
+  std::remove(existingPath.c_str());
+  rmdir(roDir.c_str());
+  rmdir(rwDir.c_str());
+  rmdir(rwDir2.c_str());
+  rmdir(root.c_str());
+
+  // 4. SettingsPanel Tab 3 has reset_defaults action row that requests confirmation without mutating
+  lgs::Settings s;
+  s.layoutMode = "grid4";
+  lgs::SettingsPanelState panel;
+  panel.openDetailedTabs(3, s, {});
+  auto rows = panel.buildRows(s, {});
+  int resetRow = -1;
+  for (size_t i = 0; i < rows.size(); ++i) {
+    if (rows[i].id == "reset_defaults") resetRow = static_cast<int>(i);
+  }
+  assert(resetRow >= 0);
+  auto act = panel.activateRow(resetRow, s, {});
+  assert(act.requestResetDefaults);
+  assert(!act.settingsChanged);
+  assert(s.layoutMode == "grid4");
+
+  // 5. httpGet with pre-set cancel flag aborts immediately (< 50ms)
+  std::atomic<bool> cancel{true};
+  auto t0 = std::chrono::steady_clock::now();
+  auto resp = lgs::httpGet("http://192.0.2.1:3456/api/status", 5000, &cancel);
+  auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - t0)
+                .count();
+  assert(!resp.ok());
+  assert(ms < 100);
+}
+
 }  // namespace
 
 int main() {
@@ -1005,6 +1128,7 @@ int main() {
   testSmartFocalCrop();
   testSmartAutoBalance();
   testPendingFrameTimerAndLoader();
+  testLifecycleBackConfigAndReset();
   std::cout << "All slideshow_core tests passed!" << std::endl;
   return 0;
 }

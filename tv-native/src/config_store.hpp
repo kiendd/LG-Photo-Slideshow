@@ -2,13 +2,15 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "models.hpp"
 
 namespace lgs {
 
 std::string normalizeServerUrl(const std::string& raw);
-std::string defaultConfigFilePath();
+std::string resolveWritableConfigPath(const std::vector<std::string>& candidates);
+std::string defaultConfigFilePath(const std::string& appDir = "");
 
 struct LocalSettingsSnapshot {
   bool hasLocal = false;

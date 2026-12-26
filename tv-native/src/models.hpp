@@ -308,6 +308,9 @@ OverlayData formatOverlayData(const PlannedFrame* frame,
                               bool ultraSmooth);
 PixelShiftPosition getPixelShiftPosition(int step);
 
+bool isBackKeyCode(int sym, int scancode);
+bool isExitKeyCode(int sym, int scancode);
+
 class KeypadState {
  public:
   void setValue(const std::string& v);

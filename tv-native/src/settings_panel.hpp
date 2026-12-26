@@ -36,6 +36,7 @@ struct SettingsAction {
   bool closePanel = false;
   bool openQr = false;
   bool openServerSetup = false;
+  bool requestResetDefaults = false;
   std::string musicCommand;  // "next" | "prev" | ""
 };
 

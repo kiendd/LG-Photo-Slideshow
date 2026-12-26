@@ -179,7 +179,7 @@ std::shared_ptr<DecodedLiveClip> ImageLoader::popLivePhoto(const std::string& ke
 
 DecodedImage ImageLoader::fetchAndDecode(const std::string& url) {
   DecodedImage out;
-  auto resp = httpGet(url, 20000);
+  auto resp = httpGet(url, 20000, &stop_);
   if (!resp.ok() || resp.body.empty()) return out;
 
   int w = 0;
@@ -272,7 +272,7 @@ void ImageLoader::liveWorkerLoop() {
     const int dim = (job.maxRes == 720 || job.maxRes == 1280) ? job.maxRes : 960;
     const std::string url =
         job.baseUrl + "/api/live/" + job.photoId + "?format=lslp&max=" + std::to_string(dim);
-    auto resp = httpGet(url, 30000);
+    auto resp = httpGet(url, 30000, &stop_);
     if (!stop_ && resp.ok() && !resp.body.empty()) {
       LslpPacket pkt;
       if (parseLslpPacket(resp.body.data(), resp.body.size(), pkt)) {

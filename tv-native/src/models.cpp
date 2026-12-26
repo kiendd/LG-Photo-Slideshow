@@ -1400,6 +1400,20 @@ PixelShiftPosition getPixelShiftPosition(int step) {
   return kShiftPositions[idx];
 }
 
+bool isBackKeyCode(int sym, int scancode) {
+  // SDL_SCANCODE_WEBOS_BACK = 482, SDLK_AC_BACK = 1073742094 (0x4000010E),
+  // Escape = 27, Backspace = 8, webOS DOM back = 461, Linux KEY_BACK = 158, XF86Back = 0x1008FF26
+  return scancode == 482 || sym == (482 | (1 << 30)) ||
+         sym == 1073742094 || sym == 27 || sym == 8 ||
+         sym == 461 || scancode == 461 ||
+         scancode == 158 || sym == 0x1008FF26;
+}
+
+bool isExitKeyCode(int sym, int scancode) {
+  // SDL_SCANCODE_WEBOS_EXIT = 505
+  return scancode == 505 || sym == (505 | (1 << 30));
+}
+
 void KeypadState::setValue(const std::string& v) {
   value_ = v;
 }

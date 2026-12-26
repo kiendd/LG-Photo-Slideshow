@@ -2,12 +2,16 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <random>
 #include <sstream>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vector>
 
 #include "json.hpp"
 
@@ -35,7 +39,47 @@ nlohmann::json readRootObject(const std::string& path) {
   }
 }
 
+std::string parentDirOf(const std::string& path) {
+  auto slash = path.rfind('/');
+  if (slash == std::string::npos) return ".";
+  if (slash == 0) return "/";
+  return path.substr(0, slash);
+}
+
+bool ensureDirRecursive(const std::string& dirPath) {
+  if (dirPath.empty() || dirPath == "." || dirPath == "/") return !dirPath.empty();
+  struct stat st{};
+  if (stat(dirPath.c_str(), &st) == 0) {
+    return S_ISDIR(st.st_mode);
+  }
+  auto slash = dirPath.rfind('/');
+  if (slash != std::string::npos && slash > 0) {
+    if (!ensureDirRecursive(dirPath.substr(0, slash))) return false;
+  }
+  if (mkdir(dirPath.c_str(), 0755) == 0) return true;
+  if (errno == EEXIST) {
+    return stat(dirPath.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+  }
+  return false;
+}
+
+bool canWriteInDir(const std::string& dirPath) {
+  if (!ensureDirRecursive(dirPath)) return false;
+  std::string probe = dirPath + "/.lgs-write-probe";
+  FILE* f = std::fopen(probe.c_str(), "wb");
+  if (!f) return false;
+  std::fclose(f);
+  std::remove(probe.c_str());
+  return true;
+}
+
+bool fileExists(const std::string& path) {
+  struct stat st{};
+  return stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode);
+}
+
 bool writeRootObject(const std::string& path, const nlohmann::json& j) {
+  ensureDirRecursive(parentDirOf(path));
   const std::string tmpPath = path + ".tmp";
   {
     std::ofstream out(tmpPath, std::ios::trunc);
@@ -106,10 +150,53 @@ std::string normalizeServerUrl(const std::string& raw) {
   return scheme + "://" + host;
 }
 
-std::string defaultConfigFilePath() {
-  const char* home = std::getenv("HOME");
-  std::string base = (home && home[0] != '\0') ? std::string(home) : ".";
-  return base + "/.lg-slideshow-native.json";
+std::string resolveWritableConfigPath(const std::vector<std::string>& candidates) {
+  if (candidates.empty()) return ".lg-slideshow-native.json";
+  // First pass: prefer an existing config file inside a writable directory
+  for (const auto& c : candidates) {
+    if (c.empty()) continue;
+    if (fileExists(c) && canWriteInDir(parentDirOf(c))) {
+      return c;
+    }
+  }
+  // Second pass: pick the first candidate whose directory can be created and written
+  for (const auto& c : candidates) {
+    if (c.empty()) continue;
+    if (canWriteInDir(parentDirOf(c))) {
+      return c;
+    }
+  }
+  return candidates.back();
+}
+
+std::string defaultConfigFilePath(const std::string& appDir) {
+  if (const char* overridePath = std::getenv("LGS_CONFIG_PATH")) {
+    std::string ov = trim(overridePath);
+    if (!ov.empty()) return ov;
+  }
+  std::vector<std::string> candidates;
+#ifdef __APPLE__
+  if (const char* home = std::getenv("HOME"); home && home[0] != '\0') {
+    candidates.push_back(std::string(home) + "/.lg-slideshow-native.json");
+  }
+  candidates.push_back("./.lg-slideshow-native.json");
+  candidates.push_back("/tmp/.lg-slideshow-native.json");
+#else
+  if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && xdg[0] != '\0') {
+    candidates.push_back(std::string(xdg) + "/lg-slideshow/config.json");
+  }
+  if (const char* home = std::getenv("HOME"); home && home[0] != '\0' && std::string(home) != "/") {
+    candidates.push_back(std::string(home) + "/.lg-slideshow-native.json");
+  }
+  if (!appDir.empty()) {
+    candidates.push_back(appDir + "/data/lg-slideshow-native.json");
+  }
+  candidates.push_back("./data/lg-slideshow-native.json");
+  candidates.push_back("./.lg-slideshow-native.json");
+  candidates.push_back("/media/internal/appdata/com.lgslideshow.app/config.json");
+  candidates.push_back("/tmp/.lg-slideshow-native.json");
+#endif
+  return resolveWritableConfigPath(candidates);
 }
 
 ConfigStore::ConfigStore(std::string filePath) : filePath_(std::move(filePath)) {}

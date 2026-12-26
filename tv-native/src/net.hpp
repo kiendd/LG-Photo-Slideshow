@@ -24,8 +24,17 @@ struct HttpResponse {
 ParsedUrl parseUrl(const std::string& url);
 std::string decodeChunkedBody(const std::string& raw);
 
-HttpResponse httpGet(const std::string& url, int timeoutMs = 15000);
-HttpResponse httpPutJson(const std::string& url, const std::string& jsonBody, int timeoutMs = 5000);
+HttpResponse httpGet(const std::string& url,
+                     int timeoutMs = 15000,
+                     const std::atomic<bool>* cancel = nullptr);
+HttpResponse httpPutJson(const std::string& url,
+                         const std::string& jsonBody,
+                         int timeoutMs = 5000,
+                         const std::atomic<bool>* cancel = nullptr);
+HttpResponse httpPostJson(const std::string& url,
+                          const std::string& jsonBody,
+                          int timeoutMs = 5000,
+                          const std::atomic<bool>* cancel = nullptr);
 
 // Returns discovered base URL like "http://192.168.1.50:3456", or empty string on timeout.
 std::string discoverLanServer(int timeoutMs = 2500, int discoveryPort = 41234);

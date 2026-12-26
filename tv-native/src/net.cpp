@@ -31,7 +31,12 @@ void setSocketTimeout(int fd, int timeoutMs) {
   setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
 }
 
-int connectTcpWithTimeout(const std::string& host, int port, int timeoutMs) {
+int connectTcpWithTimeout(const std::string& host,
+                          int port,
+                          int timeoutMs,
+                          const std::atomic<bool>* cancel = nullptr) {
+  if (cancel && cancel->load()) return -1;
+
   struct addrinfo hints{};
   hints.ai_family = AF_INET;
   hints.ai_socktype = SOCK_STREAM;
@@ -59,13 +64,30 @@ int connectTcpWithTimeout(const std::string& host, int port, int timeoutMs) {
   }
 
   if (rc != 0) {
-    struct pollfd pfd{};
-    pfd.fd = fd;
-    pfd.events = POLLOUT;
-    int prc = poll(&pfd, 1, timeoutMs);
-    if (prc <= 0) {
-      close(fd);
-      return -1;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+    while (true) {
+      if (cancel && cancel->load()) {
+        close(fd);
+        return -1;
+      }
+      auto now = std::chrono::steady_clock::now();
+      if (now >= deadline) {
+        close(fd);
+        return -1;
+      }
+      int remainMs = static_cast<int>(
+          std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
+      int sliceMs = std::max(1, std::min(100, remainMs));
+      struct pollfd pfd{};
+      pfd.fd = fd;
+      pfd.events = POLLOUT;
+      int prc = poll(&pfd, 1, sliceMs);
+      if (prc < 0) {
+        if (errno == EINTR) continue;
+        close(fd);
+        return -1;
+      }
+      if (prc > 0) break;
     }
     int soErr = 0;
     socklen_t len = sizeof(soErr);
@@ -104,12 +126,15 @@ HttpResponse doHttpRequest(const std::string& method,
                            const std::string& url,
                            const std::string& body,
                            const std::string& contentType,
-                           int timeoutMs) {
+                           int timeoutMs,
+                           const std::atomic<bool>* cancel) {
   HttpResponse resp;
+  if (cancel && cancel->load()) return resp;
   auto u = parseUrl(url);
   if (!u.valid) return resp;
 
-  int fd = connectTcpWithTimeout(u.host, u.port, timeoutMs);
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+  int fd = connectTcpWithTimeout(u.host, u.port, timeoutMs, cancel);
   if (fd < 0) return resp;
 
   std::ostringstream req;
@@ -135,7 +160,29 @@ HttpResponse doHttpRequest(const std::string& method,
   std::string raw;
   raw.reserve(16384);
   char buf[8192];
+  bool aborted = false;
   while (true) {
+    if (cancel && cancel->load()) {
+      aborted = true;
+      break;
+    }
+    auto now = std::chrono::steady_clock::now();
+    if (now >= deadline) {
+      break;
+    }
+    int remainMs = static_cast<int>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count());
+    int sliceMs = std::max(1, std::min(100, remainMs));
+    struct pollfd pfd{};
+    pfd.fd = fd;
+    pfd.events = POLLIN;
+    int prc = poll(&pfd, 1, sliceMs);
+    if (prc < 0) {
+      if (errno == EINTR) continue;
+      break;
+    }
+    if (prc == 0) continue;
+
     ssize_t n = recv(fd, buf, sizeof(buf), 0);
     if (n > 0) {
       raw.append(buf, static_cast<size_t>(n));
@@ -147,6 +194,7 @@ HttpResponse doHttpRequest(const std::string& method,
     }
   }
   close(fd);
+  if (aborted) return resp;
 
   auto hdrEnd = raw.find("\r\n\r\n");
   if (hdrEnd == std::string::npos) return resp;
@@ -230,12 +278,24 @@ std::string decodeChunkedBody(const std::string& raw) {
   return out;
 }
 
-HttpResponse httpGet(const std::string& url, int timeoutMs) {
-  return doHttpRequest("GET", url, "", "", timeoutMs);
+HttpResponse httpGet(const std::string& url,
+                     int timeoutMs,
+                     const std::atomic<bool>* cancel) {
+  return doHttpRequest("GET", url, "", "", timeoutMs, cancel);
 }
 
-HttpResponse httpPutJson(const std::string& url, const std::string& jsonBody, int timeoutMs) {
-  return doHttpRequest("PUT", url, jsonBody, "application/json", timeoutMs);
+HttpResponse httpPutJson(const std::string& url,
+                         const std::string& jsonBody,
+                         int timeoutMs,
+                         const std::atomic<bool>* cancel) {
+  return doHttpRequest("PUT", url, jsonBody, "application/json", timeoutMs, cancel);
+}
+
+HttpResponse httpPostJson(const std::string& url,
+                          const std::string& jsonBody,
+                          int timeoutMs,
+                          const std::atomic<bool>* cancel) {
+  return doHttpRequest("POST", url, jsonBody, "application/json", timeoutMs, cancel);
 }
 
 std::string discoverLanServer(int timeoutMs, int discoveryPort) {
@@ -368,7 +428,7 @@ void SseClient::runLoop(std::string eventsUrl, EventCallback onEvent, StateCallb
     auto u = parseUrl(eventsUrl);
     if (!u.valid) break;
 
-    int fd = connectTcpWithTimeout(u.host, u.port, 4000);
+    int fd = connectTcpWithTimeout(u.host, u.port, 4000, &stopRequested_);
     if (fd < 0) {
       if (onState) onState(false);
       int waitMs = kBackoffMs[std::min(attempt, 4)];
