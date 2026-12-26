@@ -1,7 +1,7 @@
 ---
 id: per-device-hybrid-settings
 title: Lưu cấu hình độc lập theo từng thiết bị (Hybrid: lưu cục bộ trên TV + đồng bộ theo mã thiết bị trên Pi)
-status: in-progress
+status: implemented
 classification: architectural
 created: 2026-12-26
 domains: [media-server, tv-slideshow, settings-sync]

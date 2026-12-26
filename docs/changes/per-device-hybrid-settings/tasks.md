@@ -32,7 +32,7 @@ change: per-device-hybrid-settings
 
 ## 4. Đóng gói và kiểm thử tổng thể
 
-- [ ] 4.1 Đóng gói lại macOS simulator cùng cả 2 file `.ipk` và chạy toàn bộ bộ kiểm thử tự động — verify: `npm run build && npm run package:ipk && npm run build:sim && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-mac --output-on-failure`
+- [x] 4.1 Đóng gói lại macOS simulator cùng cả 2 file `.ipk` và chạy toàn bộ bộ kiểm thử tự động — verify: `npm run build && npm run package:ipk && npm run build:sim && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-mac --output-on-failure`
   - Requirements: REQ-MEDIA-SERVER-020, REQ-TV-SLIDESHOW-040, REQ-TV-SLIDESHOW-041, REQ-SETTINGS-SYNC-011, REQ-SETTINGS-SYNC-012
   - Files: modify `docs/changes/per-device-hybrid-settings/tasks.md`
   - Steps: build + đóng gói cả 2 `.ipk` + simulator + typecheck + toàn bộ vitest + `ctest` → tick checkbox và commit

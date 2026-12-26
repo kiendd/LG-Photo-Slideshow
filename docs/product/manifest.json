@@ -113,9 +113,9 @@
       {
         "slug": "per-device-hybrid-settings",
         "title": "Lưu cấu hình độc lập theo từng thiết bị (Hybrid: lưu cục bộ trên TV + đồng bộ theo mã thiết bị trên Pi)",
-        "status": "in-progress",
+        "status": "implemented",
         "tasks_total": 5,
-        "tasks_done": 0,
+        "tasks_done": 5,
         "domains": [
           "media-server",
           "tv-slideshow",
