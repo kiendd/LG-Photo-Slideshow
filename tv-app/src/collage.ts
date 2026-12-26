@@ -19,34 +19,69 @@ export class CollageSwapPlanner {
   private lastSwappedCell = -1;
   private consecutiveSwaps = 0;
   private poolCursor = 0;
+  private peeked: {
+    sig: string;
+    plan: SwapPlanResult;
+    nextLastSwappedCell: number;
+    nextConsecutiveSwaps: number;
+    nextPoolCursor: number;
+  } | null = null;
 
   reset(): void {
     this.lastSwappedCell = -1;
     this.consecutiveSwaps = 0;
+    this.peeked = null;
   }
 
-  planNextStep(
+  private buildSig(
+    currentFrame: SlideFrame | PlannedSlideFrame,
+    frameUpdateMode: FrameUpdateMode,
+    layoutMode: LayoutMode
+  ): string {
+    return `${currentFrame.layout}|${frameUpdateMode}|${layoutMode}|${currentFrame.photos
+      .map((p) => p.id)
+      .join(',')}`;
+  }
+
+  private computeStep(
     currentFrame: SlideFrame | PlannedSlideFrame,
     pool: PhotoItem[],
     frameUpdateMode: FrameUpdateMode,
     layoutMode: LayoutMode,
-    rng: () => number = Math.random
-  ): SwapPlanResult {
+    rng: () => number
+  ): {
+    plan: SwapPlanResult;
+    nextLastSwappedCell: number;
+    nextConsecutiveSwaps: number;
+    nextPoolCursor: number;
+  } {
     const cellCount = currentFrame.photos.length;
     if (cellCount < 2 || frameUpdateMode === 'whole-frame' || pool.length <= cellCount) {
-      this.consecutiveSwaps = 0;
-      return { kind: 'whole-frame' };
+      return {
+        plan: { kind: 'whole-frame' },
+        nextLastSwappedCell: this.lastSwappedCell,
+        nextConsecutiveSwaps: 0,
+        nextPoolCursor: this.poolCursor
+      };
     }
 
     const isMixed = layoutMode === 'smart-auto' || layoutMode === 'mix';
     if (isMixed && this.consecutiveSwaps >= cellCount) {
-      this.consecutiveSwaps = 0;
-      return { kind: 'whole-frame' };
+      return {
+        plan: { kind: 'whole-frame' },
+        nextLastSwappedCell: this.lastSwappedCell,
+        nextConsecutiveSwaps: 0,
+        nextPoolCursor: this.poolCursor
+      };
     }
 
     if (frameUpdateMode === 'random' && rng() >= 0.6) {
-      this.consecutiveSwaps = 0;
-      return { kind: 'whole-frame' };
+      return {
+        plan: { kind: 'whole-frame' },
+        nextLastSwappedCell: this.lastSwappedCell,
+        nextConsecutiveSwaps: 0,
+        nextPoolCursor: this.poolCursor
+      };
     }
 
     const slotCandidates: number[] = [];
@@ -67,6 +102,7 @@ export class CollageSwapPlanner {
 
     let replacement: PhotoItem | null = null;
     let fallback: PhotoItem | null = null;
+    let nextCursor = this.poolCursor;
     const len = pool.length;
     for (let offset = 0; offset < len; offset++) {
       const idx = (this.poolCursor + offset) % len;
@@ -75,18 +111,22 @@ export class CollageSwapPlanner {
       if (!fallback) fallback = cand;
       if (cand.orientation === targetOrient) {
         replacement = cand;
-        this.poolCursor = (idx + 1) % len;
+        nextCursor = (idx + 1) % len;
         break;
       }
     }
     if (!replacement && fallback) {
       replacement = fallback;
       const fbIdx = pool.indexOf(fallback);
-      this.poolCursor = fbIdx >= 0 ? (fbIdx + 1) % len : (this.poolCursor + 1) % len;
+      nextCursor = fbIdx >= 0 ? (fbIdx + 1) % len : (this.poolCursor + 1) % len;
     }
     if (!replacement) {
-      this.consecutiveSwaps = 0;
-      return { kind: 'whole-frame' };
+      return {
+        plan: { kind: 'whole-frame' },
+        nextLastSwappedCell: this.lastSwappedCell,
+        nextConsecutiveSwaps: 0,
+        nextPoolCursor: nextCursor
+      };
     }
 
     const nextPhotos = currentFrame.photos.slice();
@@ -103,9 +143,55 @@ export class CollageSwapPlanner {
             photos: nextPhotos
           };
 
-    this.lastSwappedCell = cellIndex;
-    this.consecutiveSwaps += 1;
-    return { kind: 'single-cell', cellIndex, nextFrame };
+    return {
+      plan: { kind: 'single-cell', cellIndex, nextFrame },
+      nextLastSwappedCell: cellIndex,
+      nextConsecutiveSwaps: this.consecutiveSwaps + 1,
+      nextPoolCursor: nextCursor
+    };
+  }
+
+  peekNextStep(
+    currentFrame: SlideFrame | PlannedSlideFrame,
+    pool: PhotoItem[],
+    frameUpdateMode: FrameUpdateMode,
+    layoutMode: LayoutMode,
+    rng: () => number = Math.random
+  ): SwapPlanResult {
+    const sig = this.buildSig(currentFrame, frameUpdateMode, layoutMode);
+    if (this.peeked && this.peeked.sig === sig) {
+      return this.peeked.plan;
+    }
+    const computed = this.computeStep(currentFrame, pool, frameUpdateMode, layoutMode, rng);
+    this.peeked = { sig, ...computed };
+    return computed.plan;
+  }
+
+  planNextStep(
+    currentFrame: SlideFrame | PlannedSlideFrame,
+    pool: PhotoItem[],
+    frameUpdateMode: FrameUpdateMode,
+    layoutMode: LayoutMode,
+    rng: () => number = Math.random
+  ): SwapPlanResult {
+    const sig = this.buildSig(currentFrame, frameUpdateMode, layoutMode);
+    let chosen: {
+      plan: SwapPlanResult;
+      nextLastSwappedCell: number;
+      nextConsecutiveSwaps: number;
+      nextPoolCursor: number;
+    };
+    if (this.peeked && this.peeked.sig === sig) {
+      chosen = this.peeked;
+      this.peeked = null;
+    } else {
+      this.peeked = null;
+      chosen = this.computeStep(currentFrame, pool, frameUpdateMode, layoutMode, rng);
+    }
+    this.lastSwappedCell = chosen.nextLastSwappedCell;
+    this.consecutiveSwaps = chosen.nextConsecutiveSwaps;
+    this.poolCursor = chosen.nextPoolCursor;
+    return chosen.plan;
   }
 }
 

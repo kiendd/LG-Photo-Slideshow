@@ -83,6 +83,76 @@ export function releaseImageElement(img: HTMLImageElement): void {
   img.removeAttribute('src');
 }
 
+const PREFETCH_HISTORY_MAX = 48;
+const prefetchSeenOrder: string[] = [];
+const prefetchSeenSet = new Set<string>();
+const prefetchQueue: string[] = [];
+let prefetchActive = 0;
+
+export interface PrefetchOptions {
+  maxConcurrent?: number;
+  createImage?: () => HTMLImageElement;
+}
+
+export function resetPrefetchCache(): void {
+  prefetchSeenOrder.length = 0;
+  prefetchSeenSet.clear();
+  prefetchQueue.length = 0;
+  prefetchActive = 0;
+}
+
+function pumpPrefetchQueue(maxConcurrent: number, createImage: () => HTMLImageElement): void {
+  while (prefetchActive < maxConcurrent && prefetchQueue.length > 0) {
+    const url = prefetchQueue.shift();
+    if (!url) break;
+    prefetchActive += 1;
+    let img: HTMLImageElement;
+    try {
+      img = createImage();
+    } catch {
+      prefetchActive = Math.max(0, prefetchActive - 1);
+      continue;
+    }
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      releaseImageElement(img);
+      prefetchActive = Math.max(0, prefetchActive - 1);
+      pumpPrefetchQueue(maxConcurrent, createImage);
+    };
+    img.onload = done;
+    img.onerror = done;
+    try {
+      img.src = url;
+    } catch {
+      done();
+    }
+  }
+}
+
+export function prefetchImageUrls(urls: string[], options: PrefetchOptions = {}): void {
+  const maxConcurrent = Math.max(1, Math.min(4, options.maxConcurrent ?? 3));
+  const createImage =
+    options.createImage ??
+    (() => {
+      if (typeof Image === 'function') return new Image();
+      throw new Error('Image unavailable');
+    });
+
+  for (const raw of urls) {
+    if (!raw || prefetchSeenSet.has(raw)) continue;
+    prefetchSeenSet.add(raw);
+    prefetchSeenOrder.push(raw);
+    while (prefetchSeenOrder.length > PREFETCH_HISTORY_MAX) {
+      const oldest = prefetchSeenOrder.shift();
+      if (oldest !== undefined) prefetchSeenSet.delete(oldest);
+    }
+    prefetchQueue.push(raw);
+  }
+  pumpPrefetchQueue(maxConcurrent, createImage);
+}
+
 export interface BuildFrameOptions {
   prevTransition?: TransitionType | null;
   prevKbVariant?: number | null;

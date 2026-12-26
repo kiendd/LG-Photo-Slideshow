@@ -13,7 +13,7 @@ change: instant-background-preload
 
 ## 2. Web TV Pre-Fetch & Predictive Swap
 
-- [ ] 2.1 Bổ sung `peekNextStep` cho `CollageSwapPlanner`, hàng đợi `prefetchImageUrls` nhẹ (dedupe, không tăng tầng DOM) và tải nền ô dự báo cùng khung `+2`, `+3` (`?priority=low`) trên TV Web — verify: `npm run typecheck && npx vitest run tests/tv/collage-playlist.test.ts`
+- [x] 2.1 Bổ sung `peekNextStep` cho `CollageSwapPlanner`, hàng đợi `prefetchImageUrls` nhẹ (dedupe, không tăng tầng DOM) và tải nền ô dự báo cùng khung `+2`, `+3` (`?priority=low`) trên TV Web — verify: `npm run typecheck && npx vitest run tests/tv/collage-playlist.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-056
   - Files: modify `tv-app/src/collage.ts`, modify `tv-app/src/transitions.ts`, modify `tv-app/src/main.ts`, modify `tests/tv/collage-playlist.test.ts`
   - Steps: viết test đỏ cho `peekNextStep`/`reset` và `prefetchImageUrls` → implement tối thiểu → chạy xanh → commit

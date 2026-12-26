@@ -108,7 +108,9 @@ import {
   TRANSPARENT_PIXEL,
   buildFrameRenderSpec,
   gapSizeToPx,
+  prefetchImageUrls,
   releaseImageElement,
+  resetPrefetchCache,
   resolveCellMaxResolution,
   resolveTransition
 } from '../../tv-app/src/transitions.js';
@@ -595,5 +597,87 @@ describe('transitions and frame render spec', () => {
       (id) => `/img/${id}`
     );
     expect(spec.cells[0].focal).toEqual({ x: 0.52, y: 0.68, source: 'attention' });
+  });
+
+  it('peeks CollageSwapPlanner next step identically before consuming and resets cleanly', () => {
+    const planner = new CollageSwapPlanner();
+    const pool = [
+      makePhoto('p1', 'portrait'),
+      makePhoto('p2', 'portrait'),
+      makePhoto('p3', 'portrait'),
+      makePhoto('p4', 'portrait')
+    ];
+    const pairFrame = { layout: 'pair' as const, photos: [pool[0], pool[1]] };
+
+    const peek1 = planner.peekNextStep(pairFrame, pool, 'single-cell', 'pair', () => 0.1);
+    const peek2 = planner.peekNextStep(pairFrame, pool, 'single-cell', 'pair', () => 0.9);
+    expect(peek1).toEqual(peek2);
+    expect(peek1.kind).toBe('single-cell');
+
+    const consumed = planner.planNextStep(pairFrame, pool, 'single-cell', 'pair', () => 0.9);
+    expect(consumed).toEqual(peek1);
+
+    planner.reset();
+    const afterReset = planner.peekNextStep(pairFrame, pool, 'single-cell', 'pair', () => 0.1);
+    expect(afterReset.kind).toBe('single-cell');
+  });
+
+  it('prefetches image URLs with dedupe, concurrency cap, and immediate teardown without DOM nodes', () => {
+    resetPrefetchCache();
+    const created: Array<{
+      src: string;
+      onload: (() => void) | null;
+      onerror: (() => void) | null;
+      removeAttribute: (name: string) => void;
+    }> = [];
+    const startedUrls: string[] = [];
+
+    const makeImg = () => {
+      const img = {
+        src: '',
+        onload: null as (() => void) | null,
+        onerror: null as (() => void) | null,
+        removeAttribute: (name: string) => {
+          if (name === 'src') img.src = '';
+        }
+      };
+      created.push(img);
+      return {
+        get src() {
+          return img.src;
+        },
+        set src(v: string) {
+          img.src = v;
+          if (v && !v.startsWith('data:')) startedUrls.push(v);
+        },
+        get onload() {
+          return img.onload;
+        },
+        set onload(fn: (() => void) | null) {
+          img.onload = fn;
+        },
+        get onerror() {
+          return img.onerror;
+        },
+        set onerror(fn: (() => void) | null) {
+          img.onerror = fn;
+        },
+        removeAttribute: img.removeAttribute
+      } as unknown as HTMLImageElement;
+    };
+
+    prefetchImageUrls(['/u1', '/u2', '/u1', '/u3', '/u4'], {
+      maxConcurrent: 2,
+      createImage: makeImg
+    });
+    expect(startedUrls).toEqual(['/u1', '/u2']);
+
+    created[0].onload?.();
+    expect(startedUrls).toEqual(['/u1', '/u2', '/u3']);
+    created[1].onerror?.();
+    expect(startedUrls).toEqual(['/u1', '/u2', '/u3', '/u4']);
+
+    prefetchImageUrls(['/u1', '/u2'], { maxConcurrent: 2, createImage: makeImg });
+    expect(startedUrls).toEqual(['/u1', '/u2', '/u3', '/u4']);
   });
 });

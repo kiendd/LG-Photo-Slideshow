@@ -23,7 +23,12 @@ import { KeepAwakeController } from './keep-awake.js';
 import { InfoOverlayController, PauseCoordinator } from './overlay.js';
 import { PlaylistCursor } from './playlist.js';
 import { mapKeyToAction, moveFocus2D, type UiMode } from './remote.js';
-import { SlideRenderer, buildFrameRenderSpec, resolveCellMaxResolution } from './transitions.js';
+import {
+  SlideRenderer,
+  buildFrameRenderSpec,
+  prefetchImageUrls,
+  resolveCellMaxResolution
+} from './transitions.js';
 import { TvControlsUi } from './ui-controls.js';
 import { SetupUi } from './ui-setup.js';
 
@@ -605,12 +610,68 @@ class SlideshowApp {
 
   private prepareUpcoming(): void {
     const upcoming = this.peekUpcomingFrame();
-    if (!upcoming) return;
-    const key = buildFrameKey(upcoming, this.settings);
-    const spec = buildFrameRenderSpec(upcoming, this.settings, (id, max, variant) =>
-      this.api.getImageUrl(id, max, 'low', variant)
-    );
-    void this.renderer.prepareNext(spec, key);
+    if (upcoming) {
+      const key = buildFrameKey(upcoming, this.settings);
+      const spec = buildFrameRenderSpec(upcoming, this.settings, (id, max, variant) =>
+        this.api.getImageUrl(id, max, 'low', variant)
+      );
+      void this.renderer.prepareNext(spec, key);
+    }
+
+    // Warm HTTP & Pi disk cache for predicted swap cell and frames +2, +3 without adding DOM stages
+    const prefetchUrls: string[] = [];
+    const appendFrameUrls = (frame: SlideFrame | PlannedSlideFrame) => {
+      const cellRes =
+        'cellMaxResolution' in frame && frame.cellMaxResolution
+          ? frame.cellMaxResolution
+          : resolveCellMaxResolution(frame.layout, this.settings.maxResolution);
+      for (const p of frame.photos) {
+        prefetchUrls.push(this.api.getImageUrl(p.id, cellRes, 'low', 'photo'));
+        if (this.settings.fitMode === 'fit-blur') {
+          prefetchUrls.push(this.api.getImageUrl(p.id, cellRes, 'low', 'blur'));
+        }
+      }
+    };
+
+    if (
+      this.currentFrame &&
+      this.currentFrame.photos.length >= 2 &&
+      this.settings.frameUpdateMode !== 'whole-frame'
+    ) {
+      const swapPool = this.usingServerSlides
+        ? this.plannedFrames.reduce<PhotoItem[]>((acc, f) => acc.concat(f.photos), [])
+        : this.photos;
+      const peeked = this.swapPlanner.peekNextStep(
+        this.currentFrame,
+        swapPool,
+        this.settings.frameUpdateMode,
+        this.settings.layoutMode
+      );
+      if (peeked.kind === 'single-cell') {
+        const photo = peeked.nextFrame.photos[peeked.cellIndex];
+        if (photo) {
+          const cellRes =
+            'cellMaxResolution' in peeked.nextFrame && peeked.nextFrame.cellMaxResolution
+              ? peeked.nextFrame.cellMaxResolution
+              : resolveCellMaxResolution(peeked.nextFrame.layout, this.settings.maxResolution);
+          prefetchUrls.push(this.api.getImageUrl(photo.id, cellRes, 'low', 'photo'));
+          if (this.settings.fitMode === 'fit-blur') {
+            prefetchUrls.push(this.api.getImageUrl(photo.id, cellRes, 'low', 'blur'));
+          }
+        }
+      }
+    }
+
+    if (this.usingServerSlides && this.plannedFrames.length > 2) {
+      const len = this.plannedFrames.length;
+      for (let offset = 2; offset <= 3 && offset < len; offset++) {
+        appendFrameUrls(this.plannedFrames[(this.plannedIndex + offset) % len]);
+      }
+    }
+
+    if (prefetchUrls.length > 0) {
+      prefetchImageUrls(prefetchUrls, { maxConcurrent: 3 });
+    }
   }
 
   private showNext(fromRemote = false): void {
@@ -751,6 +812,7 @@ class SlideshowApp {
           this.overlay.setTransitioning(false);
           this.overlay.update(nextFrame, this.settings.overlay);
           this.scheduleNextTick();
+          this.prepareUpcoming();
         }
       }
     );
