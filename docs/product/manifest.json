@@ -165,6 +165,17 @@
         ]
       },
       {
+        "slug": "smart-focal-crop",
+        "title": "Căn khung thông minh theo khuôn mặt và trọng tâm chủ thể (Smart Focal Crop)",
+        "status": "draft",
+        "tasks_total": 0,
+        "tasks_done": 0,
+        "domains": [
+          "tv-slideshow",
+          "media-server"
+        ]
+      },
+      {
         "slug": "smart-layout-fill-and-live-settings",
         "title": "Chế độ trình chiếu có sẵn, cân bằng Smart Auto, mặc định Fill toàn màn hình và áp dụng tức thì cài đặt",
         "status": "implemented",
