@@ -267,6 +267,8 @@ std::vector<SettingsRow> SettingsPanelState::buildRows(
   } else if (activeTab_ == 1) {
     rows.push_back({"layout_mode", "Bố cục ghép ảnh", layoutModeToLabel(s.layoutMode),
                     SettingsRowKind::Stepper, false});
+    rows.push_back({"smart_auto_balance", "Cân bằng Smart Auto",
+                    smartAutoBalanceToLabel(s.smartAutoBalance), SettingsRowKind::Stepper, false});
     rows.push_back({"frame_update_mode", "Kiểu đổi ảnh khung ghép",
                     frameUpdateModeToLabel(s.frameUpdateMode), SettingsRowKind::Stepper, false});
     rows.push_back({"fit_mode", "Tỷ lệ hiển thị ảnh", fitModeToLabel(s.fitMode),
@@ -453,6 +455,12 @@ SettingsAction SettingsPanelState::adjustRow(int rowIdx,
     act.settingsChanged = true;
   } else if (id == "layout_mode") {
     s.layoutMode = kLayouts[stepStringList(kLayouts, kLayoutsCount, s.layoutMode, step)];
+    act.settingsChanged = true;
+    act.requiresSlidesReload = true;
+  } else if (id == "smart_auto_balance") {
+    static const SmartAutoBalance kBalances[] = {
+        SmartAutoBalance::Balanced, SmartAutoBalance::CollageFirst, SmartAutoBalance::SingleFirst};
+    s.smartAutoBalance = stepList(kBalances, 3, s.smartAutoBalance, step);
     act.settingsChanged = true;
     act.requiresSlidesReload = true;
   } else if (id == "frame_update_mode") {

@@ -786,7 +786,9 @@ int main(int argc, char* argv[]) {
           panelSnapshotValid = true;
           audio.applySettings(settings.music);
           settingsPanel.clamp(settings, folders);
-          if (prev.layoutMode != settings.layoutMode || prev.sortOrder != settings.sortOrder ||
+          if (prev.layoutMode != settings.layoutMode ||
+              prev.smartAutoBalance != settings.smartAutoBalance ||
+              prev.sortOrder != settings.sortOrder ||
               prev.maxResolution != settings.maxResolution || prev.folders != settings.folders ||
               prev.includeSubfolders != settings.includeSubfolders) {
             needReloadSlidesOnly = true;

@@ -18,7 +18,7 @@ change: smart-auto-live-balance
   - Files: modify `tv-app/src/main.ts`, modify `tv-app/src/ui-controls.ts`, modify `mobile-ui/public/index.html`, modify `mobile-ui/src/main.ts`, modify `tests/tv/remote-overlay.test.ts`, modify `tests/server/api-sync.test.ts`
   - Steps: viết test đỏ cho dòng *Cân bằng Smart Auto* và DOM `#smartAutoBalance` → chạy thấy fail → cập nhật UI & `requiresSlideRefetch` → chạy xanh → commit
 
-- [ ] 2.2 Thêm `SmartAutoBalance` vào ứng dụng TV gốc (`tv-native/`): `models`, `settings_panel`, `main.cpp` và `core_tests.cpp` — verify: `npm run build:sim && ctest --test-dir tv-native/build-mac --output-on-failure`
+- [x] 2.2 Thêm `SmartAutoBalance` vào ứng dụng TV gốc (`tv-native/`): `models`, `settings_panel`, `main.cpp` và `core_tests.cpp` — verify: `npm run build:sim && ctest --test-dir tv-native/build-mac --output-on-failure`
   - Requirements: REQ-TV-SLIDESHOW-049, REQ-SETTINGS-SYNC-014
   - Files: modify `tv-native/src/models.hpp`, modify `tv-native/src/models.cpp`, modify `tv-native/src/settings_panel.cpp`, modify `tv-native/src/main.cpp`, modify `tv-native/tests/core_tests.cpp`
   - Steps: viết test đỏ trong `core_tests.cpp` → chạy thấy fail → cài đặt tối thiểu → build simulator & chạy `ctest` xanh → commit

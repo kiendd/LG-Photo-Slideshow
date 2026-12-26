@@ -66,6 +66,12 @@ FrameUpdateMode parseFrameUpdateMode(const std::string& s) {
   return FrameUpdateMode::WholeFrame;
 }
 
+SmartAutoBalance parseSmartAutoBalance(const std::string& s) {
+  if (s == "collage-first") return SmartAutoBalance::CollageFirst;
+  if (s == "single-first") return SmartAutoBalance::SingleFirst;
+  return SmartAutoBalance::Balanced;
+}
+
 const char* const kLayoutCycle[] = {"smart-auto", "single", "pair", "trio", "grid4", "mix"};
 constexpr size_t kLayoutCycleCount = 6;
 
@@ -134,6 +140,9 @@ Settings parseSettingsJson(const std::string& jsonText, const Settings& fallback
     }
     if (j.contains("layoutMode") && j["layoutMode"].is_string()) {
       s.layoutMode = j["layoutMode"].get<std::string>();
+    }
+    if (j.contains("smartAutoBalance") && j["smartAutoBalance"].is_string()) {
+      s.smartAutoBalance = parseSmartAutoBalance(j["smartAutoBalance"].get<std::string>());
     }
     if (j.contains("fitMode") && j["fitMode"].is_string()) {
       s.fitMode = parseFitMode(j["fitMode"].get<std::string>());
@@ -576,6 +585,7 @@ std::string serializeSettingsPatch(const Settings& s,
   j["slideDurationMaxSec"] = clampInt(std::max(s.slideDurationMinSec, s.slideDurationMaxSec), 3, 3600);
   j["sortOrder"] = s.sortOrder;
   j["layoutMode"] = s.layoutMode;
+  j["smartAutoBalance"] = smartAutoBalanceToWire(s.smartAutoBalance);
   j["fitMode"] = fitModeToWire(s.fitMode);
   j["gapSize"] = gapSizeToWire(s.gapSize);
   j["transitionType"] = transitionTypeToWire(s.transitionType);
@@ -995,6 +1005,24 @@ std::string frameUpdateModeToWire(FrameUpdateMode mode) {
     case FrameUpdateMode::WholeFrame: return "whole-frame";
   }
   return "whole-frame";
+}
+
+std::string smartAutoBalanceToLabel(SmartAutoBalance balance) {
+  switch (balance) {
+    case SmartAutoBalance::CollageFirst: return "Ưu tiên ghép nhiều ảnh";
+    case SmartAutoBalance::SingleFirst: return "Ưu tiên 1 ảnh lớn";
+    case SmartAutoBalance::Balanced: return "Cân bằng";
+  }
+  return "Cân bằng";
+}
+
+std::string smartAutoBalanceToWire(SmartAutoBalance balance) {
+  switch (balance) {
+    case SmartAutoBalance::CollageFirst: return "collage-first";
+    case SmartAutoBalance::SingleFirst: return "single-first";
+    case SmartAutoBalance::Balanced: return "balanced";
+  }
+  return "balanced";
 }
 
 std::string layoutModeToWire(const std::string& mode) {

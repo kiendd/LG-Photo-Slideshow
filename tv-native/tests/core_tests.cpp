@@ -895,6 +895,35 @@ void testSmartFocalCrop() {
   assert(approx(slides.frames[0].photos[0].focal.y, 0.68f, 0.01f));
 }
 
+void testSmartAutoBalance() {
+  auto def = lgs::parseSettingsJson("{}");
+  assert(def.smartAutoBalance == lgs::SmartAutoBalance::Balanced);
+  auto cf = lgs::parseSettingsJson(R"({"smartAutoBalance":"collage-first"})");
+  assert(cf.smartAutoBalance == lgs::SmartAutoBalance::CollageFirst);
+  assert(lgs::serializeSettingsPatch(cf).find("\"smartAutoBalance\":\"collage-first\"") !=
+         std::string::npos);
+
+  // Stays outside preset detection
+  lgs::Settings df;
+  lgs::applyDisplayPreset(df, lgs::DisplayPreset::DigitalFrame);
+  df.smartAutoBalance = lgs::SmartAutoBalance::SingleFirst;
+  assert(lgs::detectDisplayPreset(df) == lgs::DisplayPreset::DigitalFrame);
+
+  // SettingsPanel Tab 1 exposes smart_auto_balance and triggers slides reload
+  lgs::Settings st;
+  lgs::SettingsPanelState panel;
+  panel.openDetailedTabs(1, st, {});
+  auto rows = panel.buildRows(st, {});
+  int balRow = -1;
+  for (size_t i = 0; i < rows.size(); ++i) {
+    if (rows[i].id == "smart_auto_balance") balRow = static_cast<int>(i);
+  }
+  assert(balRow >= 0);
+  auto act = panel.adjustRow(balRow, 1, st, {});
+  assert(act.settingsChanged && act.requiresSlidesReload);
+  assert(st.smartAutoBalance == lgs::SmartAutoBalance::CollageFirst);
+}
+
 }  // namespace
 
 int main() {
@@ -909,6 +938,7 @@ int main() {
   testFullSettingsFoldersAndPanel();
   testRandomEffectsAndSwapPlanner();
   testSmartFocalCrop();
+  testSmartAutoBalance();
   std::cout << "All slideshow_core tests passed!" << std::endl;
   return 0;
 }

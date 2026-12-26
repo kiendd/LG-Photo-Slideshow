@@ -35,6 +35,7 @@ enum class TransitionType {
 enum class KenBurnsMode { Off, Random, ZoomIn, ZoomOut, PanHorizontal, PanVertical };
 enum class TransitionDurationMode { Fixed, Random };
 enum class FrameUpdateMode { WholeFrame, SingleCell, Random };
+enum class SmartAutoBalance { Balanced, CollageFirst, SingleFirst };
 enum class PerformanceMode { Balanced, UltraSmooth };
 enum class MusicOrder { Random, NameAsc };
 
@@ -71,6 +72,7 @@ struct Settings {
   int slideDurationMaxSec = 30;
   std::string sortOrder = "random";
   std::string layoutMode = "smart-auto";
+  SmartAutoBalance smartAutoBalance = SmartAutoBalance::Balanced;
   FitMode fitMode = FitMode::Fill;
   GapSize gapSize = GapSize::Thin;
   TransitionType transitionType = TransitionType::Random;
@@ -190,6 +192,8 @@ std::string kenBurnsModeToWire(KenBurnsMode mode);
 std::string transitionDurationModeToLabel(TransitionDurationMode mode);
 std::string frameUpdateModeToLabel(FrameUpdateMode mode);
 std::string frameUpdateModeToWire(FrameUpdateMode mode);
+std::string smartAutoBalanceToLabel(SmartAutoBalance balance);
+std::string smartAutoBalanceToWire(SmartAutoBalance balance);
 std::string sortOrderToLabel(const std::string& order);
 std::string fitModeToLabel(FitMode mode);
 std::string displayPresetToLabel(DisplayPreset preset);
