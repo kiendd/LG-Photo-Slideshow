@@ -27,7 +27,7 @@ change: instant-background-preload
 
 ## 4. Packaging & Verification
 
-- [ ] 4.1 Build đầy đủ Web/Native ARMv7 IPK/Simulator, chạy toàn bộ kiểm thử và hoàn tất tài liệu thay đổi — verify: `npm run build && npm run package:ipk && npm run build:sim && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-mac --output-on-failure && /Users/kien/.agents/skills/productflow/scripts/pf-index && /Users/kien/.agents/skills/productflow/scripts/pf-validate`
+- [x] 4.1 Build đầy đủ Web/Native ARMv7 IPK/Simulator, chạy toàn bộ kiểm thử và hoàn tất tài liệu thay đổi — verify: `npm run build && npm run package:ipk && npm run build:sim && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-mac --output-on-failure && /Users/kien/.agents/skills/productflow/scripts/pf-index && /Users/kien/.agents/skills/productflow/scripts/pf-validate`
   - Requirements: REQ-MEDIA-SERVER-023, REQ-TV-SLIDESHOW-055, REQ-TV-SLIDESHOW-056
   - Files: modify `docs/changes/instant-background-preload/change.md`, modify `docs/changes/instant-background-preload/tasks.md`
   - Steps: chạy toàn bộ build/package/test/validate → xác nhận 0 lỗi & 0 cảnh báo → đánh dấu `status: implemented` và `[x] 4.1` → commit

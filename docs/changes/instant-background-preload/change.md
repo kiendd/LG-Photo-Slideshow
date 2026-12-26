@@ -1,7 +1,7 @@
 ---
 id: instant-background-preload
 title: Tải nền đón đầu đa tầng cho Media Server và ứng dụng TV giúp chuyển cảnh tức thì
-status: in-progress
+status: implemented
 classification: architectural
 created: 2026-12-26
 domains: [media-server, tv-slideshow]
