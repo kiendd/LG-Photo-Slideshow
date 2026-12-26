@@ -11,7 +11,7 @@ Sinh lúc: 2026-12-26
 | `product` | LG Slideshow | product | draft | 0 | `docs/product/PRD.md` |
 | `product.media-server` | Media Server | domain | draft | 1 | `docs/product/media-server/PRD.md` |
 | `product.settings-sync` | Settings & Sync | domain | draft | 1 | `docs/product/settings-sync/PRD.md` |
-| `product.tv-slideshow` | TV Slideshow | domain | draft | 7 | `docs/product/tv-slideshow/PRD.md` |
+| `product.tv-slideshow` | TV Slideshow | domain | draft | 8 | `docs/product/tv-slideshow/PRD.md` |
 
 ## Thay đổi đang chạy
 
@@ -41,4 +41,5 @@ Sinh lúc: 2026-12-26
 | `fix-hide-root-placeholder-album` | 2026-12-26 | `docs/changes/archive/2026-12-26-fix-hide-root-placeholder-album` |
 | `fix-native-pending-frame-livelock` | 2026-12-26 | `docs/changes/archive/2026-12-26-fix-native-pending-frame-livelock` |
 | `instant-background-preload` | 2026-12-26 | `docs/changes/archive/2026-12-26-instant-background-preload` |
+| `lg-webos-brand-logo` | 2026-12-26 | `docs/changes/archive/2026-12-26-lg-webos-brand-logo` |
 | `tv-lifecycle-back-config-reset` | 2026-12-26 | `docs/changes/archive/2026-12-26-tv-lifecycle-back-config-reset` |

@@ -48,6 +48,8 @@ async function main() {
     sourcemap: false
   });
   await cp(join(root, 'mobile-ui/public'), join(distDir, 'mobile-ui'), { recursive: true });
+  await cp(join(root, 'assets/brand/favicon.svg'), join(distDir, 'mobile-ui/favicon.svg'));
+  await cp(join(root, 'assets/brand/logo.svg'), join(distDir, 'mobile-ui/logo.svg'));
 
   console.log('Build complete: dist/server, dist/tv-app, dist/mobile-ui');
 }

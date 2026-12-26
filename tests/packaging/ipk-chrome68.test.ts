@@ -1,7 +1,99 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+
+const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function paethPredictor(a: number, b: number, c: number): number {
+  const p = a + b - c;
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
+  if (pa <= pb && pa <= pc) return a;
+  if (pb <= pc) return b;
+  return c;
+}
+
+function parsePngInfo(buf: Buffer): {
+  width: number;
+  height: number;
+  bitDepth: number;
+  colorType: number;
+  cornerAlphas: number[];
+  hasOpaqueWhitePixel: boolean;
+} {
+  expect(buf.subarray(0, 8).equals(PNG_SIG)).toBe(true);
+  let width = 0;
+  let height = 0;
+  let bitDepth = 0;
+  let colorType = 0;
+  const idatChunks: Buffer[] = [];
+  let offset = 8;
+  while (offset + 8 <= buf.length) {
+    const length = buf.readUInt32BE(offset);
+    const type = buf.subarray(offset + 4, offset + 8).toString('ascii');
+    const dataStart = offset + 8;
+    const dataEnd = dataStart + length;
+    if (type === 'IHDR') {
+      width = buf.readUInt32BE(dataStart);
+      height = buf.readUInt32BE(dataStart + 4);
+      bitDepth = buf[dataStart + 8];
+      colorType = buf[dataStart + 9];
+    } else if (type === 'IDAT') {
+      idatChunks.push(buf.subarray(dataStart, dataEnd));
+    } else if (type === 'IEND') {
+      break;
+    }
+    offset = dataEnd + 4;
+  }
+
+  let cornerAlphas: number[] = [];
+  let hasOpaqueWhitePixel = false;
+  if (colorType === 6 && bitDepth === 8 && idatChunks.length > 0) {
+    const inflated = inflateSync(Buffer.concat(idatChunks));
+    const bpp = 4;
+    const stride = width * bpp;
+    let prevRow = Buffer.alloc(stride);
+    const rows: Buffer[] = [];
+    for (let y = 0; y < height; y++) {
+      const rowOffset = y * (stride + 1);
+      const filter = inflated[rowOffset];
+      const curr = Buffer.alloc(stride);
+      for (let i = 0; i < stride; i++) {
+        const raw = inflated[rowOffset + 1 + i];
+        const a = i >= bpp ? curr[i - bpp] : 0;
+        const b = prevRow[i];
+        const c = i >= bpp ? prevRow[i - bpp] : 0;
+        if (filter === 0) curr[i] = raw;
+        else if (filter === 1) curr[i] = (raw + a) & 0xff;
+        else if (filter === 2) curr[i] = (raw + b) & 0xff;
+        else if (filter === 3) curr[i] = (raw + ((a + b) >> 1)) & 0xff;
+        else if (filter === 4) curr[i] = (raw + paethPredictor(a, b, c)) & 0xff;
+        else throw new Error(`Unsupported PNG filter ${filter}`);
+      }
+      rows.push(curr);
+      prevRow = curr;
+      if (!hasOpaqueWhitePixel) {
+        for (let x = 0; x < width; x++) {
+          const p = x * 4;
+          if (curr[p] === 255 && curr[p + 1] === 255 && curr[p + 2] === 255 && curr[p + 3] === 255) {
+            hasOpaqueWhitePixel = true;
+            break;
+          }
+        }
+      }
+    }
+    cornerAlphas = [
+      rows[0][3],
+      rows[0][(width - 1) * 4 + 3],
+      rows[height - 1][3],
+      rows[height - 1][(width - 1) * 4 + 3]
+    ];
+  }
+
+  return { width, height, bitDepth, colorType, cornerAlphas, hasOpaqueWhitePixel };
+}
 
 function parseArArchive(buf: Buffer): Map<string, Buffer> {
   const magic = buf.subarray(0, 8).toString('ascii');
@@ -106,10 +198,14 @@ describe('Chromium 68 build and webOS .ipk packaging', () => {
       id: string;
       main: string;
       disableBackHistoryAPI: boolean;
+      iconColor?: string;
+      splashBackground?: string;
     };
     expect(appInfo.id).toBe('com.lgslideshow.app');
     expect(appInfo.main).toBe('index.html');
     expect(appInfo.disableBackHistoryAPI).toBe(true);
+    expect(appInfo.iconColor).toBe('#A50034');
+    expect(appInfo.splashBackground).toBe('splashBackground.png');
 
     expect(dataFiles.has(`${base}/index.html`)).toBe(true);
     expect(dataFiles.has(`${base}/styles.css`)).toBe(true);
@@ -117,8 +213,34 @@ describe('Chromium 68 build and webOS .ipk packaging', () => {
 
     const icon = dataFiles.get(`${base}/icon.png`);
     const largeIcon = dataFiles.get(`${base}/largeIcon.png`);
-    const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    expect(icon?.subarray(0, 8).equals(pngSig)).toBe(true);
-    expect(largeIcon?.subarray(0, 8).equals(pngSig)).toBe(true);
+    const splash = dataFiles.get(`${base}/splashBackground.png`);
+    expect(icon).toBeDefined();
+    expect(largeIcon).toBeDefined();
+    expect(splash).toBeDefined();
+
+    const iconInfo = parsePngInfo(icon!);
+    expect(iconInfo.width).toBe(80);
+    expect(iconInfo.height).toBe(80);
+    expect(iconInfo.colorType).toBe(6);
+    expect(iconInfo.cornerAlphas).toEqual([0, 0, 0, 0]);
+    expect(iconInfo.hasOpaqueWhitePixel).toBe(true);
+
+    const largeIconInfo = parsePngInfo(largeIcon!);
+    expect(largeIconInfo.width).toBe(130);
+    expect(largeIconInfo.height).toBe(130);
+    expect(largeIconInfo.colorType).toBe(6);
+    expect(largeIconInfo.cornerAlphas).toEqual([0, 0, 0, 0]);
+
+    const splashInfo = parsePngInfo(splash!);
+    expect(splashInfo.width).toBe(1920);
+    expect(splashInfo.height).toBe(1080);
+
+    // /config mobile UI carries matching favicon and logo SVG assets
+    const mobileDir = join(process.cwd(), 'dist/mobile-ui');
+    const mobileHtml = await readFile(join(mobileDir, 'index.html'), 'utf8');
+    expect(mobileHtml).toContain('href="/config/favicon.svg"');
+    expect(mobileHtml).toContain('src="/config/logo.svg"');
+    expect(await readFile(join(mobileDir, 'favicon.svg'), 'utf8')).toContain('<svg');
+    expect(await readFile(join(mobileDir, 'logo.svg'), 'utf8')).toContain('<svg');
   });
 });

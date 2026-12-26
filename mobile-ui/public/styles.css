@@ -25,6 +25,28 @@ body {
   margin-bottom: 16px;
 }
 
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background-color: #A50034;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(165, 0, 52, 0.35);
+}
+
+.brand-mark img {
+  display: block;
+}
+
 .header h1 {
   font-size: 22px;
   font-weight: 700;
