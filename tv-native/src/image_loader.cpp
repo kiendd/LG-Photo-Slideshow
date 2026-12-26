@@ -55,6 +55,7 @@ void ImageLoader::clearQueue() {
     std::lock_guard<std::mutex> lock(mutex_);
     queue_.clear();
     completed_.clear();
+    priorityKey_.clear();
   }
   clearLiveQueue();
 }
@@ -71,12 +72,22 @@ void ImageLoader::requestFrame(const std::string& key,
                                FitMode fitMode,
                                bool highPriority) {
   std::lock_guard<std::mutex> lock(mutex_);
+  if (highPriority) {
+    priorityKey_ = key;
+  }
   if (activeKey_ == key) return;
   for (const auto& c : completed_) {
     if (c->key == key) return;
   }
-  for (const auto& j : queue_) {
-    if (j.key == key) return;
+  for (auto it = queue_.begin(); it != queue_.end(); ++it) {
+    if (it->key == key) {
+      if (highPriority && it != queue_.begin()) {
+        Job promoted = std::move(*it);
+        queue_.erase(it);
+        queue_.push_front(std::move(promoted));
+      }
+      return;
+    }
   }
   Job job{key, baseUrl, frame, fitMode};
   if (highPriority) {
@@ -105,6 +116,18 @@ void ImageLoader::requestSingleCell(const std::string& key,
 
 bool ImageLoader::hasCompleted(const std::string& key) const {
   std::lock_guard<std::mutex> lock(mutex_);
+  for (const auto& c : completed_) {
+    if (c->key == key) return true;
+  }
+  return false;
+}
+
+bool ImageLoader::isTracked(const std::string& key) const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (activeKey_ == key) return true;
+  for (const auto& j : queue_) {
+    if (j.key == key) return true;
+  }
   for (const auto& c : completed_) {
     if (c->key == key) return true;
   }
@@ -219,7 +242,14 @@ void ImageLoader::workerLoop() {
       if (!stop_) {
         completed_.push_back(std::move(decoded));
         while (completed_.size() > 2) {
-          completed_.erase(completed_.begin());
+          auto evictIt = completed_.begin();
+          for (auto it = completed_.begin(); it != completed_.end(); ++it) {
+            if ((*it)->key != priorityKey_) {
+              evictIt = it;
+              break;
+            }
+          }
+          completed_.erase(evictIt);
         }
       }
     }

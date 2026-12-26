@@ -26,6 +26,7 @@ add_library(slideshow_core STATIC
   src/config_store.cpp
   src/net.cpp
   src/focal_analyzer.cpp
+  src/image_loader.cpp
 )
 target_include_directories(slideshow_core PUBLIC src third_party third_party/libfacedetection)
 find_package(Threads REQUIRED)
@@ -53,7 +54,6 @@ if(BUILD_TV_APP)
   add_executable(lg-slideshow
     src/main.cpp
     src/audio_player.cpp
-    src/image_loader.cpp
     src/gl_renderer.cpp
     src/text_renderer.cpp
   )

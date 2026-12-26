@@ -8,6 +8,7 @@
 
 #include "config_store.hpp"
 #include "focal_analyzer.hpp"
+#include "image_loader.hpp"
 #include "models.hpp"
 #include "net.hpp"
 #include "qrcodegen.h"
@@ -924,6 +925,70 @@ void testSmartAutoBalance() {
   assert(st.smartAutoBalance == lgs::SmartAutoBalance::CollageFirst);
 }
 
+void testPendingFrameTimerAndLoader() {
+  // 1. Timer advances normally and holds elapsed at duration when triggering auto-advance
+  auto t1 = lgs::stepAutoSlideTimer(9.5f, 10.0f, 0.25f, false, true, false, false);
+  assert(approx(t1.elapsedSec, 9.75f, 0.001f));
+  assert(!t1.shouldAutoAdvance);
+
+  auto t2 = lgs::stepAutoSlideTimer(t1.elapsedSec, 10.0f, 0.5f, false, true, false, false);
+  assert(approx(t2.elapsedSec, 10.0f, 0.001f));
+  assert(t2.shouldAutoAdvance);
+
+  // 2. While waiting for a pending frame/swap, timer MUST hold at duration and never re-trigger
+  float elapsed = t2.elapsedSec;
+  for (int i = 0; i < 30; ++i) {
+    auto held = lgs::stepAutoSlideTimer(elapsed, 10.0f, 1.0f, false, true, false, true);
+    assert(approx(held.elapsedSec, 10.0f, 0.001f));
+    assert(!held.shouldAutoAdvance);
+    elapsed = held.elapsedSec;
+  }
+
+  // Paused / disconnected / no current frame hold state without advancing
+  auto pausedStep = lgs::stepAutoSlideTimer(4.0f, 10.0f, 1.0f, true, true, false, false);
+  assert(approx(pausedStep.elapsedSec, 4.0f, 0.001f));
+  assert(!pausedStep.shouldAutoAdvance);
+
+  auto discStep = lgs::stepAutoSlideTimer(4.0f, 10.0f, 1.0f, false, true, true, false);
+  assert(approx(discStep.elapsedSec, 4.0f, 0.001f));
+  assert(!discStep.shouldAutoAdvance);
+
+  // 3. ImageLoader tracks queued keys, promotes existing key on highPriority, clears cleanly
+  lgs::ImageLoader loader;
+  lgs::PlannedFrame f1;
+  f1.layout = "single";
+  f1.cellMaxResolution = 1920;
+  lgs::PhotoItem p1;
+  p1.id = "p1";
+  f1.photos.push_back(p1);
+
+  assert(!loader.isTracked("frame-1"));
+  loader.requestFrame("frame-1", "http://127.0.0.1:1", f1, lgs::FitMode::Fill, false);
+  assert(loader.isTracked("frame-1"));
+  loader.requestFrame("frame-2", "http://127.0.0.1:1", f1, lgs::FitMode::Fill, false);
+  loader.requestFrame("frame-1", "http://127.0.0.1:1", f1, lgs::FitMode::Fill, true);
+  assert(loader.isTracked("frame-1"));
+  assert(loader.isTracked("frame-2"));
+  loader.clearQueue();
+  assert(!loader.isTracked("frame-1"));
+  assert(!loader.isTracked("frame-2"));
+
+  // 4. DecodedFrame::hasValidCell detects frames where all cells failed to decode
+  lgs::DecodedFrame df;
+  assert(!df.hasValidCell());
+  lgs::DecodedCell emptyCell;
+  emptyCell.photoId = "bad";
+  df.cells.push_back(emptyCell);
+  assert(!df.hasValidCell());
+  lgs::DecodedCell goodCell;
+  goodCell.photoId = "ok";
+  goodCell.main.width = 2;
+  goodCell.main.height = 2;
+  goodCell.main.rgba.assign(16, 255);
+  df.cells.push_back(goodCell);
+  assert(df.hasValidCell());
+}
+
 }  // namespace
 
 int main() {
@@ -939,6 +1004,7 @@ int main() {
   testRandomEffectsAndSwapPlanner();
   testSmartFocalCrop();
   testSmartAutoBalance();
+  testPendingFrameTimerAndLoader();
   std::cout << "All slideshow_core tests passed!" << std::endl;
   return 0;
 }

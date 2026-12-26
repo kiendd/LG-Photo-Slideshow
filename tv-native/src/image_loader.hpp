@@ -32,6 +32,12 @@ struct DecodedFrame {
   PlannedFrame frame;
   FitMode fitMode = FitMode::FitBlur;
   std::vector<DecodedCell> cells;
+  bool hasValidCell() const {
+    for (const auto& cell : cells) {
+      if (cell.main.valid()) return true;
+    }
+    return false;
+  }
 };
 
 struct DecodedLiveClip {
@@ -63,6 +69,7 @@ class ImageLoader {
 
   std::shared_ptr<DecodedFrame> popCompleted(const std::string& key);
   bool hasCompleted(const std::string& key) const;
+  bool isTracked(const std::string& key) const;
   void clearQueue();
 
   void requestLivePhoto(const std::string& key,
@@ -98,6 +105,7 @@ class ImageLoader {
   std::deque<Job> queue_;
   std::vector<std::shared_ptr<DecodedFrame>> completed_;
   std::string activeKey_;
+  std::string priorityKey_;
 
   std::thread liveWorker_;
   mutable std::mutex liveMutex_;

@@ -273,6 +273,19 @@ class CollageSwapPlanner {
   size_t poolCursor_ = 0;
 };
 
+struct PlaybackTimerStep {
+  float elapsedSec = 0.0f;
+  bool shouldAutoAdvance = false;
+};
+
+PlaybackTimerStep stepAutoSlideTimer(float elapsedSec,
+                                     float durationSec,
+                                     float dt,
+                                     bool paused,
+                                     bool hasCurrentFrame,
+                                     bool sourceDisconnected,
+                                     bool hasPendingLoad);
+
 struct OverlayData {
   bool visible = false;
   std::string clockText;

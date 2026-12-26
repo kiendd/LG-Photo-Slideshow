@@ -217,6 +217,8 @@ int main(int argc, char* argv[]) {
   PlannedFrame pendingFrame;
   bool hasPendingFrame = false;
   bool pendingImmediate = false;
+  bool pendingFrameRetried = false;
+  int consecutiveLoadFailures = 0;
   float pendingWaitSec = 0.0f;
 
   CollageSwapPlanner swapPlanner;
@@ -454,6 +456,7 @@ int main(int argc, char* argv[]) {
     pendingFrameKey = key;
     hasPendingFrame = true;
     pendingImmediate = immediate;
+    pendingFrameRetried = false;
     pendingWaitSec = 0.0f;
     loader.requestFrame(key, serverUrl, f, settings.fitMode, true);
   };
@@ -891,30 +894,51 @@ int main(int argc, char* argv[]) {
     // Check if pending single-cell swap finished decoding on background thread
     if (hasPendingSwap) {
       auto decoded = loader.popCompleted(pendingSwapKey);
-      if (decoded && !decoded->cells.empty() && pendingSwapCellIdx < currentFrame.photos.size()) {
-        currentFrame = pendingSwapFrame;
-        hasPendingSwap = false;
-        currentFrameDurationSec = static_cast<float>(resolveSlideDurationSec(settings));
-        slideElapsedSec = 0.0f;
-        TransitionType tr = resolveTransitionType(
-            settings.transitionType, lastResolvedTransition, hasLastTransition);
-        lastResolvedTransition = tr;
-        hasLastTransition = true;
-        float trDur = resolveTransitionDurationSec(settings);
-        int kbVar = resolveKenBurnsVariant(settings.kenBurnsMode, lastKbVariant);
-        if (kbVar >= 0) lastKbVariant = kbVar;
-        renderer.commitCellSwap(pendingSwapCellIdx, decoded->cells[0], settings,
-                                currentFrameDurationSec, tr, trDur, kbVar, pendingSwapImmediate);
+      if (decoded) {
+        if (!decoded->cells.empty() && decoded->cells[0].main.valid() &&
+            pendingSwapCellIdx < currentFrame.photos.size()) {
+          consecutiveLoadFailures = 0;
+          currentFrame = pendingSwapFrame;
+          hasPendingSwap = false;
+          currentFrameDurationSec = static_cast<float>(resolveSlideDurationSec(settings));
+          slideElapsedSec = 0.0f;
+          TransitionType tr = resolveTransitionType(
+              settings.transitionType, lastResolvedTransition, hasLastTransition);
+          lastResolvedTransition = tr;
+          hasLastTransition = true;
+          float trDur = resolveTransitionDurationSec(settings);
+          int kbVar = resolveKenBurnsVariant(settings.kenBurnsMode, lastKbVariant);
+          if (kbVar >= 0) lastKbVariant = kbVar;
+          renderer.commitCellSwap(pendingSwapCellIdx, decoded->cells[0], settings,
+                                  currentFrameDurationSec, tr, trDur, kbVar, pendingSwapImmediate);
 
-        if (settings.livePhotoEnabled && !serverUrl.empty() &&
-            pendingSwapCellIdx < currentFrame.photos.size() &&
-            currentFrame.photos[pendingSwapCellIdx].hasLivePhoto) {
-          if (pendingLiveKeys.size() < currentFrame.photos.size()) {
-            pendingLiveKeys.resize(currentFrame.photos.size());
+          if (settings.livePhotoEnabled && !serverUrl.empty() &&
+              pendingSwapCellIdx < currentFrame.photos.size() &&
+              currentFrame.photos[pendingSwapCellIdx].hasLivePhoto) {
+            if (pendingLiveKeys.size() < currentFrame.photos.size()) {
+              pendingLiveKeys.resize(currentFrame.photos.size());
+            }
+            std::string lpKey = pendingSwapKey + "#lp" + std::to_string(pendingSwapCellIdx);
+            pendingLiveKeys[pendingSwapCellIdx] = lpKey;
+            loader.requestLivePhoto(lpKey, serverUrl, currentFrame.photos[pendingSwapCellIdx].id, 720);
           }
-          std::string lpKey = pendingSwapKey + "#lp" + std::to_string(pendingSwapCellIdx);
-          pendingLiveKeys[pendingSwapCellIdx] = lpKey;
-          loader.requestLivePhoto(lpKey, serverUrl, currentFrame.photos[pendingSwapCellIdx].id, 720);
+        } else {
+          hasPendingSwap = false;
+          swapPlanner.reset();
+          consecutiveLoadFailures += 1;
+          if (frames.size() > 1 &&
+              consecutiveLoadFailures < std::min<int>(5, static_cast<int>(frames.size()))) {
+            showNext(false);
+          } else {
+            showToast("Không tải được khung tiếp theo — đang thử lại", true, false, 4.0f);
+            slideElapsedSec = std::max(0.0f, currentFrameDurationSec - 3.0f);
+          }
+        }
+      } else if (!loader.isTracked(pendingSwapKey)) {
+        hasPendingSwap = false;
+        swapPlanner.reset();
+        if (!frames.empty()) {
+          showNext(false);
         }
       } else {
         pendingWaitSec += dt;
@@ -925,45 +949,73 @@ int main(int argc, char* argv[]) {
     if (hasPendingFrame) {
       auto decoded = loader.popCompleted(pendingFrameKey);
       if (decoded) {
-        currentFrame = pendingFrame;
-        hasCurrentFrame = true;
-        hasPendingFrame = false;
-        currentFrameDurationSec = static_cast<float>(resolveSlideDurationSec(settings));
-        slideElapsedSec = 0.0f;
-        TransitionType tr = resolveTransitionType(
-            settings.transitionType, lastResolvedTransition, hasLastTransition);
-        lastResolvedTransition = tr;
-        hasLastTransition = true;
-        float trDur = resolveTransitionDurationSec(settings);
-        std::vector<int> kbVars;
-        kbVars.reserve(decoded->cells.size());
-        for (size_t i = 0; i < decoded->cells.size(); ++i) {
-          int v = resolveKenBurnsVariant(settings.kenBurnsMode, lastKbVariant);
-          if (v >= 0) lastKbVariant = v;
-          kbVars.push_back(v);
-        }
-        renderer.commitFrame(decoded, settings, currentFrameDurationSec, tr, trDur, kbVars,
-                             pendingImmediate);
+        if (decoded->hasValidCell()) {
+          consecutiveLoadFailures = 0;
+          currentFrame = pendingFrame;
+          hasCurrentFrame = true;
+          hasPendingFrame = false;
+          currentFrameDurationSec = static_cast<float>(resolveSlideDurationSec(settings));
+          slideElapsedSec = 0.0f;
+          TransitionType tr = resolveTransitionType(
+              settings.transitionType, lastResolvedTransition, hasLastTransition);
+          lastResolvedTransition = tr;
+          hasLastTransition = true;
+          float trDur = resolveTransitionDurationSec(settings);
+          std::vector<int> kbVars;
+          kbVars.reserve(decoded->cells.size());
+          for (size_t i = 0; i < decoded->cells.size(); ++i) {
+            int v = resolveKenBurnsVariant(settings.kenBurnsMode, lastKbVariant);
+            if (v >= 0) lastKbVariant = v;
+            kbVars.push_back(v);
+          }
+          renderer.commitFrame(decoded, settings, currentFrameDurationSec, tr, trDur, kbVars,
+                               pendingImmediate);
 
-        // Request background Live Photo clips for cells that have paired MOV
-        pendingLiveKeys.assign(currentFrame.photos.size(), "");
-        if (settings.livePhotoEnabled && !serverUrl.empty()) {
-          int lpRes = (currentFrame.photos.size() == 1) ? 960 : 720;
-          for (size_t i = 0; i < currentFrame.photos.size(); ++i) {
-            const auto& p = currentFrame.photos[i];
-            if (p.hasLivePhoto) {
-              std::string lpKey = pendingFrameKey + "#lp" + std::to_string(i);
-              pendingLiveKeys[i] = lpKey;
-              loader.requestLivePhoto(lpKey, serverUrl, p.id, lpRes);
+          // Request background Live Photo clips for cells that have paired MOV
+          pendingLiveKeys.assign(currentFrame.photos.size(), "");
+          if (settings.livePhotoEnabled && !serverUrl.empty()) {
+            int lpRes = (currentFrame.photos.size() == 1) ? 960 : 720;
+            for (size_t i = 0; i < currentFrame.photos.size(); ++i) {
+              const auto& p = currentFrame.photos[i];
+              if (p.hasLivePhoto) {
+                std::string lpKey = pendingFrameKey + "#lp" + std::to_string(i);
+                pendingLiveKeys[i] = lpKey;
+                loader.requestLivePhoto(lpKey, serverUrl, p.id, lpRes);
+              }
             }
           }
-        }
 
-        if (!startupHintShown) {
-          startupHintShown = true;
-          showToast("Bấm OK hoặc di chuyển con trỏ để mở Điều khiển", false, false, 5.0f);
+          if (!startupHintShown) {
+            startupHintShown = true;
+            showToast("Bấm OK hoặc di chuyển con trỏ để mở Điều khiển", false, false, 5.0f);
+          }
+          preloadNext();
+        } else {
+          hasPendingFrame = false;
+          consecutiveLoadFailures += 1;
+          if (frames.size() > 1 &&
+              consecutiveLoadFailures < std::min<int>(5, static_cast<int>(frames.size()))) {
+            showNext(false);
+          } else {
+            showToast("Không tải được khung tiếp theo — đang thử lại", true, false, 4.0f);
+            slideElapsedSec = std::max(0.0f, currentFrameDurationSec - 3.0f);
+          }
         }
-        preloadNext();
+      } else if (!loader.isTracked(pendingFrameKey)) {
+        if (!pendingFrameRetried && !serverUrl.empty()) {
+          pendingFrameRetried = true;
+          loader.requestFrame(pendingFrameKey, serverUrl, pendingFrame, settings.fitMode, true);
+        } else {
+          hasPendingFrame = false;
+          consecutiveLoadFailures += 1;
+          if (frames.size() > 1 &&
+              consecutiveLoadFailures < std::min<int>(5, static_cast<int>(frames.size()))) {
+            showNext(false);
+          } else {
+            showToast("Không tải được khung tiếp theo — đang thử lại", true, false, 4.0f);
+            slideElapsedSec = std::max(0.0f, currentFrameDurationSec - 3.0f);
+          }
+        }
       } else {
         pendingWaitSec += dt;
       }
@@ -1220,12 +1272,17 @@ int main(int argc, char* argv[]) {
       if (wasTransitioning) {
         slideElapsedSec = 0.0f;
       }
-      if (!paused && hasCurrentFrame && sourceStatus.state != "disconnected") {
-        slideElapsedSec += dt;
-        if (slideElapsedSec >= currentFrameDurationSec) {
-          slideElapsedSec = 0.0f;
-          showNext(false);
-        }
+      auto timerStep = stepAutoSlideTimer(
+          slideElapsedSec,
+          currentFrameDurationSec,
+          dt,
+          paused,
+          hasCurrentFrame,
+          sourceStatus.state == "disconnected",
+          hasPendingFrame || hasPendingSwap);
+      slideElapsedSec = timerStep.elapsedSec;
+      if (timerStep.shouldAutoAdvance) {
+        showNext(false);
       }
       shiftElapsedSec += dt;
       if (shiftElapsedSec >= 120.0f) {
@@ -1265,9 +1322,9 @@ int main(int argc, char* argv[]) {
         text.drawSplitOverlay(renderer, ovData, getPixelShiftPosition(shiftStep));
       }
       if (settings.showProgressBar && !isTr && currentFrameDurationSec > 0.0f) {
-        text.drawProgressBar(renderer, slideElapsedSec / currentFrameDurationSec);
+        text.drawProgressBar(renderer, std::min(1.0f, slideElapsedSec / currentFrameDurationSec));
       }
-      if (hasPendingFrame && pendingWaitSec > 0.35f) {
+      if ((hasPendingFrame || hasPendingSwap) && pendingWaitSec > 0.35f) {
         text.drawLoadingPill(renderer, "Đang tải khung tiếp theo...", spinnerAngle);
       }
       if (mode == AppMode::Playing && floatingRemainSec > 0.0f) {

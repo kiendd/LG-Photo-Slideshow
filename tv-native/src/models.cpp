@@ -1325,6 +1325,27 @@ const PixelShiftPosition kShiftPositions[] = {
 
 }  // namespace
 
+PlaybackTimerStep stepAutoSlideTimer(float elapsedSec,
+                                     float durationSec,
+                                     float dt,
+                                     bool paused,
+                                     bool hasCurrentFrame,
+                                     bool sourceDisconnected,
+                                     bool hasPendingLoad) {
+  if (paused || !hasCurrentFrame || sourceDisconnected) {
+    return {elapsedSec, false};
+  }
+  const float safeDuration = std::max(0.0f, durationSec);
+  if (hasPendingLoad) {
+    return {safeDuration > 0.0f ? std::min(elapsedSec, safeDuration) : elapsedSec, false};
+  }
+  float next = elapsedSec + std::max(0.0f, dt);
+  if (safeDuration > 0.0f && next >= safeDuration) {
+    return {safeDuration, true};
+  }
+  return {next, false};
+}
+
 OverlayData formatOverlayData(const PlannedFrame* frame,
                               const OverlaySettings& settings,
                               int hour,
