@@ -24,6 +24,7 @@ struct DecodedCell {
   std::string photoId;
   DecodedImage main;
   DecodedImage blur;
+  FocalPoint focal;
 };
 
 struct DecodedFrame {

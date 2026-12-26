@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "focal_analyzer.hpp"
 #include "net.hpp"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -201,6 +202,9 @@ void ImageLoader::workerLoop() {
       const std::string photoUrl =
           job.baseUrl + "/api/image/" + photo.id + "?max=" + std::to_string(maxRes);
       cell.main = fetchAndDecode(photoUrl);
+      if (cell.main.valid() && !stop_) {
+        cell.focal = analyzeFocalPoint(cell.main.rgba.data(), cell.main.width, cell.main.height);
+      }
       if (job.fitMode == FitMode::FitBlur && !stop_) {
         const std::string blurUrl =
             job.baseUrl + "/api/image/" + photo.id + "?max=" + std::to_string(maxRes) + "&variant=blur";

@@ -1,3 +1,4 @@
+#include "focal_analyzer.hpp"
 #include "gl_renderer.hpp"
 
 #include <algorithm>
@@ -479,6 +480,7 @@ void GlRenderer::commitFrame(const std::shared_ptr<DecodedFrame>& decoded,
                        ? cellKbVariants[i]
                        : static_cast<int>(i % 6);
     tc.kbElapsedSec = 0.0f;
+    tc.focal = src.focal;
     next.cells.push_back(tc);
   }
   if (next.cells.empty()) {
@@ -543,6 +545,7 @@ void GlRenderer::commitCellSwap(size_t cellIdx,
   }
   replacement.kbVariant = kbVariant >= 0 ? kbVariant : static_cast<int>(cellIdx % 6);
   replacement.kbElapsedSec = 0.0f;
+  replacement.focal = newCell.focal;
   current_.cells[cellIdx] = replacement;
 
   bool ultraSmooth = settings.performanceMode == PerformanceMode::UltraSmooth;
@@ -772,13 +775,14 @@ void GlRenderer::renderCellQuad(const TextureCell& cell,
     const int v = ((cell.kbVariant % 6) + 6) % 6;
     if (fitMode == FitMode::Fill) {
       // Overscan >= 1.08 guarantees zero exposed black edges across all 6 motion directions
+      const float panVAmp = cell.focal.hasFaces ? 0.014f : 0.026f;
       switch (v) {
         case 0: kbScale = 1.08f + 0.10f * p; break;
         case 1: kbScale = 1.18f - 0.10f * p; break;
         case 2: kbScale = 1.14f; kbPanX = (-0.028f + 0.056f * p) * cellRect.w; break;
         case 3: kbScale = 1.14f; kbPanX = (0.028f - 0.056f * p) * cellRect.w; break;
-        case 4: kbScale = 1.14f; kbPanY = (-0.026f + 0.052f * p) * cellRect.h; break;
-        case 5: kbScale = 1.14f; kbPanY = (0.026f - 0.052f * p) * cellRect.h; break;
+        case 4: kbScale = 1.14f; kbPanY = (-panVAmp + 2.0f * panVAmp * p) * cellRect.h; break;
+        case 5: kbScale = 1.14f; kbPanY = (panVAmp - 2.0f * panVAmp * p) * cellRect.h; break;
       }
     } else {
       switch (v) {
@@ -799,15 +803,11 @@ void GlRenderer::renderCellQuad(const TextureCell& cell,
   float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
 
   if (fitMode == FitMode::Fill) {
-    if (imgAr > cellAr) {
-      float crop = cellAr / imgAr;
-      u0 = (1.0f - crop) * 0.5f;
-      u1 = 1.0f - u0;
-    } else {
-      float crop = imgAr / cellAr;
-      v0 = (1.0f - crop) * 0.5f;
-      v1 = 1.0f - v0;
-    }
+    UvRect uv = computeFillCropUv(fgW, fgH, cellRect.w, cellRect.h, cell.focal);
+    u0 = uv.u0;
+    v0 = uv.v0;
+    u1 = uv.u1;
+    v1 = uv.v1;
   } else {
     if (imgAr > cellAr) {
       dh = cellRect.w / imgAr;

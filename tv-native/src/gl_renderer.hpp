@@ -27,6 +27,7 @@ struct TextureCell {
   bool liveFinished = false;
   int kbVariant = 0;
   float kbElapsedSec = 0.0f;
+  FocalPoint focal;
 };
 
 struct GpuFrame {
