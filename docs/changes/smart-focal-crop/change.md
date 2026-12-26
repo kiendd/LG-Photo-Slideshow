@@ -1,7 +1,7 @@
 ---
 id: smart-focal-crop
 title: Căn khung thông minh theo khuôn mặt và trọng tâm chủ thể (Smart Focal Crop)
-status: planned
+status: implemented
 classification: architectural
 created: 2026-12-26
 domains: [tv-slideshow, media-server]

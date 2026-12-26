@@ -30,7 +30,7 @@ change: smart-focal-crop
 
 ## 3. Đóng gói & Kiểm chứng toàn diện
 
-- [ ] 3.1 Build đủ Web, Server, macOS Simulator, Native ARMv7 `.ipk` (xác minh 0 `.so` mới), chạy toàn bộ kiểm thử/validator và đánh dấu `status: implemented` — verify: `npm run build && npm run package:ipk && npm run build:sim && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-mac --output-on-failure && /Users/kien/.agents/skills/productflow/scripts/pf-validate`
+- [x] 3.1 Build đủ Web, Server, macOS Simulator, Native ARMv7 `.ipk` (xác minh 0 `.so` mới), chạy toàn bộ kiểm thử/validator và đánh dấu `status: implemented` — verify: `npm run build && npm run package:ipk && npm run build:sim && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-mac --output-on-failure && /Users/kien/.agents/skills/productflow/scripts/pf-validate`
   - Requirements: REQ-TV-SLIDESHOW-047, REQ-TV-SLIDESHOW-048, REQ-MEDIA-SERVER-021
   - Files: modify `docs/changes/smart-focal-crop/change.md`, modify `docs/changes/smart-focal-crop/tasks.md`
   - Steps: chạy build/đóng gói theo đúng thứ tự → chạy toàn bộ test & validator → đánh dấu `status: implemented` và tick hoàn tất → commit
