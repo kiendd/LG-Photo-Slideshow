@@ -561,8 +561,12 @@ void TextRenderer::drawSettingsModal(GlRenderer& gl,
   gl.drawSolidRect(cx, cy, cardW, cardH, 0.06f, 0.08f, 0.14f, 0.97f);
 
   // Header
-  drawText(gl, "Cài đặt LG Slideshow", cx + padX, cy + 24.0f, 1.05f, 0.98f, 0.98f, 0.99f);
-  drawText(gl, "◀ ▶ chỉnh trực tiếp  •  OK chọn  •  Back đóng",
+  const bool inHub = (panel.view() == SettingsView::ModeHub);
+  drawText(gl, inHub ? "Chế độ trình chiếu" : "Tuỳ chỉnh chi tiết",
+           cx + padX, cy + 24.0f, 1.05f, 0.98f, 0.98f, 0.99f);
+  drawText(gl,
+           inHub ? "Chọn nhanh chế độ bằng OK  •  Back đóng"
+                 : "◀ ▶ chỉnh trực tiếp  •  OK chọn  •  Back về Chọn chế độ",
            cx + padX, cy + 72.0f, 0.58f, 0.65f, 0.74f, 0.86f);
 
   // Top-right Close button
@@ -574,6 +578,113 @@ void TextRenderer::drawSettingsModal(GlRenderer& gl,
   float clw = measureText("Đóng", 0.66f);
   drawText(gl, "Đóng", closeX + (closeW - clw) * 0.5f, closeY + 11.0f, 0.66f, 0.98f, 0.98f, 0.99f);
   outHits.closeBtn = {"close", "Đóng", {closeX, closeY, closeW, closeH}, false};
+
+  if (inHub) {
+    const auto& cards = SettingsPanelState::hubCards();
+    const DisplayPreset activePreset = detectDisplayPreset(settings);
+    const float gridY = cy + 132.0f;
+    const float gap = 22.0f;
+    const float bodyW = cardW - 2.0f * padX;
+    const float kw = (bodyW - gap) * 0.5f;
+    const float kh = 218.0f;
+
+    for (int i = 0; i < 4; ++i) {
+      const auto& card = cards[static_cast<size_t>(i)];
+      int row = i / 2;
+      int col = i % 2;
+      float kx = cx + padX + static_cast<float>(col) * (kw + gap);
+      float ky = gridY + static_cast<float>(row) * (kh + gap);
+      bool focused = (panel.hubFocusIndex() == i);
+      bool active = (card.preset == activePreset);
+      bool isCustomCard = (i == 3);
+
+      if (focused) {
+        gl.drawSolidRect(kx - 4.0f, ky - 4.0f, kw + 8.0f, kh + 8.0f, 0.38f, 0.68f, 1.0f, 1.0f);
+      }
+      if (active) {
+        gl.drawSolidRect(kx, ky, kw, kh,
+                         isCustomCard ? 0.30f : 0.08f,
+                         isCustomCard ? 0.22f : 0.27f,
+                         isCustomCard ? 0.12f : 0.45f,
+                         1.0f);
+      } else {
+        gl.drawSolidRect(kx, ky, kw, kh,
+                         focused ? 0.14f : 0.09f,
+                         focused ? 0.20f : 0.12f,
+                         focused ? 0.32f : 0.19f,
+                         1.0f);
+      }
+
+      // Badge top-right
+      std::string badge = isCustomCard
+                              ? (active ? "✓ Đang tuỳ chỉnh" : "Mở bảng 4 thẻ ▸")
+                              : (active ? "✓ Đang dùng" : "Chọn chế độ");
+      float bw = std::max(146.0f, measureText(badge, 0.56f) + 28.0f);
+      float bx = kx + kw - bw - 24.0f;
+      float by = ky + 24.0f;
+      float bh = 40.0f;
+      gl.drawSolidRect(bx, by, bw, bh,
+                       active ? (isCustomCard ? 0.72f : 0.11f) : 0.16f,
+                       active ? (isCustomCard ? 0.42f : 0.54f) : 0.21f,
+                       active ? (isCustomCard ? 0.12f : 0.38f) : 0.30f,
+                       1.0f);
+      float btw = measureText(badge, 0.56f);
+      drawText(gl, badge, bx + (bw - btw) * 0.5f, by + 7.0f, 0.56f, 1.0f, 1.0f, 1.0f);
+
+      drawText(gl, truncateText(card.title, 0.88f, kw - 48.0f),
+               kx + 28.0f, ky + 84.0f, 0.88f, 0.98f, 0.99f, 1.0f);
+      drawText(gl, truncateText(card.subtitle, 0.60f, kw - 56.0f),
+               kx + 28.0f, ky + 142.0f, 0.60f,
+               active ? 0.86f : 0.72f, active ? 0.94f : 0.78f, active ? 1.0f : 0.88f);
+      outHits.hubCards.push_back({card.id, card.title, {kx, ky, kw, kh}, active});
+    }
+
+    // Shortcut strip for preset-independent items (Folders, Music, Volume)
+    const float scLabelY = gridY + 2.0f * (kh + gap) + 18.0f;
+    drawText(gl, "Tiện ích nhanh (giữ nguyên khi đổi chế độ):",
+             cx + padX, scLabelY, 0.60f, 0.70f, 0.78f, 0.89f);
+
+    const float scY = scLabelY + 46.0f;
+    const float scGap = 18.0f;
+    const float scW = (bodyW - 2.0f * scGap) / 3.0f;
+    const float scH = 88.0f;
+
+    std::string folderDesc = settings.folders.empty()
+                                 ? "Tất cả"
+                                 : std::to_string(settings.folders.size()) + " đã chọn";
+    std::string labels[3] = {
+        "Thư mục ảnh: " + folderDesc + " ▸",
+        std::string("Nhạc nền: ") + (settings.music.enabled ? "✓ Bật" : "Tắt"),
+        "Âm lượng nhạc: " + std::to_string(settings.music.volume) + "%"};
+    for (int i = 0; i < 3; ++i) {
+      int hubIdx = 4 + i;
+      float sx = cx + padX + static_cast<float>(i) * (scW + scGap);
+      bool focused = (panel.hubFocusIndex() == hubIdx);
+      if (focused) {
+        gl.drawSolidRect(sx - 3.0f, scY - 3.0f, scW + 6.0f, scH + 6.0f, 0.38f, 0.68f, 1.0f, 1.0f);
+      }
+      gl.drawSolidRect(sx, scY, scW, scH,
+                       focused ? 0.14f : 0.10f,
+                       focused ? 0.24f : 0.14f,
+                       focused ? 0.40f : 0.22f,
+                       1.0f);
+      std::string txt = truncateText(labels[i], 0.64f, scW - 28.0f);
+      float lw = measureText(txt, 0.64f);
+      drawText(gl, txt, sx + (scW - lw) * 0.5f, scY + 28.0f, 0.64f, 0.96f, 0.98f, 1.0f);
+      outHits.hubShortcuts.push_back({"sc_" + std::to_string(i), labels[i], {sx, scY, scW, scH}, focused});
+    }
+    return;
+  }
+
+  // Back-to-ModeHub button in DetailedTabs header
+  const float backW = 168.0f;
+  const float backH = 50.0f;
+  const float backX = closeX - 14.0f - backW;
+  const float backY = closeY;
+  gl.drawSolidRect(backX, backY, backW, backH, 0.13f, 0.25f, 0.45f, 1.0f);
+  float bwTxt = measureText("← Chế độ", 0.64f);
+  drawText(gl, "← Chế độ", backX + (backW - bwTxt) * 0.5f, backY + 12.0f, 0.64f, 0.98f, 0.98f, 0.99f);
+  outHits.backToHubBtn = {"back_hub", "← Chế độ", {backX, backY, backW, backH}, false};
 
   // 4 Tabs
   const auto& tabs = SettingsPanelState::tabTitles();

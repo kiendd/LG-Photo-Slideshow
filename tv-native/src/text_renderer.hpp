@@ -32,6 +32,9 @@ struct UiButton {
 };
 
 struct SettingsHitTargets {
+  std::vector<UiButton> hubCards;
+  std::vector<UiButton> hubShortcuts;
+  UiButton backToHubBtn;
   std::vector<UiButton> tabs;
   std::vector<UiButton> rows;
   std::vector<UiButton> gridCells;

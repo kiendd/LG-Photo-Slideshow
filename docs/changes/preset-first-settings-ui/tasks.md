@@ -11,7 +11,7 @@ change: preset-first-settings-ui
   - Files: modify `tv-native/src/settings_panel.hpp`, modify `tv-native/src/settings_panel.cpp`, modify `tv-native/tests/core_tests.cpp`
   - Steps: cập nhật/bổ sung unit test cho `ModeHub`, 4 thẻ chế độ, 3 lối tắt (*Thư mục ảnh*, *Nhạc nền*, *Âm lượng*), drill-down vào `DetailedTabs`/Tab 3 và `Back` theo tầng → build host thấy fail → cài đặt trong `settings_panel.{hpp,cpp}` → chạy `ctest` xanh → commit
 
-- [ ] 1.2 Vẽ giao diện 4 thẻ chế độ nổi bật, thanh lối tắt Thư mục/Nhạc, nút `← Chế độ` và nối điều khiển con trỏ Magic Remote trong `text_renderer` & `main.cpp` — verify: `cmake --build tv-native/build-host && ctest --test-dir tv-native/build-host --output-on-failure && npm run build:native`
+- [x] 1.2 Vẽ giao diện 4 thẻ chế độ nổi bật, thanh lối tắt Thư mục/Nhạc, nút `← Chế độ` và nối điều khiển con trỏ Magic Remote trong `text_renderer` & `main.cpp` — verify: `cmake --build tv-native/build-host && ctest --test-dir tv-native/build-host --output-on-failure && npm run build:native`
   - Requirements: REQ-TV-SLIDESHOW-038
   - Files: modify `tv-native/src/text_renderer.hpp`, modify `tv-native/src/text_renderer.cpp`, modify `tv-native/src/main.cpp`
   - Steps: thêm `hubCards`/`hubShortcuts`/`backToHubBtn` vào `SettingsHitTargets`, vẽ màn hình `ModeHub` `2×2` và nút `← Chế độ`, nối hit-test con trỏ trong `main.cpp` → chạy `ctest` và cross-compile ARMv7 `npm run build:native` xanh → commit

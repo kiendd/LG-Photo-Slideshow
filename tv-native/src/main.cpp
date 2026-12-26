@@ -862,6 +862,27 @@ int main(int argc, char* argv[]) {
           panelSnapshotValid = true;
           if (hitTest(settingsHits.closeBtn.rect, mx, my)) {
             mode = AppMode::Playing;
+          } else if (settingsPanel.view() == SettingsView::ModeHub) {
+            bool hit = false;
+            for (size_t i = 0; i < settingsHits.hubCards.size(); ++i) {
+              if (hitTest(settingsHits.hubCards[i].rect, mx, my)) {
+                applySettingsAction(
+                    settingsPanel.activateHubItem(static_cast<int>(i), settings, folders));
+                hit = true;
+                break;
+              }
+            }
+            if (!hit) {
+              for (size_t i = 0; i < settingsHits.hubShortcuts.size(); ++i) {
+                if (hitTest(settingsHits.hubShortcuts[i].rect, mx, my)) {
+                  applySettingsAction(
+                      settingsPanel.activateHubItem(4 + static_cast<int>(i), settings, folders));
+                  break;
+                }
+              }
+            }
+          } else if (hitTest(settingsHits.backToHubBtn.rect, mx, my)) {
+            settingsPanel.backToModeHub();
           } else {
             bool hit = false;
             for (size_t i = 0; i < settingsHits.tabs.size(); ++i) {
