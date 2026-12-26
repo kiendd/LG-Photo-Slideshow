@@ -23,7 +23,7 @@ Sinh lúc: 2026-12-26
 | `native-tv-settings-panel` | Bảng Cài đặt đầy đủ 4 thẻ ngay trên ứng dụng TV LG Native | implemented | 2/2 | tv-slideshow, settings-sync |
 | `native-webos-tv-app` | Viết lại ứng dụng TV LG webOS dạng Native tăng độ mượt 60fps | implemented | 4/4 | tv-slideshow, media-server |
 | `server-layout-planner` | Lập kế hoạch bố cục ghép ảnh thông minh trên Media Server | implemented | 3/3 | media-server, tv-slideshow |
-| `smart-layout-fill-and-live-settings` | Chế độ trình chiếu có sẵn, cân bằng Smart Auto, mặc định Fill toàn màn hình và áp dụng tức thì cài đặt | in-progress | 0/7 | media-server, tv-slideshow, settings-sync |
+| `smart-layout-fill-and-live-settings` | Chế độ trình chiếu có sẵn, cân bằng Smart Auto, mặc định Fill toàn màn hình và áp dụng tức thì cài đặt | implemented | 7/7 | media-server, tv-slideshow, settings-sync |
 | `smooth-tv-transitions` | Khắc phục giật lag khi chuyển cảnh và tối ưu độ mượt slideshow trên TV LG | implemented | 4/4 | tv-slideshow, media-server, settings-sync |
 | `tv-memory-and-responsiveness` | Tối ưu quản lý bộ nhớ và độ nhạy điều khiển trên TV LG webOS | implemented | 4/4 | media-server, tv-slideshow |
 | `tv-ux-duration-location` | Nút mở Cài đặt trực quan, thời gian khung ngẫu nhiên và hiển thị địa điểm/ngày giờ chụp | implemented | 3/3 | media-server, tv-slideshow, settings-sync |

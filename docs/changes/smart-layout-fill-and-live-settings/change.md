@@ -1,7 +1,7 @@
 ---
 id: smart-layout-fill-and-live-settings
 title: Chế độ trình chiếu có sẵn, cân bằng Smart Auto, mặc định Fill toàn màn hình và áp dụng tức thì cài đặt
-status: in-progress
+status: implemented
 classification: architectural
 created: 2026-12-26
 domains: [media-server, tv-slideshow, settings-sync]

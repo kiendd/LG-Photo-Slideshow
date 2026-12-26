@@ -42,7 +42,7 @@ change: smart-layout-fill-and-live-settings
 
 ## 4. Đóng gói và kiểm thử tổng thể
 
-- [ ] 4.1 Đóng gói lại cả hai file `.ipk` và chạy toàn bộ bộ kiểm thử tự động — verify: `npm run build && npm run package:ipk && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-host --output-on-failure`
+- [x] 4.1 Đóng gói lại cả hai file `.ipk` và chạy toàn bộ bộ kiểm thử tự động — verify: `npm run build && npm run package:ipk && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-host --output-on-failure`
   - Requirements: REQ-MEDIA-SERVER-019, REQ-TV-SLIDESHOW-034, REQ-TV-SLIDESHOW-035, REQ-TV-SLIDESHOW-036, REQ-TV-SLIDESHOW-037, REQ-SETTINGS-SYNC-009, REQ-SETTINGS-SYNC-010
   - Files: modify `docs/changes/smart-layout-fill-and-live-settings/tasks.md`
   - Steps: chạy build + đóng gói cả 2 `.ipk` + typecheck + toàn bộ vitest + host `ctest` → xác nhận 100% xanh → tick checkbox và commit

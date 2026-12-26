@@ -124,9 +124,9 @@
       {
         "slug": "smart-layout-fill-and-live-settings",
         "title": "Chế độ trình chiếu có sẵn, cân bằng Smart Auto, mặc định Fill toàn màn hình và áp dụng tức thì cài đặt",
-        "status": "in-progress",
+        "status": "implemented",
         "tasks_total": 7,
-        "tasks_done": 0,
+        "tasks_done": 7,
         "domains": [
           "media-server",
           "tv-slideshow",

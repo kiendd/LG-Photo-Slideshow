@@ -228,8 +228,8 @@ describe('DiskLruCache and ImageResizer', () => {
 
       expect(prewarmer.getProgress()).toEqual({ cached: 2, total: 2, warming: false });
       expect(events.some((e) => e.warming)).toBe(true);
-      // DEFAULT_SETTINGS uses fit-blur, so each photo warms both photo and blur variants
-      expect(cache.getStats().count).toBe(4);
+      // DEFAULT_SETTINGS now uses fill, so each photo warms only the main photo variant (no blur)
+      expect(cache.getStats().count).toBe(2);
 
       prewarmer.stop();
       watcher.stop();
