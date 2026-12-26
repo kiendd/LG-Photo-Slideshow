@@ -11,7 +11,7 @@ change: random-effects-options
   - Files: modify `shared/types.ts`, modify `shared/settings-schema.ts`, modify `tests/shared/settings-schema.test.ts`
   - Steps: viết test đỏ cho `random-gentle`, `kenBurnsMode` (6 chế độ + ánh xạ `kenBurns: boolean` cũ), `transitionDurationMode` (`fixed`/`random` trong `0.7–1.5s`), `frameUpdateMode` (mặc định `whole-frame`, giữ ngoài `DisplayPresetSpec`) và hàm chọn không lặp → chạy thấy fail → cài đặt tối thiểu → chạy xanh → commit
 
-- [ ] 1.2 Kiểm chứng và bảo toàn lưu trữ bền vững theo thiết bị cùng đồng bộ hai chiều trên Media Server — verify: `npx vitest run tests/server/api-sync.test.ts`
+- [x] 1.2 Kiểm chứng và bảo toàn lưu trữ bền vững theo thiết bị cùng đồng bộ hai chiều trên Media Server — verify: `npx vitest run tests/server/api-sync.test.ts`
   - Requirements: REQ-SETTINGS-SYNC-013
   - Files: modify `server/src/settings-store.ts`, modify `tests/server/api-sync.test.ts`
   - Steps: viết test đỏ kiểm tra lưu/đọc theo `deviceId`, phát SSE `settings:updated` cho các trường hiệu ứng mới và nạp tệp cấu hình cũ → chạy thấy fail → chỉnh `settings-store.ts` nếu cần → chạy xanh → commit

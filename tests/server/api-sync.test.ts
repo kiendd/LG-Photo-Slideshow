@@ -108,6 +108,30 @@ describe('settings store and sse', () => {
     }
   });
 
+  it('loads legacy settings without random-effects fields cleanly', async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), 'lg-settings-legacy-fx-'));
+    try {
+      await writeFile(
+        join(dataDir, 'settings.json'),
+        JSON.stringify({
+          schemaVersion: 2,
+          kenBurns: true,
+          transitionDurationSec: 1.4
+        }),
+        'utf8'
+      );
+      const store = new SettingsStore(dataDir);
+      const loaded = await store.load();
+      expect(loaded.kenBurns).toBe(true);
+      expect(loaded.kenBurnsMode).toBe('random');
+      expect(loaded.transitionDurationMode).toBe('fixed');
+      expect(loaded.transitionDurationSec).toBe(1.4);
+      expect(loaded.frameUpdateMode).toBe('whole-frame');
+    } finally {
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  });
+
   it('broadcasts settings, library, and source status events to connected SSE clients', () => {
     const hub = new SseHub(60000);
     const client1 = createMockSseResponse();
@@ -495,6 +519,66 @@ describe('companion HTTP server integration', () => {
       const qrDev = await fetch(`${baseUrl}/api/qr.svg?deviceId=tv-living`);
       expect(qrDev.status).toBe(200);
       expect(qrDev.headers.get('x-config-url')).toContain('/config?device=tv-living');
+
+      // Per-device persistence & SSE broadcast for random-effects-options fields
+      const fxSsePromise = new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('SSE random effects timeout')), 2000);
+        const req = httpGet(`${baseUrl}/api/events`, (res) => {
+          let buf = '';
+          res.setEncoding('utf8');
+          res.on('data', (chunk: string) => {
+            buf += chunk;
+            if (
+              buf.includes('"transitionType":"random-gentle"') &&
+              buf.includes('"kenBurnsMode":"pan-horizontal"') &&
+              buf.includes('"transitionDurationMode":"random"') &&
+              buf.includes('"frameUpdateMode":"single-cell"')
+            ) {
+              clearTimeout(timer);
+              req.destroy();
+              resolve(buf);
+            }
+          });
+        });
+        req.on('error', () => {});
+      });
+      await new Promise((r) => setTimeout(r, 40));
+      const fxPut = await fetch(`${baseUrl}/api/settings?deviceId=tv-living`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          transitionType: 'random-gentle',
+          kenBurnsMode: 'pan-horizontal',
+          transitionDurationMode: 'random',
+          frameUpdateMode: 'single-cell'
+        })
+      });
+      expect(fxPut.status).toBe(200);
+      const fxSaved = (await fxPut.json()) as {
+        transitionType: string;
+        kenBurns: boolean;
+        kenBurnsMode: string;
+        transitionDurationMode: string;
+        frameUpdateMode: string;
+      };
+      expect(fxSaved.transitionType).toBe('random-gentle');
+      expect(fxSaved.kenBurnsMode).toBe('pan-horizontal');
+      expect(fxSaved.kenBurns).toBe(true);
+      expect(fxSaved.transitionDurationMode).toBe('random');
+      expect(fxSaved.frameUpdateMode).toBe('single-cell');
+      await fxSsePromise;
+
+      // Turning kenBurnsMode off syncs kenBurns=false and does NOT leave stale extras
+      await fetch(`${baseUrl}/api/settings?deviceId=tv-living`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kenBurns: false })
+      });
+      const fxAfterLegacyToggle = (await (
+        await fetch(`${baseUrl}/api/settings?deviceId=tv-living`)
+      ).json()) as typeof fxSaved;
+      expect(fxAfterLegacyToggle.kenBurns).toBe(false);
+      expect(fxAfterLegacyToggle.kenBurnsMode).toBe('off');
     } finally {
       locationResolver.stop();
       sseHub.closeAll();
