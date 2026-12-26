@@ -31,6 +31,7 @@ Sinh lúc: 2026-12-26
 | `smart-focal-crop` | Căn khung thông minh theo khuôn mặt và trọng tâm chủ thể (Smart Focal Crop) | implemented | 5/5 | tv-slideshow, media-server |
 | `smart-layout-fill-and-live-settings` | Chế độ trình chiếu có sẵn, cân bằng Smart Auto, mặc định Fill toàn màn hình và áp dụng tức thì cài đặt | implemented | 7/7 | media-server, tv-slideshow, settings-sync |
 | `smooth-tv-transitions` | Khắc phục giật lag khi chuyển cảnh và tối ưu độ mượt slideshow trên TV LG | implemented | 4/4 | tv-slideshow, media-server, settings-sync |
+| `tv-lifecycle-back-config-reset` | Hoàn thiện vòng đời thoát app tắt nhạc, phím Back webOS, lưu bền vững cấu hình và nút Khôi phục mặc định | draft | 0/0 | tv-slideshow, settings-sync |
 | `tv-memory-and-responsiveness` | Tối ưu quản lý bộ nhớ và độ nhạy điều khiển trên TV LG webOS | implemented | 4/4 | media-server, tv-slideshow |
 | `tv-ux-duration-location` | Nút mở Cài đặt trực quan, thời gian khung ngẫu nhiên và hiển thị địa điểm/ngày giờ chụp | implemented | 3/3 | media-server, tv-slideshow, settings-sync |
 
