@@ -807,6 +807,7 @@ class SlideshowApp {
         break;
       }
       case 'close':
+        if (this.controlsUi.handleBack()) break;
         this.controlsUi.hideAll();
         this.uiMode = 'playing';
         this.lastKnownModal = null;

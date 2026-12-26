@@ -226,6 +226,7 @@ describe('remote controller', () => {
 });
 
 import {
+  TvControlsUi,
   cycleNextLayout,
   cycleOptionValue,
   formatSettingDisplay,
@@ -252,6 +253,119 @@ describe('tv controls helpers', () => {
     expect(formatSettingDisplay('performanceMode', 'ultra-smooth')).toBe('Siêu mượt');
     expect(formatSettingDisplay('slideDurationMode', 'fixed')).toBe('Cố định');
     expect(formatSettingDisplay('slideDurationMode', 'random')).toBe('Ngẫu nhiên');
+  });
+
+  it('opens TvControlsUi on Mode-First hub with 4 cards and supports tiered handleBack', () => {
+    interface FakeEl {
+      tagName: string;
+      type: string;
+      className: string;
+      textContent: string;
+      innerHTML: string;
+      style: Record<string, string>;
+      attrs: Record<string, string>;
+      children: FakeEl[];
+      onclick: (() => void) | null;
+      classList: { add: (c: string) => void; remove: (c: string) => void; contains: (c: string) => boolean };
+      setAttribute: (k: string, v: string) => void;
+      appendChild: (c: FakeEl) => FakeEl;
+      querySelectorAll: (sel: string) => FakeEl[];
+      querySelector: (sel: string) => FakeEl | null;
+      focus: () => void;
+    }
+    const makeEl = (tag: string): FakeEl => {
+      const classes = new Set<string>();
+      const el: FakeEl = {
+        tagName: tag.toUpperCase(),
+        type: '',
+        className: '',
+        textContent: '',
+        innerHTML: '',
+        style: {},
+        attrs: {},
+        children: [],
+        onclick: null,
+        classList: {
+          add: (c) => { classes.add(c); },
+          remove: (c) => { classes.delete(c); },
+          contains: (c) => classes.has(c)
+        },
+        setAttribute: (k, v) => { el.attrs[k] = v; },
+        appendChild: (c) => { el.children.push(c); return c; },
+        querySelectorAll: (sel) => {
+          const out: FakeEl[] = [];
+          const walk = (n: FakeEl) => {
+            for (const c of n.children) {
+              if (sel === '[data-focusable="true"]' && c.attrs['data-focusable'] === 'true') {
+                out.push(c);
+              }
+              walk(c);
+            }
+          };
+          walk(el);
+          return out;
+        },
+        querySelector: (sel) => el.querySelectorAll(sel)[0] ?? null,
+        focus: () => {}
+      };
+      return el;
+    };
+
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    (globalThis as { document?: unknown }).document = {
+      activeElement: null,
+      createElement: (tag: string) => makeEl(tag)
+    };
+    try {
+      let cur = { ...DEFAULT_SETTINGS, overlay: { ...DEFAULT_SETTINGS.overlay }, music: { ...DEFAULT_SETTINGS.music } };
+      const settingsOverlay = makeEl('div');
+      const ui = new TvControlsUi(
+        {
+          quickBar: makeEl('div') as unknown as HTMLElement,
+          settingsOverlay: settingsOverlay as unknown as HTMLElement,
+          qrModal: makeEl('div') as unknown as HTMLElement,
+          exitModal: makeEl('div') as unknown as HTMLElement
+        },
+        {
+          getSettings: () => cur,
+          getFolders: () => [{ path: 'DaLat', name: 'DaLat', photoCount: 2, totalPhotoCount: 2 }],
+          isPaused: () => false,
+          getQrImageUrl: () => '/api/qr.svg',
+          getConfigUrl: () => 'http://pi/config',
+          onTogglePause: () => {},
+          onUpdateSettings: (patch) => { cur = { ...cur, ...patch }; },
+          onOpenSettings: () => {},
+          onOpenQr: () => {},
+          onOpenServerSetup: () => {},
+          onCloseAll: () => {},
+          onExitApp: () => {}
+        }
+      );
+
+      ui.showSettingsOverlay();
+      expect(ui.getSettingsView()).toBe('hub');
+      const hubButtons = settingsOverlay.querySelectorAll('[data-focusable="true"]');
+      const customCard = hubButtons.find((b) => b.attrs['data-mode-card'] === 'custom');
+      const frameCard = hubButtons.find((b) => b.attrs['data-mode-card'] === 'digital-frame');
+      expect(customCard).toBeDefined();
+      expect(frameCard).toBeDefined();
+
+      // Clicking a preset applies it immediately while remaining on hub
+      frameCard!.onclick!();
+      expect(cur.layoutMode).toBe('single');
+      expect(ui.getSettingsView()).toBe('hub');
+
+      // First Back on hub returns false (caller closes modal)
+      expect(ui.handleBack()).toBe(false);
+
+      // Drilling into custom opens details; Back returns to hub first
+      customCard!.onclick!();
+      expect(ui.getSettingsView()).toBe('details');
+      expect(ui.handleBack()).toBe(true);
+      expect(ui.getSettingsView()).toBe('hub');
+    } finally {
+      (globalThis as { document?: unknown }).document = prevDoc;
+    }
   });
 });
 

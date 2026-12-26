@@ -18,7 +18,7 @@ change: preset-first-settings-ui
 
 ## 2. Giao diện Mode-First trên Web TV (`tv-app`) và điện thoại (`/config`)
 
-- [ ] 2.1 Nâng cấp `TvControlsUi` trên Web TV sang màn hình Mode-First 2 tầng (`hub` / `details`), lối tắt Thư mục/Nhạc và `Back` theo tầng — verify: `npx vitest run tests/tv/remote-overlay.test.ts && npm run typecheck`
+- [x] 2.1 Nâng cấp `TvControlsUi` trên Web TV sang màn hình Mode-First 2 tầng (`hub` / `details`), lối tắt Thư mục/Nhạc và `Back` theo tầng — verify: `npx vitest run tests/tv/remote-overlay.test.ts && npm run typecheck`
   - Requirements: REQ-TV-SLIDESHOW-038
   - Files: modify `tv-app/src/ui-controls.ts`, modify `tv-app/src/main.ts`, modify `tv-app/public/styles.css`, modify `tests/tv/remote-overlay.test.ts`
   - Steps: viết test cho `TvControlsUi` view `hub`/`details`, đổi chế độ ngay, drill-down và `handleBack()` → chạy thấy fail → cài đặt tương thích Chromium 68 (chỉ `grid-gap`, không `aspect-ratio`/`backdrop-filter`/`filter: blur(`) → chạy xanh + typecheck → commit

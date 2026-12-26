@@ -686,6 +686,81 @@ body {
   margin-left: 16px;
 }
 
+/* Mode-First Settings Hub (Chromium 68 safe: grid-gap, no backdrop-filter/blur) */
+.mode-hub-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-gap: 18px;
+  margin-top: 8px;
+}
+
+.mode-hub-card {
+  position: relative;
+  text-align: left;
+  padding: 24px 26px;
+  min-height: 158px;
+  border-radius: 16px;
+  border: 2px solid #374151;
+  background-color: #161f30;
+  color: #f9fafb;
+  cursor: pointer;
+  outline: none;
+}
+
+.mode-hub-card.active {
+  border-color: #34d399;
+  background-color: #0d3a4b;
+}
+
+.mode-hub-card.active.custom {
+  border-color: #f59e0b;
+  background-color: #3f2b12;
+}
+
+.mode-hub-card:focus {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.45);
+}
+
+.mode-hub-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  margin-bottom: 12px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 600;
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+}
+
+.mode-hub-card.active .mode-hub-badge {
+  background-color: #10b981;
+  color: #ffffff;
+}
+
+.mode-hub-card.active.custom .mode-hub-badge {
+  background-color: #d97706;
+  color: #ffffff;
+}
+
+.mode-hub-title {
+  font-size: 28px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.mode-hub-desc {
+  font-size: 19px;
+  color: #cbd5e1;
+  line-height: 1.35;
+}
+
+.mode-hub-shortcuts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-gap: 14px;
+}
+
 /* Settings grid */
 .settings-grid {
   display: grid;

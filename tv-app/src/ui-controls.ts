@@ -172,6 +172,7 @@ export class TvControlsUi {
   private readonly els: TvControlsElements;
   private readonly cb: TvControlsCallbacks;
   private settingsOpen = false;
+  private settingsView: 'hub' | 'details' = 'hub';
 
   constructor(els: TvControlsElements, cb: TvControlsCallbacks) {
     this.els = els;
@@ -180,10 +181,25 @@ export class TvControlsUi {
 
   hideAll(): void {
     this.settingsOpen = false;
+    this.settingsView = 'hub';
     this.els.quickBar.classList.add('hidden');
     this.els.settingsOverlay.classList.add('hidden');
     this.els.qrModal.classList.add('hidden');
     this.els.exitModal.classList.add('hidden');
+  }
+
+  getSettingsView(): 'hub' | 'details' {
+    return this.settingsView;
+  }
+
+  handleBack(): boolean {
+    if (this.settingsOpen && this.settingsView === 'details') {
+      this.settingsView = 'hub';
+      this.renderSettingsContents(false);
+      focusFirst(this.els.settingsOverlay);
+      return true;
+    }
+    return false;
   }
 
   showQuickBar(): void {
@@ -259,6 +275,7 @@ export class TvControlsUi {
   showSettingsOverlay(): void {
     this.hideAll();
     this.settingsOpen = true;
+    this.settingsView = 'hub';
     this.renderSettingsContents(false);
     this.els.settingsOverlay.classList.remove('hidden');
     focusFirst(this.els.settingsOverlay);
@@ -297,14 +314,191 @@ export class TvControlsUi {
     const card = document.createElement('div');
     card.className = 'modal-card';
 
+    if (this.settingsView === 'hub') {
+      const title = document.createElement('h2');
+      title.textContent = 'Chế độ trình chiếu';
+      card.appendChild(title);
+
+      const sub = document.createElement('p');
+      sub.className = 'modal-subtitle';
+      sub.textContent = 'Chọn nhanh một chế độ bên dưới. Bấm Tuỳ chỉnh chi tiết… khi muốn chỉnh lẻ.';
+      card.appendChild(sub);
+
+      const activePreset = detectDisplayPreset(s);
+      const hubGrid = document.createElement('div');
+      hubGrid.className = 'mode-hub-grid';
+
+      const cards: Array<{
+        key: string;
+        title: string;
+        desc: string;
+        onClick: () => void;
+      }> = [
+        {
+          key: 'slideshow',
+          title: 'Slideshow gia đình',
+          desc: '10–30s ngẫu nhiên • Smart Auto • đủ lớp phủ',
+          onClick: () => {
+            this.cb.onUpdateSettings(getDisplayPresetPatch('slideshow'));
+            this.refreshSettingsIfOpen();
+          }
+        },
+        {
+          key: 'digital-frame',
+          title: 'Khung tranh kỹ thuật số',
+          desc: '60s cố định • 1 ảnh tràn màn hình • Fade êm',
+          onClick: () => {
+            this.cb.onUpdateSettings(getDisplayPresetPatch('digital-frame'));
+            this.refreshSettingsIfOpen();
+          }
+        },
+        {
+          key: 'party',
+          title: 'Tiệc / Trưng bày',
+          desc: '8s cố định • Smart Auto • ẩn lớp phủ',
+          onClick: () => {
+            this.cb.onUpdateSettings(getDisplayPresetPatch('party'));
+            this.refreshSettingsIfOpen();
+          }
+        },
+        {
+          key: 'custom',
+          title: 'Tuỳ chỉnh chi tiết…',
+          desc: 'Mở bảng chỉnh lẻ thời gian, bố cục, hiệu ứng, lớp phủ',
+          onClick: () => {
+            this.settingsView = 'details';
+            this.renderSettingsContents(false);
+            focusFirst(container);
+          }
+        }
+      ];
+
+      for (const c of cards) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isActive = c.key === activePreset;
+        btn.className = isActive
+          ? c.key === 'custom'
+            ? 'mode-hub-card active custom'
+            : 'mode-hub-card active'
+          : 'mode-hub-card';
+        btn.setAttribute('data-focusable', 'true');
+        btn.setAttribute('data-mode-card', c.key);
+
+        const badge = document.createElement('span');
+        badge.className = 'mode-hub-badge';
+        badge.textContent =
+          c.key === 'custom'
+            ? isActive
+              ? '✓ Đang tuỳ chỉnh'
+              : 'Mở chi tiết ▸'
+            : isActive
+              ? '✓ Đang dùng'
+              : 'Chọn chế độ';
+
+        const h = document.createElement('div');
+        h.className = 'mode-hub-title';
+        h.textContent = c.title;
+
+        const d = document.createElement('div');
+        d.className = 'mode-hub-desc';
+        d.textContent = c.desc;
+
+        btn.appendChild(badge);
+        btn.appendChild(h);
+        btn.appendChild(d);
+        btn.onclick = c.onClick;
+        hubGrid.appendChild(btn);
+      }
+      card.appendChild(hubGrid);
+
+      const scTitle = document.createElement('p');
+      scTitle.className = 'modal-subtitle';
+      scTitle.style.marginTop = '20px';
+      scTitle.style.marginBottom = '10px';
+      scTitle.textContent = 'Tiện ích nhanh (giữ nguyên khi đổi chế độ):';
+      card.appendChild(scTitle);
+
+      const scRow = document.createElement('div');
+      scRow.className = 'mode-hub-shortcuts';
+
+      const addShortcut = (label: string, onClick: () => void) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'tv-btn';
+        btn.textContent = label;
+        btn.setAttribute('data-focusable', 'true');
+        btn.onclick = onClick;
+        scRow.appendChild(btn);
+      };
+
+      const folderLabel =
+        s.folders.length === 0 ? 'Tất cả' : `${s.folders.length} thư mục`;
+      addShortcut(`Thư mục ảnh: ${folderLabel}`, () => {
+        this.settingsView = 'details';
+        this.renderSettingsContents(false);
+        const fChip = container.querySelector('.folder-chip') as HTMLElement | null;
+        if (fChip) fChip.focus();
+        else focusFirst(container);
+      });
+      addShortcut(`Nhạc nền: ${s.music.enabled ? 'Bật' : 'Tắt'}`, () => {
+        this.cb.onUpdateSettings({ music: { ...s.music, enabled: !s.music.enabled } });
+        this.refreshSettingsIfOpen();
+      });
+      addShortcut(`Âm lượng: ${s.music.volume}%`, () => {
+        this.cb.onUpdateSettings({
+          music: { ...s.music, volume: cycleOptionValue(MUSIC_VOLUMES, s.music.volume) }
+        });
+        this.refreshSettingsIfOpen();
+      });
+      addShortcut('⏭ Bài tiếp', () => {
+        if (this.cb.onMusicNext) this.cb.onMusicNext();
+      });
+      card.appendChild(scRow);
+
+      const btnRow = document.createElement('div');
+      btnRow.className = 'btn-row';
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'tv-btn primary';
+      closeBtn.textContent = 'Đóng';
+      closeBtn.setAttribute('data-focusable', 'true');
+      closeBtn.onclick = () => this.cb.onCloseAll();
+      btnRow.appendChild(closeBtn);
+      card.appendChild(btnRow);
+
+      container.appendChild(card);
+      if (!preserveFocus) {
+        focusFirst(container);
+      }
+      return;
+    }
+
     const title = document.createElement('h2');
-    title.textContent = 'Cài đặt trình chiếu';
+    title.textContent = 'Tuỳ chỉnh chi tiết';
     card.appendChild(title);
 
     const sub = document.createElement('p');
     sub.className = 'modal-subtitle';
-    sub.textContent = 'Nhấn OK để đổi giá trị, thay đổi được lưu và đồng bộ ngay lập tức.';
+    sub.textContent = 'Nhấn OK để đổi giá trị, bấm Back để quay về màn hình chọn chế độ.';
     card.appendChild(sub);
+
+    const topBackRow = document.createElement('div');
+    topBackRow.className = 'btn-row';
+    topBackRow.style.marginTop = '0px';
+    topBackRow.style.marginBottom = '16px';
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.className = 'tv-btn';
+    backBtn.textContent = '← Quay lại chọn chế độ';
+    backBtn.setAttribute('data-focusable', 'true');
+    backBtn.onclick = () => {
+      this.settingsView = 'hub';
+      this.renderSettingsContents(false);
+      focusFirst(container);
+    };
+    topBackRow.appendChild(backBtn);
+    card.appendChild(topBackRow);
 
     const grid = document.createElement('div');
     grid.className = 'settings-grid';
