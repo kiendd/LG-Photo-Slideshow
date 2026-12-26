@@ -1,4 +1,8 @@
-import { ANIMATED_TRANSITION_TYPES } from '../../shared/settings-schema.js';
+import {
+  resolveKenBurnsVariant,
+  resolveTransitionDurationSec,
+  resolveTransitionType
+} from '../../shared/settings-schema.js';
 import type {
   ConcreteLayout,
   FitMode,
@@ -12,7 +16,7 @@ import type {
   TransitionType
 } from '../../shared/types.js';
 
-export type ResolvedTransition = Exclude<TransitionType, 'random'>;
+export type ResolvedTransition = Exclude<TransitionType, 'random' | 'random-gentle'>;
 
 export const TRANSPARENT_PIXEL =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -38,17 +42,12 @@ export interface FrameRenderSpec {
   cells: CellRenderSpec[];
 }
 
-const RANDOM_TRANSITIONS: ResolvedTransition[] = ANIMATED_TRANSITION_TYPES.slice() as ResolvedTransition[];
-
 export function resolveTransition(
   type: TransitionType,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  prev?: TransitionType | null
 ): ResolvedTransition {
-  if (type === 'random') {
-    const idx = Math.min(RANDOM_TRANSITIONS.length - 1, Math.floor(rng() * RANDOM_TRANSITIONS.length));
-    return RANDOM_TRANSITIONS[idx];
-  }
-  return type;
+  return resolveTransitionType(type, prev, rng);
 }
 
 export function gapSizeToPx(gap: GapSize): number {
@@ -82,28 +81,36 @@ export function releaseImageElement(img: HTMLImageElement): void {
   img.removeAttribute('src');
 }
 
+export interface BuildFrameOptions {
+  prevTransition?: TransitionType | null;
+  prevKbVariant?: number | null;
+}
+
 export function buildFrameRenderSpec(
   frame: SlideFrame | PlannedSlideFrame,
   settings: Settings,
   getImageUrl: (id: string, maxRes: ImageResolution, variant?: ImageVariant) => string,
   rng: () => number = Math.random,
   overrideMaxRes?: ImageResolution,
-  getLivePhotoUrl?: (id: string, maxRes: 720 | 960 | 1280) => string
+  getLivePhotoUrl?: (id: string, maxRes: 720 | 960 | 1280) => string,
+  options?: BuildFrameOptions
 ): FrameRenderSpec {
   const isUltraSmooth = settings.performanceMode === 'ultra-smooth';
   const transition = isUltraSmooth
     ? settings.transitionType === 'cut'
       ? 'cut'
       : 'fade'
-    : resolveTransition(settings.transitionType, rng);
+    : resolveTransitionType(settings.transitionType, options?.prevTransition, rng);
   const transitionDurationMs =
     transition === 'cut'
       ? 0
-      : Math.round(Math.max(0.5, Math.min(2.0, settings.transitionDurationSec)) * 1000);
+      : Math.round(resolveTransitionDurationSec(settings, rng) * 1000);
   const plannedRes =
     'cellMaxResolution' in frame && frame.cellMaxResolution ? frame.cellMaxResolution : undefined;
   const cellMaxResolution =
     overrideMaxRes ?? plannedRes ?? resolveCellMaxResolution(frame.layout, settings.maxResolution);
+  const kbEnabled = !isUltraSmooth && settings.kenBurns && settings.kenBurnsMode !== 'off';
+  let lastKb = options?.prevKbVariant ?? null;
 
   return {
     layoutClass: `layout-${frame.layout}`,
@@ -112,22 +119,26 @@ export function buildFrameRenderSpec(
     cellMaxResolution,
     transition,
     transitionDurationMs,
-    kenBurns: isUltraSmooth ? false : settings.kenBurns,
+    kenBurns: kbEnabled,
     kenBurnsDurationSec: Math.max(4, settings.slideDurationSec + 2),
-    cells: frame.photos.map((photo, index) => ({
-      id: photo.id,
-      src: getImageUrl(photo.id, cellMaxResolution, 'photo'),
-      blurSrc:
-        settings.fitMode === 'fit-blur'
-          ? getImageUrl(photo.id, cellMaxResolution, 'blur')
-          : undefined,
-      liveVideoSrc:
-        settings.livePhotoEnabled && photo.livePhoto && getLivePhotoUrl
-          ? getLivePhotoUrl(photo.id, 960)
-          : undefined,
-      alt: photo.filename,
-      kenBurnsVariant: index % 2
-    }))
+    cells: frame.photos.map((photo) => {
+      const kbVariant = kbEnabled ? resolveKenBurnsVariant(settings.kenBurnsMode, lastKb, rng) : -1;
+      lastKb = kbVariant;
+      return {
+        id: photo.id,
+        src: getImageUrl(photo.id, cellMaxResolution, 'photo'),
+        blurSrc:
+          settings.fitMode === 'fit-blur'
+            ? getImageUrl(photo.id, cellMaxResolution, 'blur')
+            : undefined,
+        liveVideoSrc:
+          settings.livePhotoEnabled && photo.livePhoto && getLivePhotoUrl
+            ? getLivePhotoUrl(photo.id, 960)
+            : undefined,
+        alt: photo.filename,
+        kenBurnsVariant: kbVariant
+      };
+    })
   };
 }
 
@@ -250,8 +261,8 @@ function populateStage(stageEl: HTMLElement, spec: FrameRenderSpec): void {
 
     const fg = document.createElement('img');
     fg.className = 'cell-fg';
-    if (spec.kenBurns) {
-      fg.className += cellSpec.kenBurnsVariant === 0 ? ' ken-burns-a' : ' ken-burns-b';
+    if (spec.kenBurns && cellSpec.kenBurnsVariant >= 0) {
+      fg.className += ` ken-burns-${cellSpec.kenBurnsVariant}`;
       fg.style.animationDuration = `${spec.kenBurnsDurationSec}s`;
     }
     fg.src = cellSpec.src;
@@ -466,6 +477,124 @@ export class SlideRenderer {
         currentStage.className = `stage-layer is-transitioning exit-${tName}`;
 
         this.transitionTimer = window.setTimeout(finalizeTransition, ms + 80);
+      });
+    });
+
+    return true;
+  }
+
+  async swapCell(
+    cellIdx: number,
+    cellSpec: CellRenderSpec,
+    options: {
+      fitMode: FitMode;
+      kenBurns: boolean;
+      kenBurnsDurationSec: number;
+      transition: ResolvedTransition;
+      transitionDurationMs: number;
+      immediate?: boolean;
+      onTransitionComplete?: () => void;
+    }
+  ): Promise<boolean> {
+    const activeStage = this.stages[this.activeIdx];
+    const targetCell = activeStage.querySelector(`.collage-cell.cell-${cellIdx}`) as HTMLElement | null;
+    if (!targetCell) return false;
+
+    const seq = (this.renderSeq += 1);
+    const layer = document.createElement('div');
+    layer.className = 'cell-swap-layer';
+
+    if (options.fitMode === 'fit-blur') {
+      const bg = document.createElement('img');
+      bg.className = 'cell-bg-blur';
+      bg.src = cellSpec.blurSrc ?? cellSpec.src;
+      bg.alt = '';
+      bg.setAttribute('aria-hidden', 'true');
+      layer.appendChild(bg);
+    }
+
+    const fg = document.createElement('img');
+    fg.className = 'cell-fg';
+    if (options.kenBurns && cellSpec.kenBurnsVariant >= 0) {
+      fg.className += ` ken-burns-${cellSpec.kenBurnsVariant}`;
+      fg.style.animationDuration = `${options.kenBurnsDurationSec}s`;
+    }
+    fg.src = cellSpec.src;
+    fg.alt = cellSpec.alt;
+    layer.appendChild(fg);
+
+    if (cellSpec.liveVideoSrc) {
+      const vid = document.createElement('video');
+      vid.className = 'cell-live-video';
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.setAttribute('muted', 'muted');
+      vid.setAttribute('playsinline', 'playsinline');
+      vid.setAttribute('data-live-src', cellSpec.liveVideoSrc);
+      layer.appendChild(vid);
+    }
+
+    targetCell.appendChild(layer);
+    await waitForStageImagesDecoded(layer);
+    if (seq !== this.renderSeq) {
+      clearStageImages(layer);
+      if (layer.parentNode) layer.parentNode.removeChild(layer);
+      return false;
+    }
+
+    const finishSwap = () => {
+      const children = Array.prototype.slice.call(targetCell.childNodes) as HTMLElement[];
+      for (const ch of children) {
+        if (ch === layer) continue;
+        if (ch.tagName === 'IMG') {
+          releaseImageElement(ch as HTMLImageElement);
+        } else if (typeof ch.querySelectorAll === 'function') {
+          clearStageImages(ch);
+        }
+        targetCell.removeChild(ch);
+      }
+      // Unwrap layer children into targetCell cleanly
+      layer.style.transition = 'none';
+      while (layer.firstChild) {
+        targetCell.appendChild(layer.firstChild);
+      }
+      if (layer.parentNode) layer.parentNode.removeChild(layer);
+      this.transitioning = false;
+      playLiveVideos(targetCell);
+      if (options.onTransitionComplete) options.onTransitionComplete();
+    };
+
+    if (options.immediate || options.transition === 'cut' || options.transitionDurationMs <= 0) {
+      finishSwap();
+      return true;
+    }
+
+    const ms = options.transitionDurationMs;
+    const tName = options.transition;
+    const easing = tName === 'fade' ? 'ease-in-out' : 'cubic-bezier(0.22, 1, 0.36, 1)';
+    this.transitioning = true;
+    layer.className = `cell-swap-layer enter-${tName}`;
+    void layer.offsetWidth;
+
+    let done = false;
+    const completeOnce = () => {
+      if (done) return;
+      done = true;
+      this.cancelActiveTransition();
+      if (seq !== this.renderSeq) return;
+      finishSwap();
+    };
+
+    this.pendingRaf1 = window.requestAnimationFrame(() => {
+      this.pendingRaf1 = null;
+      if (seq !== this.renderSeq) return;
+      this.pendingRaf2 = window.requestAnimationFrame(() => {
+        this.pendingRaf2 = null;
+        if (seq !== this.renderSeq) return;
+        const timing = `${ms}ms ${easing}`;
+        layer.style.transition = `transform ${timing}, opacity ${timing}, clip-path ${timing}`;
+        layer.className = 'cell-swap-layer active';
+        this.transitionTimer = window.setTimeout(completeOnce, ms + 80);
       });
     });
 

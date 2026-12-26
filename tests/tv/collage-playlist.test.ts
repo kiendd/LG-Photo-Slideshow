@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PhotoItem } from '../../shared/types.js';
-import { FrameHistory, buildNextFrame } from '../../tv-app/src/collage.js';
+import { CollageSwapPlanner, FrameHistory, buildNextFrame } from '../../tv-app/src/collage.js';
 import { PlaylistCursor, orderPhotos } from '../../tv-app/src/playlist.js';
 
 function makePhoto(id: string, orientation: 'portrait' | 'landscape', opts: Partial<PhotoItem> = {}): PhotoItem {
@@ -483,5 +483,107 @@ describe('transitions and frame render spec', () => {
       (id, max) => `/api/live/${id}?format=mp4&max=${max}`
     );
     expect(disabledSpec.cells[0].liveVideoSrc).toBeUndefined();
+  });
+
+  it('plans non-repeating single-cell swaps without duplicates, mixes in random mode, and caps chains in smart-auto/mix', () => {
+    const planner = new CollageSwapPlanner();
+    const pool = [
+      makePhoto('p1', 'portrait'),
+      makePhoto('p2', 'portrait'),
+      makePhoto('p3', 'portrait'),
+      makePhoto('p4', 'portrait'),
+      makePhoto('l1', 'landscape'),
+      makePhoto('l2', 'landscape')
+    ];
+    const pairFrame = { layout: 'pair' as const, photos: [pool[0], pool[1]] };
+
+    // whole-frame mode never swaps single cell
+    expect(planner.planNextStep(pairFrame, pool, 'whole-frame', 'pair', () => 0)).toEqual({
+      kind: 'whole-frame'
+    });
+
+    // single frame never swaps single cell
+    expect(
+      planner.planNextStep(
+        { layout: 'single', photos: [pool[4]] },
+        pool,
+        'single-cell',
+        'smart-auto',
+        () => 0
+      )
+    ).toEqual({ kind: 'whole-frame' });
+
+    // single-cell mode swaps 1 cell with non-duplicate photo and avoids repeating the exact same slot
+    const step1 = planner.planNextStep(pairFrame, pool, 'single-cell', 'pair', () => 0);
+    expect(step1.kind).toBe('single-cell');
+    if (step1.kind === 'single-cell') {
+      expect(step1.nextFrame.photos).toHaveLength(2);
+      expect(step1.nextFrame.photos[0].id).not.toBe(step1.nextFrame.photos[1].id);
+      const step2 = planner.planNextStep(step1.nextFrame, pool, 'single-cell', 'pair', () => 0);
+      expect(step2.kind).toBe('single-cell');
+      if (step2.kind === 'single-cell') {
+        expect(step2.cellIndex).not.toBe(step1.cellIndex);
+        expect(step2.nextFrame.photos[0].id).not.toBe(step2.nextFrame.photos[1].id);
+      }
+    }
+
+    // smart-auto caps consecutive swaps at cellCount so single full-screen frames continue to rotate in
+    planner.reset();
+    let f = pairFrame;
+    const s1 = planner.planNextStep(f, pool, 'single-cell', 'smart-auto', () => 0.1);
+    expect(s1.kind).toBe('single-cell');
+    if (s1.kind === 'single-cell') f = s1.nextFrame as typeof pairFrame;
+    const s2 = planner.planNextStep(f, pool, 'single-cell', 'smart-auto', () => 0.1);
+    expect(s2.kind).toBe('single-cell');
+    if (s2.kind === 'single-cell') f = s2.nextFrame as typeof pairFrame;
+    const s3 = planner.planNextStep(f, pool, 'single-cell', 'smart-auto', () => 0.1);
+    expect(s3.kind).toBe('whole-frame');
+
+    // random mode alternates based on rng
+    planner.reset();
+    expect(planner.planNextStep(pairFrame, pool, 'random', 'pair', () => 0.9).kind).toBe(
+      'whole-frame'
+    );
+    expect(planner.planNextStep(pairFrame, pool, 'random', 'pair', () => 0.2).kind).toBe(
+      'single-cell'
+    );
+
+    // small library (photoCount <= cellCount) falls back cleanly to whole-frame
+    planner.reset();
+    expect(planner.planNextStep(pairFrame, [pool[0], pool[1]], 'single-cell', 'pair', () => 0).kind).toBe(
+      'whole-frame'
+    );
+  });
+
+  it('resolves random-gentle, random transition duration, and 6-direction Ken Burns variants in buildFrameRenderSpec', () => {
+    const frame = { layout: 'single' as const, photos: [makePhoto('a', 'landscape')] };
+    const spec = buildFrameRenderSpec(
+      frame,
+      {
+        ...DEFAULT_SETTINGS,
+        transitionType: 'random-gentle',
+        transitionDurationMode: 'random',
+        kenBurnsMode: 'pan-horizontal',
+        kenBurns: true
+      },
+      (id) => `/img/${id}`,
+      () => 0,
+      undefined,
+      undefined,
+      { prevTransition: 'fade', prevKbVariant: 2 }
+    );
+    expect(['fade-black', 'cross-zoom', 'curtain-split', 'blur-dissolve']).toContain(spec.transition);
+    expect(spec.transitionDurationMs).toBeGreaterThanOrEqual(700);
+    expect(spec.transitionDurationMs).toBeLessThanOrEqual(1500);
+    expect(spec.kenBurns).toBe(true);
+    expect(spec.cells[0].kenBurnsVariant).toBe(3);
+
+    const offSpec = buildFrameRenderSpec(
+      frame,
+      { ...DEFAULT_SETTINGS, kenBurnsMode: 'off', kenBurns: false },
+      (id) => `/img/${id}`
+    );
+    expect(offSpec.kenBurns).toBe(false);
+    expect(offSpec.cells[0].kenBurnsVariant).toBe(-1);
   });
 });

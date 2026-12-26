@@ -335,43 +335,147 @@ body {
   object-fit: cover;
 }
 
-/* Ken Burns motion (overscan >= 1.06 guarantees zero exposed black edges on Fill mode) */
-@keyframes kenBurnsA {
-  from {
-    transform: scale(1.06) translate3d(0, 0, 0);
-  }
-  to {
-    transform: scale(1.14) translate3d(-1.4%, -0.8%, 0);
-  }
+/* Ken Burns 6-direction motion (overscan >= 1.08 guarantees zero exposed black edges on Fill mode) */
+@keyframes kenBurns0 {
+  from { transform: scale(1.08) translate3d(0, 0, 0); }
+  to   { transform: scale(1.18) translate3d(0, 0, 0); }
+}
+@keyframes kenBurns1 {
+  from { transform: scale(1.18) translate3d(0, 0, 0); }
+  to   { transform: scale(1.08) translate3d(0, 0, 0); }
+}
+@keyframes kenBurns2 {
+  from { transform: scale(1.14) translate3d(-2.8%, 0, 0); }
+  to   { transform: scale(1.14) translate3d(2.8%, 0, 0); }
+}
+@keyframes kenBurns3 {
+  from { transform: scale(1.14) translate3d(2.8%, 0, 0); }
+  to   { transform: scale(1.14) translate3d(-2.8%, 0, 0); }
+}
+@keyframes kenBurns4 {
+  from { transform: scale(1.14) translate3d(0, -2.6%, 0); }
+  to   { transform: scale(1.14) translate3d(0, 2.6%, 0); }
+}
+@keyframes kenBurns5 {
+  from { transform: scale(1.14) translate3d(0, 2.6%, 0); }
+  to   { transform: scale(1.14) translate3d(0, -2.6%, 0); }
 }
 
-@keyframes kenBurnsB {
-  from {
-    transform: scale(1.14) translate3d(1.4%, -0.8%, 0);
-  }
-  to {
-    transform: scale(1.06) translate3d(0, 0.8%, 0);
-  }
-}
-
+.cell-fg.ken-burns-0,
 .cell-fg.ken-burns-a {
-  animation-name: kenBurnsA;
+  animation-name: kenBurns0;
   animation-timing-function: ease-in-out;
   animation-fill-mode: forwards;
   animation-play-state: paused;
 }
-
+.cell-fg.ken-burns-1,
 .cell-fg.ken-burns-b {
-  animation-name: kenBurnsB;
+  animation-name: kenBurns1;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+  animation-play-state: paused;
+}
+.cell-fg.ken-burns-2 {
+  animation-name: kenBurns2;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+  animation-play-state: paused;
+}
+.cell-fg.ken-burns-3 {
+  animation-name: kenBurns3;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+  animation-play-state: paused;
+}
+.cell-fg.ken-burns-4 {
+  animation-name: kenBurns4;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+  animation-play-state: paused;
+}
+.cell-fg.ken-burns-5 {
+  animation-name: kenBurns5;
   animation-timing-function: ease-in-out;
   animation-fill-mode: forwards;
   animation-play-state: paused;
 }
 
 /* Phase separation: Ken Burns only runs after transition completes */
+.stage-layer.kb-active .cell-fg.ken-burns-0,
+.stage-layer.kb-active .cell-fg.ken-burns-1,
+.stage-layer.kb-active .cell-fg.ken-burns-2,
+.stage-layer.kb-active .cell-fg.ken-burns-3,
+.stage-layer.kb-active .cell-fg.ken-burns-4,
+.stage-layer.kb-active .cell-fg.ken-burns-5,
 .stage-layer.kb-active .cell-fg.ken-burns-a,
 .stage-layer.kb-active .cell-fg.ken-burns-b {
   animation-play-state: running;
+}
+
+/* In-cell swap layer for single-cell collage updates (Chromium 68 safe) */
+.cell-swap-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  overflow: hidden;
+  opacity: 0;
+  transform: translate3d(0, 0, 0);
+}
+.cell-swap-layer.active {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  clip-path: inset(0 0 0 0);
+}
+.cell-swap-layer.enter-fade,
+.cell-swap-layer.enter-fade-black,
+.cell-swap-layer.enter-blur-dissolve {
+  opacity: 0;
+}
+.cell-swap-layer.enter-slide,
+.cell-swap-layer.enter-push {
+  opacity: 1;
+  transform: translate3d(100%, 0, 0);
+}
+.cell-swap-layer.enter-slide-vertical {
+  opacity: 1;
+  transform: translate3d(0, 100%, 0);
+}
+.cell-swap-layer.enter-cross-zoom {
+  opacity: 0;
+  transform: scale(1.12);
+}
+.cell-swap-layer.enter-wipe-horizontal,
+.cell-swap-layer.enter-blinds {
+  opacity: 1;
+  clip-path: inset(0 100% 0 0);
+}
+.cell-swap-layer.enter-curtain-split {
+  opacity: 1;
+  clip-path: inset(0 50% 0 50%);
+}
+.cell-swap-layer.enter-iris-circle {
+  opacity: 1;
+  clip-path: circle(0% at 50% 50%);
+}
+.cell-swap-layer.enter-wipe-diagonal,
+.cell-swap-layer.enter-flip-3d,
+.cell-swap-layer.enter-cube-3d {
+  opacity: 0;
+  transform: scale(0.92);
+}
+
+.ultra-smooth-note {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background-color: rgba(180, 110, 16, 0.24);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+  font-size: 16px;
+  line-height: 1.4;
 }
 
 /* Pause background motion immediately while any TV menu/modal is open */

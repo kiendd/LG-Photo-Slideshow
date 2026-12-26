@@ -1,7 +1,10 @@
 import {
   DEFAULT_SETTINGS,
   normalizeSettings,
-  resolveSlideDurationSec
+  resolveKenBurnsVariant,
+  resolveSlideDurationSec,
+  resolveTransitionDurationSec,
+  resolveTransitionType
 } from '../../shared/settings-schema.js';
 import type {
   FolderInfo,
@@ -11,10 +14,11 @@ import type {
   PlannedSlideFrame,
   Settings,
   SlideFrame,
-  SourceStatus
+  SourceStatus,
+  TransitionType
 } from '../../shared/types.js';
 import { TvApiClient, detectDefaultServerUrl, reconcileSettings } from './api.js';
-import { FrameHistory } from './collage.js';
+import { CollageSwapPlanner, FrameHistory } from './collage.js';
 import { KeepAwakeController } from './keep-awake.js';
 import { InfoOverlayController, PauseCoordinator } from './overlay.js';
 import { PlaylistCursor } from './playlist.js';
@@ -47,6 +51,7 @@ function requiresVisualRerender(prev: Settings, next: Settings): boolean {
     prev.fitMode !== next.fitMode ||
     prev.gapSize !== next.gapSize ||
     prev.kenBurns !== next.kenBurns ||
+    prev.kenBurnsMode !== next.kenBurnsMode ||
     prev.performanceMode !== next.performanceMode ||
     prev.livePhotoEnabled !== next.livePhotoEnabled
   );
@@ -64,7 +69,7 @@ function buildFrameKey(frame: SlideFrame | PlannedSlideFrame, settings: Settings
     settings.fitMode,
     settings.gapSize,
     settings.performanceMode,
-    settings.kenBurns ? 'kb1' : 'kb0',
+    settings.kenBurnsMode,
     settings.livePhotoEnabled ? 'lp1' : 'lp0'
   ].join('|');
 }
@@ -88,6 +93,9 @@ class SlideshowApp {
   );
   private readonly keepAwake = new KeepAwakeController();
   private readonly history = new FrameHistory(200);
+  private readonly swapPlanner = new CollageSwapPlanner();
+  private lastResolvedTransition: TransitionType | null = null;
+  private lastKbVariant: number | null = null;
   private readonly appEl = getEl('app');
   private readonly stageEl = getEl('stage');
   private readonly floatingControlsEl = getEl('floating-controls');
@@ -505,8 +513,16 @@ class SlideshowApp {
       (id, max, variant) => this.api.getImageUrl(id, max, 'high', variant),
       Math.random,
       undefined,
-      (id, max) => this.api.getLivePhotoUrl(id, max)
+      (id, max) => this.api.getLivePhotoUrl(id, max),
+      {
+        prevTransition: this.lastResolvedTransition,
+        prevKbVariant: this.lastKbVariant
+      }
     );
+    this.lastResolvedTransition = spec.transition;
+    if (spec.cells.length > 0 && spec.cells[spec.cells.length - 1].kenBurnsVariant >= 0) {
+      this.lastKbVariant = spec.cells[spec.cells.length - 1].kenBurnsVariant;
+    }
 
     const alreadyPrepared = this.renderer.isPrepared(key);
     if (!alreadyPrepared) {
@@ -575,6 +591,7 @@ class SlideshowApp {
     const immediate = fromRemote && (this.renderer.isTransitioning() || this.renderInFlight);
     const fromHistory = this.history.forward();
     if (fromHistory) {
+      this.swapPlanner.reset();
       if (this.usingServerSlides && this.plannedFrames.length > 0) {
         const idx = this.plannedFrames.indexOf(fromHistory as PlannedSlideFrame);
         if (idx >= 0) this.plannedIndex = idx;
@@ -582,6 +599,25 @@ class SlideshowApp {
       void this.renderFrame(fromHistory, true, true, immediate);
       return;
     }
+
+    // Attempt single-cell collage swap when current frame has >= 2 cells
+    if (this.currentFrame && this.currentFrame.photos.length >= 2) {
+      const swapPool = this.usingServerSlides
+        ? this.plannedFrames.reduce<PhotoItem[]>((acc, f) => acc.concat(f.photos), [])
+        : this.photos;
+      const swapPlan = this.swapPlanner.planNextStep(
+        this.currentFrame,
+        swapPool,
+        this.settings.frameUpdateMode,
+        this.settings.layoutMode
+      );
+      if (swapPlan.kind === 'single-cell') {
+        void this.performCellSwap(swapPlan.cellIndex, swapPlan.nextFrame, immediate);
+        return;
+      }
+    }
+
+    this.swapPlanner.reset();
 
     if (this.usingServerSlides) {
       const nextIdx = this.plannedIndex + 1;
@@ -624,9 +660,85 @@ class SlideshowApp {
     void this.renderFrame(next, true, true, immediate);
   }
 
+  private async performCellSwap(
+    cellIdx: number,
+    nextFrame: SlideFrame | PlannedSlideFrame,
+    immediate: boolean
+  ): Promise<void> {
+    const seq = (this.frameSeq += 1);
+    const photo = nextFrame.photos[cellIdx];
+    const cellRes =
+      'cellMaxResolution' in nextFrame && nextFrame.cellMaxResolution
+        ? nextFrame.cellMaxResolution
+        : resolveCellMaxResolution(nextFrame.layout, this.settings.maxResolution);
+    const isUltraSmooth = this.settings.performanceMode === 'ultra-smooth';
+    const transition = isUltraSmooth
+      ? this.settings.transitionType === 'cut'
+        ? 'cut'
+        : 'fade'
+      : resolveTransitionType(this.settings.transitionType, this.lastResolvedTransition);
+    this.lastResolvedTransition = transition;
+    const durationMs =
+      transition === 'cut' ? 0 : Math.round(resolveTransitionDurationSec(this.settings) * 1000);
+    const kbEnabled = !isUltraSmooth && this.settings.kenBurns && this.settings.kenBurnsMode !== 'off';
+    const kbVariant = kbEnabled
+      ? resolveKenBurnsVariant(this.settings.kenBurnsMode, this.lastKbVariant)
+      : -1;
+    if (kbVariant >= 0) this.lastKbVariant = kbVariant;
+
+    const frameDurationSec = resolveSlideDurationSec(this.settings);
+    this.currentFrameDurationSec = frameDurationSec;
+    this.currentFrame = nextFrame;
+    this.history.push(nextFrame);
+    this.stopTimer();
+    this.remainingMsWhenPaused = null;
+    this.renderInFlight = true;
+    this.overlay.setTransitioning(!immediate && transition !== 'cut' && durationMs > 0);
+
+    const ok = await this.renderer.swapCell(
+      cellIdx,
+      {
+        id: photo.id,
+        src: this.api.getImageUrl(photo.id, cellRes, 'high', 'photo'),
+        blurSrc:
+          this.settings.fitMode === 'fit-blur'
+            ? this.api.getImageUrl(photo.id, cellRes, 'high', 'blur')
+            : undefined,
+        liveVideoSrc:
+          this.settings.livePhotoEnabled && photo.livePhoto
+            ? this.api.getLivePhotoUrl(photo.id, 960)
+            : undefined,
+        alt: photo.filename,
+        kenBurnsVariant: kbVariant
+      },
+      {
+        fitMode: this.settings.fitMode,
+        kenBurns: kbEnabled,
+        kenBurnsDurationSec: Math.max(4, frameDurationSec + 2),
+        transition,
+        transitionDurationMs: durationMs,
+        immediate,
+        onTransitionComplete: () => {
+          if (seq !== this.frameSeq) return;
+          this.renderInFlight = false;
+          this.overlay.setTransitioning(false);
+          this.overlay.update(nextFrame, this.settings.overlay);
+          this.scheduleNextTick();
+        }
+      }
+    );
+    if (!ok && seq === this.frameSeq) {
+      this.renderInFlight = false;
+      this.overlay.setTransitioning(false);
+      this.swapPlanner.reset();
+      void this.renderFrame(nextFrame, true, true, immediate);
+    }
+  }
+
   private showPrev(fromRemote = false): void {
     const prev = this.history.back();
     if (!prev) return;
+    this.swapPlanner.reset();
     const immediate = fromRemote && (this.renderer.isTransitioning() || this.renderInFlight);
     if (this.usingServerSlides && this.plannedFrames.length > 0) {
       const idx = this.plannedFrames.indexOf(prev as PlannedSlideFrame);

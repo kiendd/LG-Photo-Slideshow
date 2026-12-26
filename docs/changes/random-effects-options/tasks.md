@@ -18,7 +18,7 @@ change: random-effects-options
 
 ## 2. Ứng dụng TV Web (`tv-app/`) & Trang `/config` (`mobile-ui/`)
 
-- [ ] 2.1 Cài đặt `CollageSwapPlanner`, 6 hướng Ken Burns an toàn Fill, thời lượng chuyển cảnh ngẫu nhiên và `SlideRenderer.swapCell` trên TV Web — verify: `npx vitest run tests/tv/collage-playlist.test.ts`
+- [x] 2.1 Cài đặt `CollageSwapPlanner`, 6 hướng Ken Burns an toàn Fill, thời lượng chuyển cảnh ngẫu nhiên và `SlideRenderer.swapCell` trên TV Web — verify: `npx vitest run tests/tv/collage-playlist.test.ts`
   - Requirements: REQ-TV-SLIDESHOW-043, REQ-TV-SLIDESHOW-044, REQ-TV-SLIDESHOW-045, REQ-TV-SLIDESHOW-046
   - Files: modify `tv-app/src/collage.ts`, modify `tv-app/src/transitions.ts`, modify `tv-app/public/styles.css`, modify `tv-app/src/main.ts`, modify `tests/tv/collage-playlist.test.ts`
   - Steps: viết test đỏ cho `CollageSwapPlanner` (chọn ô không lặp, không trùng ảnh đang hiện, chế độ `random`, giới hạn chuỗi trong `smart-auto`/`mix`, fallback thư viện nhỏ) và `buildFrameRenderSpec` (`random-gentle`, 6 hướng Ken Burns, thời lượng random `0.7–1.5s`) → chạy thấy fail → cài đặt tối thiểu kèm CSS Chromium 68 → chạy xanh → commit

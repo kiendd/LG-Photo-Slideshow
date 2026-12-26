@@ -1,4 +1,113 @@
-import type { ConcreteLayout, LayoutMode, PhotoItem, SlideFrame } from '../../shared/types.js';
+import type {
+  ConcreteLayout,
+  FrameUpdateMode,
+  LayoutMode,
+  PhotoItem,
+  PlannedSlideFrame,
+  SlideFrame
+} from '../../shared/types.js';
+
+export type SwapPlanResult =
+  | { kind: 'whole-frame' }
+  | {
+      kind: 'single-cell';
+      cellIndex: number;
+      nextFrame: SlideFrame | PlannedSlideFrame;
+    };
+
+export class CollageSwapPlanner {
+  private lastSwappedCell = -1;
+  private consecutiveSwaps = 0;
+  private poolCursor = 0;
+
+  reset(): void {
+    this.lastSwappedCell = -1;
+    this.consecutiveSwaps = 0;
+  }
+
+  planNextStep(
+    currentFrame: SlideFrame | PlannedSlideFrame,
+    pool: PhotoItem[],
+    frameUpdateMode: FrameUpdateMode,
+    layoutMode: LayoutMode,
+    rng: () => number = Math.random
+  ): SwapPlanResult {
+    const cellCount = currentFrame.photos.length;
+    if (cellCount < 2 || frameUpdateMode === 'whole-frame' || pool.length <= cellCount) {
+      this.consecutiveSwaps = 0;
+      return { kind: 'whole-frame' };
+    }
+
+    const isMixed = layoutMode === 'smart-auto' || layoutMode === 'mix';
+    if (isMixed && this.consecutiveSwaps >= cellCount) {
+      this.consecutiveSwaps = 0;
+      return { kind: 'whole-frame' };
+    }
+
+    if (frameUpdateMode === 'random' && rng() >= 0.6) {
+      this.consecutiveSwaps = 0;
+      return { kind: 'whole-frame' };
+    }
+
+    const slotCandidates: number[] = [];
+    for (let i = 0; i < cellCount; i++) {
+      if (i !== this.lastSwappedCell || cellCount === 1) {
+        slotCandidates.push(i);
+      }
+    }
+    const rSlot = Math.max(0, Math.min(0.9999999, rng()));
+    const cellIndex = slotCandidates[Math.floor(rSlot * slotCandidates.length)];
+
+    const visibleIds = new Set(currentFrame.photos.map((p) => p.id));
+    const preferPortrait =
+      currentFrame.layout === 'pair' ||
+      currentFrame.layout === 'trio-cols' ||
+      (currentFrame.layout === 'trio' && cellIndex > 0);
+    const targetOrient = preferPortrait ? 'portrait' : currentFrame.photos[cellIndex].orientation;
+
+    let replacement: PhotoItem | null = null;
+    let fallback: PhotoItem | null = null;
+    const len = pool.length;
+    for (let offset = 0; offset < len; offset++) {
+      const idx = (this.poolCursor + offset) % len;
+      const cand = pool[idx];
+      if (visibleIds.has(cand.id)) continue;
+      if (!fallback) fallback = cand;
+      if (cand.orientation === targetOrient) {
+        replacement = cand;
+        this.poolCursor = (idx + 1) % len;
+        break;
+      }
+    }
+    if (!replacement && fallback) {
+      replacement = fallback;
+      const fbIdx = pool.indexOf(fallback);
+      this.poolCursor = fbIdx >= 0 ? (fbIdx + 1) % len : (this.poolCursor + 1) % len;
+    }
+    if (!replacement) {
+      this.consecutiveSwaps = 0;
+      return { kind: 'whole-frame' };
+    }
+
+    const nextPhotos = currentFrame.photos.slice();
+    nextPhotos[cellIndex] = replacement;
+    const nextFrame: SlideFrame | PlannedSlideFrame =
+      'cellMaxResolution' in currentFrame
+        ? {
+            layout: currentFrame.layout,
+            photos: nextPhotos,
+            cellMaxResolution: currentFrame.cellMaxResolution
+          }
+        : {
+            layout: currentFrame.layout,
+            photos: nextPhotos
+          };
+
+    this.lastSwappedCell = cellIndex;
+    this.consecutiveSwaps += 1;
+    return { kind: 'single-cell', cellIndex, nextFrame };
+  }
+}
 
 export interface NextFrameResult {
   frame: SlideFrame;
