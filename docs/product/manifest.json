@@ -111,6 +111,18 @@
         ]
       },
       {
+        "slug": "per-device-hybrid-settings",
+        "title": "Lưu cấu hình độc lập theo từng thiết bị (Hybrid: lưu cục bộ trên TV + đồng bộ theo mã thiết bị trên Pi)",
+        "status": "in-progress",
+        "tasks_total": 5,
+        "tasks_done": 0,
+        "domains": [
+          "media-server",
+          "tv-slideshow",
+          "settings-sync"
+        ]
+      },
+      {
         "slug": "preset-first-settings-ui",
         "title": "Giao diện Cài đặt ưu tiên Chế độ (Mode-First) trên TV và điện thoại",
         "status": "implemented",
