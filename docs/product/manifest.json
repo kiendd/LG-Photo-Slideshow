@@ -167,8 +167,8 @@
       {
         "slug": "smart-auto-live-balance",
         "title": "Cân bằng ghép ảnh Smart Auto cho ảnh dọc Live Photo kèm tuỳ chọn mật độ ghép",
-        "status": "draft",
-        "tasks_total": 0,
+        "status": "planned",
+        "tasks_total": 4,
         "tasks_done": 0,
         "domains": [
           "media-server",
