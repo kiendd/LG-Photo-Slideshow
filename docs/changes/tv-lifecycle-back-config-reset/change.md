@@ -1,7 +1,7 @@
 ---
 id: tv-lifecycle-back-config-reset
 title: Hoàn thiện vòng đời thoát app tắt nhạc, phím Back webOS, lưu bền vững cấu hình và nút Khôi phục mặc định
-status: in-progress
+status: implemented
 classification: architectural
 created: 2026-12-26
 domains: [tv-slideshow, settings-sync]

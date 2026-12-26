@@ -32,7 +32,7 @@ change: tv-lifecycle-back-config-reset
 
 ## 4. Packaging & Verification
 
-- [ ] 4.1 Build đầy đủ Web/Native ARMv7 IPK/Simulator, chạy toàn bộ kiểm thử và hoàn tất tài liệu thay đổi — verify: `npm run build && npm run package:ipk && npm run build:sim && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-mac --output-on-failure && /Users/kien/.agents/skills/productflow/scripts/pf-index && /Users/kien/.agents/skills/productflow/scripts/pf-validate`
+- [x] 4.1 Build đầy đủ Web/Native ARMv7 IPK/Simulator, chạy toàn bộ kiểm thử và hoàn tất tài liệu thay đổi — verify: `npm run build && npm run package:ipk && npm run build:sim && npm run build:native && npm run package:ipk:native && npm run typecheck && npm test && ctest --test-dir tv-native/build-mac --output-on-failure && /Users/kien/.agents/skills/productflow/scripts/pf-index && /Users/kien/.agents/skills/productflow/scripts/pf-validate`
   - Requirements: REQ-TV-SLIDESHOW-051, REQ-TV-SLIDESHOW-052, REQ-TV-SLIDESHOW-053, REQ-SETTINGS-SYNC-015
   - Files: modify `docs/changes/tv-lifecycle-back-config-reset/change.md`, modify `docs/changes/tv-lifecycle-back-config-reset/tasks.md`
   - Steps: chạy toàn bộ build/package/test/validate → xác nhận 0 lỗi & 0 cảnh báo → đánh dấu `status: implemented` và `[x] 4.1` → commit
