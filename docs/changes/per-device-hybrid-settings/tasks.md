@@ -6,7 +6,7 @@ change: per-device-hybrid-settings
 
 ## 1. Media Server lưu cấu hình độc lập theo thiết bị
 
-- [ ] 1.1 Mở rộng `SettingsStore` (`data/devices.json`, pass-through trường lạ) và API phạm vi `deviceId` (`/api/devices`, `/api/settings`, `/api/slides`, `/api/photos`, `/api/events`, `/api/qr.svg`, `/api/music/command`) — verify: `npx vitest run tests/server/api-sync.test.ts && npm run typecheck`
+- [x] 1.1 Mở rộng `SettingsStore` (`data/devices.json`, pass-through trường lạ) và API phạm vi `deviceId` (`/api/devices`, `/api/settings`, `/api/slides`, `/api/photos`, `/api/events`, `/api/qr.svg`, `/api/music/command`) — verify: `npx vitest run tests/server/api-sync.test.ts && npm run typecheck`
   - Requirements: REQ-MEDIA-SERVER-020, REQ-SETTINGS-SYNC-011
   - Files: modify `shared/types.ts`, modify `server/src/settings-store.ts`, modify `server/src/app.ts`, modify `tests/server/api-sync.test.ts`
   - Steps: thêm test cho 2 thiết bị độc lập, pass-through trường lạ, `/api/slides` riêng từng thiết bị, `/api/devices`, QR theo thiết bị và tương thích ngược → chạy thấy fail → cài đặt → chạy xanh + typecheck → commit

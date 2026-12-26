@@ -450,6 +450,50 @@ describe('companion HTTP server integration', () => {
       expect(mediaSaved.livePhotoEnabled).toBe(false);
       expect(mediaSaved.transitionType).toBe('cube-3d');
       expect(mediaSaved.music).toEqual({ enabled: false, volume: 65, order: 'name-asc' });
+
+      // Per-device hybrid settings: two independent devices + pass-through unknown field + scoped slides & QR
+      const putA = await fetch(`${baseUrl}/api/settings?deviceId=tv-living&deviceName=LG%20TV`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ layoutMode: 'single', futureFlag: 'keep-me' })
+      });
+      expect(putA.status).toBe(200);
+      const savedA = (await putA.json()) as { deviceId?: string; layoutMode: string; futureFlag?: string; updatedAt?: number };
+      expect(savedA.deviceId).toBe('tv-living');
+      expect(savedA.layoutMode).toBe('single');
+      expect(savedA.futureFlag).toBe('keep-me');
+      expect(typeof savedA.updatedAt).toBe('number');
+
+      const putB = await fetch(`${baseUrl}/api/settings?deviceId=mac-sim&deviceName=macOS%20Sim`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ layoutMode: 'grid4', sortOrder: 'name-asc' })
+      });
+      expect(putB.status).toBe(200);
+
+      const getA = (await (await fetch(`${baseUrl}/api/settings?deviceId=tv-living`)).json()) as typeof savedA;
+      const getB = (await (await fetch(`${baseUrl}/api/settings?deviceId=mac-sim`)).json()) as typeof savedA;
+      expect(getA.layoutMode).toBe('single');
+      expect(getA.futureFlag).toBe('keep-me');
+      expect(getB.layoutMode).toBe('grid4');
+
+      // Independent /api/slides plans per device
+      const slidesA = (await (await fetch(`${baseUrl}/api/slides?deviceId=tv-living`)).json()) as typeof slides1;
+      const slidesB = (await (await fetch(`${baseUrl}/api/slides?deviceId=mac-sim`)).json()) as typeof slides1;
+      expect(slidesA.frames.every((f) => f.layout === 'single')).toBe(true);
+      expect(slidesB.frames.some((f) => f.layout === 'grid4')).toBe(true);
+
+      // /api/devices lists both named devices
+      const devList = (await (await fetch(`${baseUrl}/api/devices`)).json()) as {
+        devices: Array<{ deviceId: string; deviceName: string }>;
+      };
+      expect(devList.devices.some((d) => d.deviceId === 'tv-living')).toBe(true);
+      expect(devList.devices.some((d) => d.deviceId === 'mac-sim')).toBe(true);
+
+      // Per-device QR points straight to /config?device=<id>
+      const qrDev = await fetch(`${baseUrl}/api/qr.svg?deviceId=tv-living`);
+      expect(qrDev.status).toBe(200);
+      expect(qrDev.headers.get('x-config-url')).toContain('/config?device=tv-living');
     } finally {
       locationResolver.stop();
       sseHub.closeAll();

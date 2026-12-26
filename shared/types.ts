@@ -155,8 +155,16 @@ export interface PlannedSlideFrame extends SlideFrame {
   cellMaxResolution: ImageResolution;
 }
 
+export interface DeviceSummary {
+  deviceId: string;
+  deviceName: string;
+  updatedAt: number;
+  lastSeenAt: number;
+}
+
 export type SseEventName =
   | 'settings:updated'
+  | 'devices:updated'
   | 'library:updated'
   | 'source:status'
   | 'music:updated'

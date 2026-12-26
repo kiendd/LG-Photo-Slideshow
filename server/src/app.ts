@@ -23,7 +23,7 @@ import {
 import { generateQrSvg, getLanIpv4Addresses } from './network.js';
 import { CorruptImageError, type ImageResizer, type ResizePriority } from './resizer.js';
 import type { CachePrewarmer } from './prewarmer.js';
-import type { SettingsStore } from './settings-store.js';
+import { sanitizeDeviceId, type SettingsStore } from './settings-store.js';
 import type { LibrarySnapshot, UsbWatcher } from './watcher.js';
 
 export interface AppServerDeps {
@@ -169,16 +169,44 @@ export function createAppServer(deps: AppServerDeps): Server {
     return base;
   };
 
-  let memoKey = '';
-  let memoFrames: PlannedSlideFrame[] = [];
-  let memoTotalPhotos = 0;
-  let memoRevision = '';
+  interface MemoSlideEntry {
+    key: string;
+    frames: PlannedSlideFrame[];
+    totalPhotos: number;
+    revision: string;
+  }
+  const memoByDevice = new Map<string, MemoSlideEntry>();
   let shuffleSeq = 0;
 
-  const getPlannedSlides = (reshuffle = false) => {
+  const extractDevice = (
+    req: IncomingMessage,
+    url: URL,
+    body?: unknown
+  ): { deviceId: string; deviceName?: string } => {
+    const bodyObj =
+      typeof body === 'object' && body !== null && !Array.isArray(body)
+        ? (body as Record<string, unknown>)
+        : null;
+    const rawId =
+      url.searchParams.get('deviceId') ??
+      url.searchParams.get('device') ??
+      (typeof req.headers['x-device-id'] === 'string' ? req.headers['x-device-id'] : null) ??
+      (bodyObj && typeof bodyObj.deviceId === 'string' ? bodyObj.deviceId : null);
+    const rawName =
+      url.searchParams.get('deviceName') ??
+      (typeof req.headers['x-device-name'] === 'string' ? req.headers['x-device-name'] : null) ??
+      (bodyObj && typeof bodyObj.deviceName === 'string' ? bodyObj.deviceName : null);
+    return {
+      deviceId: sanitizeDeviceId(rawId),
+      deviceName: rawName ?? undefined
+    };
+  };
+
+  const getPlannedSlides = (deviceId: string, reshuffle = false) => {
     const snapshot = watcher.getSnapshot();
-    const settings = settingsStore.get();
+    const settings = settingsStore.get(deviceId);
     const key = [
+      deviceId,
       snapshot.updatedAt,
       locationResolver ? locationResolver.getRevision() : 0,
       JSON.stringify(settings.folders),
@@ -188,22 +216,27 @@ export function createAppServer(deps: AppServerDeps): Server {
       settings.maxResolution
     ].join('|');
 
-    if (reshuffle || key !== memoKey) {
+    let entry = memoByDevice.get(deviceId);
+    if (reshuffle || !entry || entry.key !== key) {
       if (reshuffle) shuffleSeq += 1;
       const filtered = enrichPhotos(filterPhotosBySettings(snapshot.photos, settings));
-      memoFrames = planSlideFrames(filtered, settings);
-      memoTotalPhotos = filtered.length;
-      memoKey = key;
-      memoRevision = createHash('sha1')
+      const frames = planSlideFrames(filtered, settings);
+      const revision = createHash('sha1')
         .update(`${key}#${shuffleSeq}`)
         .digest('hex')
         .slice(0, 12);
+      entry = { key, frames, totalPhotos: filtered.length, revision };
+      if (memoByDevice.size >= 16 && !memoByDevice.has(deviceId)) {
+        const oldestKey = memoByDevice.keys().next().value;
+        if (oldestKey !== undefined) memoByDevice.delete(oldestKey);
+      }
+      memoByDevice.set(deviceId, entry);
     }
 
     return {
-      frames: memoFrames,
-      totalPhotos: memoTotalPhotos,
-      revision: memoRevision,
+      frames: entry.frames,
+      totalPhotos: entry.totalPhotos,
+      revision: entry.revision,
       status: buildStatusPayload()
     };
   };
@@ -255,9 +288,19 @@ export function createAppServer(deps: AppServerDeps): Server {
         return;
       }
 
+      if (pathname === '/api/devices' && method === 'GET') {
+        sendJson(res, 200, { devices: settingsStore.listDevices() });
+        return;
+      }
+
       if (pathname === '/api/photos' && method === 'GET') {
+        const { deviceId, deviceName } = extractDevice(req, url);
+        if (deviceId !== 'default') {
+          const changed = await settingsStore.touchDevice(deviceId, deviceName);
+          if (changed) sseHub.broadcast('devices:updated', { devices: settingsStore.listDevices() });
+        }
         const snapshot = watcher.getSnapshot();
-        const settings = settingsStore.get();
+        const settings = settingsStore.get(deviceId);
         const filtered = enrichPhotos(filterPhotosBySettings(snapshot.photos, settings));
         sendJson(res, 200, {
           photos: filtered,
@@ -268,13 +311,23 @@ export function createAppServer(deps: AppServerDeps): Server {
       }
 
       if (pathname === '/api/slides' && method === 'GET') {
+        const { deviceId, deviceName } = extractDevice(req, url);
+        if (deviceId !== 'default') {
+          const changed = await settingsStore.touchDevice(deviceId, deviceName);
+          if (changed) sseHub.broadcast('devices:updated', { devices: settingsStore.listDevices() });
+        }
         const reshuffle = url.searchParams.get('reshuffle') === '1';
-        sendJson(res, 200, getPlannedSlides(reshuffle));
+        sendJson(res, 200, getPlannedSlides(deviceId, reshuffle));
         return;
       }
 
       if (pathname === '/api/settings' && method === 'GET') {
-        sendJson(res, 200, settingsStore.get());
+        const { deviceId, deviceName } = extractDevice(req, url);
+        if (deviceId !== 'default') {
+          const changed = await settingsStore.touchDevice(deviceId, deviceName);
+          if (changed) sseHub.broadcast('devices:updated', { devices: settingsStore.listDevices() });
+        }
+        sendJson(res, 200, settingsStore.getWirePayload(deviceId));
         return;
       }
 
@@ -286,28 +339,50 @@ export function createAppServer(deps: AppServerDeps): Server {
           sendJson(res, 400, { error: err instanceof Error ? err.message : 'Invalid JSON' });
           return;
         }
-        const saved = await settingsStore.update(body);
-        sseHub.broadcast('settings:updated', saved);
+        const { deviceId, deviceName } = extractDevice(req, url, body);
+        const bodyUpdatedAt =
+          typeof body === 'object' && body !== null && 'updatedAt' in body &&
+          typeof (body as { updatedAt?: unknown }).updatedAt === 'number'
+            ? (body as { updatedAt: number }).updatedAt
+            : undefined;
+        const { payload, isNewDevice } = await settingsStore.updateForDevice(deviceId, body, {
+          deviceName,
+          updatedAt: bodyUpdatedAt
+        });
+        sseHub.broadcast('settings:updated', payload);
+        if (isNewDevice) {
+          sseHub.broadcast('devices:updated', { devices: settingsStore.listDevices() });
+        }
         if (prewarmer) prewarmer.trigger();
-        sendJson(res, 200, saved);
+        sendJson(res, 200, payload);
         return;
       }
 
       if (pathname === '/api/events' && method === 'GET') {
+        const { deviceId, deviceName } = extractDevice(req, url);
+        if (deviceId !== 'default') {
+          const changed = await settingsStore.touchDevice(deviceId, deviceName);
+          if (changed) sseHub.broadcast('devices:updated', { devices: settingsStore.listDevices() });
+        }
         sseHub.addClient(res);
         sseHub.sendTo(res, 'source:status', buildStatusPayload());
-        sseHub.sendTo(res, 'settings:updated', settingsStore.get());
+        sseHub.sendTo(res, 'settings:updated', settingsStore.getWirePayload(deviceId));
         return;
       }
 
       if (pathname === '/api/qr.svg' && method === 'GET') {
+        const { deviceId } = extractDevice(req, url);
         const hostHeader = req.headers.host;
         const base =
           deps.publicBaseUrl ??
           (hostHeader && !hostHeader.startsWith('localhost')
             ? `http://${hostHeader}`
             : `http://${getLanIpv4Addresses()[0]}:${hostHeader?.split(':')[1] ?? '3456'}`);
-        const configUrl = `${base.replace(/\/+$/, '')}/config`;
+        const baseClean = base.replace(/\/+$/, '');
+        const configUrl =
+          deviceId !== 'default'
+            ? `${baseClean}/config?device=${encodeURIComponent(deviceId)}`
+            : `${baseClean}/config`;
         const svg = await generateQrSvg(configUrl);
         setCorsHeaders(res);
         res.writeHead(200, {
@@ -456,8 +531,16 @@ export function createAppServer(deps: AppServerDeps): Server {
           sendJson(res, 400, { error: 'Invalid music command action' });
           return;
         }
-        sseHub.broadcast('music:command', { action, issuedAt: new Date().toISOString() });
-        sendJson(res, 200, { ok: true, action });
+        const { deviceId } = extractDevice(req, url, body);
+        const eventPayload: Record<string, unknown> = {
+          action,
+          issuedAt: new Date().toISOString()
+        };
+        if (deviceId !== 'default') {
+          eventPayload.deviceId = deviceId;
+        }
+        sseHub.broadcast('music:command', eventPayload);
+        sendJson(res, 200, { ok: true, action, ...(deviceId !== 'default' ? { deviceId } : {}) });
         return;
       }
 
