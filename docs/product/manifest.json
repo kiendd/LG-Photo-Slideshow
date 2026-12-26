@@ -127,8 +127,8 @@
       {
         "slug": "instant-background-preload",
         "title": "Tải nền đón đầu đa tầng cho Media Server và ứng dụng TV giúp chuyển cảnh tức thì",
-        "status": "draft",
-        "tasks_total": 0,
+        "status": "planned",
+        "tasks_total": 4,
         "tasks_done": 0,
         "domains": [
           "media-server",

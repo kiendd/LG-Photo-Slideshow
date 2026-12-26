@@ -1,7 +1,7 @@
 ---
 id: instant-background-preload
 title: Tải nền đón đầu đa tầng cho Media Server và ứng dụng TV giúp chuyển cảnh tức thì
-status: draft
+status: planned
 classification: architectural
 created: 2026-12-26
 domains: [media-server, tv-slideshow]
@@ -48,13 +48,34 @@ Trong quá trình trình chiếu thực tế từ Raspberry Pi 2 (`1GB RAM`, `US
 
 ### Context
 
+Trên Raspberry Pi 2 (`1GB RAM`, `USB 2.0`), thao tác resize ảnh có độ trễ đáng kể nếu cache miss. Hiện tại `CachePrewarmer` chỉ làm nóng hồ sơ `default` theo thứ tự tự xáo trộn riêng, còn TV Native chỉ tải trước `1` khung (không dự báo ô ảnh của chế độ đổi từng ô, chưa gắn `?priority=low`, và bỏ mất khung vừa xem khỏi bộ đệm), trong khi TV Web chỉ chuẩn bị `1` khung kế tiếp. Giải pháp cần tăng tốc chuyển cảnh gần như tức thì nhưng giữ chặt `maxConcurrency = 1` trên Pi 2, `<= 2` tầng khung DOM trên Chromium 68, và bộ đệm RAM có giới hạn cứng trên TV LG webOS 5.0.
+
 ### Decisions
+
+1. **Làm nóng bộ đệm bám đúng thứ tự khung từng thiết bị trên Pi 2 (`REQ-MEDIA-SERVER-023`)**:
+   - *Chọn*: Bổ sung `setDevicePlan(deviceId, frames, needBlur)` và `hintActivePhoto(photoId)` vào `CachePrewarmer`, nối trực tiếp từ `/api/slides` và `/api/image/:id` (`priority=high`) trong `server/src/app.ts`. `runPass()` ưu tiên prewarm theo vòng tròn (round-robin) `15` khung kế tiếp của tối đa `8` thiết bị gần nhất ở đúng `cellMaxResolution` trước khi quét phần còn lại (fallback về hồ sơ mặc định khi chưa có thiết bị nào kết nối). Giữ nguyên `maxConcurrency = 1` và nhường ưu tiên cao cho yêu cầu bấm tay.
+   - *Loại*: Tăng `maxConcurrency` lên `2–4` trên Pi 2 (dễ tranh CPU/RAM và làm treo server khi giải mã ảnh lớn).
+
+2. **Tải trước `3` khung + dự báo đổi từng ô + bộ đệm LRU `5` khung trên TV Native (`REQ-TV-SLIDESHOW-055`)**:
+   - *Chọn*: Thêm `peekNextStep` / tiêu thụ state đã peek vào `CollageSwapPlanner` để không làm lệch vòng lặp chọn ô. Mở rộng hàng đợi `ImageLoader` lên `6` job, gắn `&priority=low` cho preload nền, nâng `completed_` thành LRU `5` khung (giữ `3` khung sắp tới + `2` khung vừa xem khi bấm `←`), bảo vệ `priorityKey_` khỏi bị đẩy mất, và chỉ song song hoá tối đa `2` ô ảnh cùng lúc (giữ `analyzeFocalPoint` tuần tự nếu không thread-safe).
+   - *Loại*: Đệm `10+` khung hoặc tải trước toàn bộ Live Photo vào RAM (nguy cơ tràn bộ nhớ trên LG webOS 5.0).
+
+3. **Tải trước HTTP nhẹ `2–3` khung trên TV Web giữ nguyên `<= 2` tầng DOM (`REQ-TV-SLIDESHOW-056`)**:
+   - *Chọn*: Thêm `peekNextStep` vào `tv-app/src/collage.ts`, thêm hàng đợi `prefetchImageUrls` (`maxConcurrent = 3`, dedupe 48 URL gần nhất, giải phóng ngay đối tượng `Image` sau `onload`/`onerror`) trong `tv-app/src/transitions.ts`, và gọi từ `prepareUpcoming()` cho ô dự báo + khung `+2`, `+3` với `?priority=low` trong khi giữ `+1` ở off-screen stage.
+   - *Loại*: Dựng sẵn nhiều `<div>` stage ẩn trong DOM (làm nặng bộ nhớ Chromium 68).
 
 ### Risks & Trade-offs
 
+- **Đua bộ nhớ trên TV LG 5.0 khi để `5` khung `4K`**: Đã được giảm nhẹ nhờ server tối ưu kích thước ô (`960`/`1280px` cho khung ghép) và chỉ giữ tối đa `5` mục trong LRU (đủ cho `3` khung tới + `2` khung lùi).
+- **Nhiều thiết bị kết nối cùng lúc**: Giới hạn theo dõi tối đa `8` thiết bị gần nhất và duyệt xen kẽ round-robin theo offset.
+
 ### Migration
 
+Không yêu cầu migrate dữ liệu hay API. Tương thích ngược hoàn toàn với các TV/client cũ không gửi `?priority=low`.
+
 ### Open Questions
+
+Không có.
 
 ## Outcome
 
