@@ -6,7 +6,7 @@ domain: tv-slideshow
 parent: product
 status: draft
 updated: 2026-12-26
-source_changes: [2026-12-26-fix-native-pending-frame-livelock]
+source_changes: [2026-12-26-fix-native-pending-frame-livelock, 2026-12-26-tv-lifecycle-back-config-reset]
 ---
 
 # TV Slideshow
@@ -38,6 +38,42 @@ TV Slideshow là ứng dụng trình chiếu ảnh chạy trên TV LG UN7350PTD 
 - **WHEN** slideshow hết thời lượng hiển thị và đang hiển thị *"Đang tải khung tiếp theo..."* nhưng khung tiếp theo tải chậm hơn thời lượng khung hoặc giải mã thất bại
 - **THEN** bộ đếm thời gian giữ ở mức đầy mà không chạy lại trên cùng slide, khung ưu tiên không bị xoá mất khỏi hàng đợi tải nền, và nếu tải/giải mã thất bại thì ứng dụng tự chuyển sang khung hợp lệ tiếp theo (hoặc hiển thị thông báo lỗi ngắn và thử lại sau vài giây nếu không có khung thay thế)
 
+### REQ-TV-SLIDESHOW-051: Tắt nhạc nền tức thì khi thoát ứng dụng hoặc đưa xuống nền
+**Status**: active
+**Statement**: Hệ thống PHẢI ngắt tiếng nhạc nền ngay lập tức và tạm dừng trình chiếu khi ứng dụng bị ẩn hoặc người dùng bấm `Home`/chuyển sang ứng dụng khác (tự phát tiếp khi quay lại), đồng thời tắt hoàn toàn âm thanh trong vòng `100ms`, giải phóng tài nguyên âm thanh và kết thúc tiến trình sạch sẽ khi người dùng chọn *Thoát* hoặc đóng cửa sổ mà không bị treo chờ tải mạng.
+
+#### Scenario: Bấm Home hoặc chuyển tạm sang ứng dụng khác trên TV
+- **WHEN** slideshow đang phát nhạc nền và người dùng bấm `Home` hoặc chuyển sang ứng dụng khác
+- **THEN** nhạc nền tắt tiếng ngay lập tức và bộ đếm chuyển khung tạm dừng; khi người dùng mở lại ứng dụng từ danh sách gần đây thì trình chiếu và nhạc nền tự phát tiếp
+
+#### Scenario: Chọn Thoát ứng dụng hoặc đóng cửa sổ khi đang tải nhạc/ảnh
+- **WHEN** người dùng xác nhận *Thoát* trong ứng dụng (hoặc đóng cửa sổ Simulator/đóng ứng dụng từ hệ thống) ngay cả trong lúc đang tải tệp ảnh hoặc MP3
+- **THEN** nhạc nền tắt hoàn toàn trong vòng `100ms`, không còn âm thanh chạy ngầm và tiến trình ứng dụng kết thúc sạch sẽ không bị treo chờ
+
+### REQ-TV-SLIDESHOW-052: Tiếp nhận trực tiếp phím Back trên màn hình Cài đặt và các hộp thoại phụ
+**Status**: active
+**Statement**: Hệ thống PHẢI tiếp nhận trực tiếp phím `Back` từ điều khiển từ xa trên TV để điều hướng lùi bên trong ứng dụng thay vì để hệ điều hành thoát ứng dụng; trong màn hình *Cài đặt* thì lùi đúng 2 tầng (*Tuỳ chỉnh chi tiết* → *Chế độ trình chiếu* → đóng về trình chiếu), tại các hộp thoại phụ hoặc màn hình nhập máy chủ thì đóng về trình chiếu, và chỉ hiển thị hộp thoại hỏi thoát khi đang xem ảnh toàn màn hình.
+
+#### Scenario: Bấm Back khi đang ở màn hình Cài đặt 2 tầng
+- **WHEN** người dùng đang ở tầng *Tuỳ chỉnh chi tiết* của màn hình *Cài đặt* và bấm phím `Back` trên Remote TV
+- **THEN** ứng dụng quay về tầng *Chế độ trình chiếu* mà không thoát app; bấm `Back` thêm lần nữa sẽ đóng màn hình *Cài đặt* để quay lại trình chiếu ảnh
+
+#### Scenario: Bấm Back khi đang ở hộp thoại phụ hoặc đang xem ảnh toàn màn hình
+- **WHEN** người dùng bấm `Back` tại thanh điều khiển nhanh, hộp thoại mã QR hoặc màn hình đổi máy chủ (khi đã có kết nối trước đó)
+- **THEN** ứng dụng đóng hộp thoại hiện tại để quay lại trình chiếu; chỉ khi đang ở chế độ xem ảnh toàn màn hình thì phím `Back` mới mở hộp thoại xác nhận thoát ứng dụng
+
+### REQ-TV-SLIDESHOW-053: Lưu trữ cấu hình bền vững trên môi trường sandbox TV và áp dụng đầy đủ lúc khởi động
+**Status**: active
+**Statement**: Hệ thống PHẢI tự chọn vị trí lưu trữ cục bộ có quyền ghi bền vững trên môi trường TV để ghi nhớ ổn định địa chỉ máy chủ, mã định danh thiết bị và toàn bộ cấu hình người dùng qua các lần đóng/mở ứng dụng, đồng thời áp dụng ngay mọi thiết lập đã lưu (bao gồm trạng thái bật/tắt, âm lượng, thứ tự phát nhạc nền và các tuỳ chọn hiển thị) ngay khi khởi động ứng dụng trước khi hoàn tất đồng bộ từ máy chủ.
+
+#### Scenario: Thoát hoàn toàn rồi mở lại ứng dụng trên TV
+- **WHEN** người dùng thay đổi bố cục, hiệu ứng, thư mục ảnh và âm lượng nhạc nền, thoát hoàn toàn ứng dụng rồi mở lại trên TV
+- **THEN** ứng dụng giữ nguyên mã thiết bị cũ, tự kết nối lại đúng máy chủ trước đó và khôi phục đầy đủ toàn bộ cấu hình đã lưu (gồm cả bật/tắt và âm lượng nhạc nền)
+
+#### Scenario: Khởi động khi thư mục lưu trữ mặc định không có quyền ghi
+- **WHEN** thư mục mặc định trong môi trường sandbox trên TV không cho phép ghi tệp
+- **THEN** ứng dụng tự chuyển sang vị trí lưu trữ cục bộ dự phòng có quyền ghi hợp lệ mà không làm mất cấu hình giữa các phiên mở lại và không báo lỗi che màn hình
+
 ## Behavior Details
 
 Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-system` và sẽ được hợp nhất khi đóng thay đổi.
@@ -59,6 +95,9 @@ Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-s
 | Requirement | Code | Tests |
 |---|---|---|
 | REQ-TV-SLIDESHOW-050 | tv-native/src/models.hpp, tv-native/src/models.cpp, tv-native/src/image_loader.hpp, tv-native/src/image_loader.cpp, tv-native/src/main.cpp | tv-native/tests/core_tests.cpp |
+| REQ-TV-SLIDESHOW-051 | tv-native/src/audio_player.hpp, tv-native/src/audio_player.cpp, tv-native/src/net.hpp, tv-native/src/net.cpp, tv-native/src/image_loader.cpp, tv-native/src/main.cpp, tv-app/src/overlay.ts, tv-app/src/main.ts | tv-native/tests/core_tests.cpp, tests/tv/remote-overlay.test.ts |
+| REQ-TV-SLIDESHOW-052 | tv-native/src/models.hpp, tv-native/src/models.cpp, tv-native/src/main.cpp, tv-app/src/remote.ts, tv-app/src/main.ts | tv-native/tests/core_tests.cpp, tests/tv/remote-overlay.test.ts |
+| REQ-TV-SLIDESHOW-053 | tv-native/src/config_store.hpp, tv-native/src/config_store.cpp, tv-native/src/main.cpp | tv-native/tests/core_tests.cpp |
 
 ## Open Questions
 
@@ -70,3 +109,4 @@ Các yêu cầu chi tiết được đặc tả trong delta `initial-slideshow-s
 |---|---|---|
 | 2026-12-24 | initial-slideshow-system | Khởi tạo khung PRD domain TV Slideshow (draft) |
 | 2026-12-26 | fix-native-pending-frame-livelock | Ngăn vòng lặp bộ đếm thời gian khi chờ tải khung và tự phục hồi khi tải/giải mã lỗi trên ứng dụng TV gốc (REQ-TV-SLIDESHOW-050) |
+| 2026-12-26 | tv-lifecycle-back-config-reset | Tắt nhạc nền tức thì khi ẩn/thoát app, bắt phím Back webOS và lưu bền vững cấu hình trên sandbox TV (REQ-TV-SLIDESHOW-051..053) |

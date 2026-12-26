@@ -1,9 +1,10 @@
 ---
 id: tv-lifecycle-back-config-reset
 title: Hoàn thiện vòng đời thoát app tắt nhạc, phím Back webOS, lưu bền vững cấu hình và nút Khôi phục mặc định
-status: implemented
+status: archived
 classification: architectural
 created: 2026-12-26
+archived: 2026-12-26
 domains: [tv-slideshow, settings-sync]
 ---
 
@@ -89,10 +90,29 @@ Không có.
 
 ### Shipped
 
+Tắt nhạc nền tức thì khi ẩn/thoát app, bắt phím `Back` trên webOS không làm thoát app khi ở Cài đặt, lưu bền vững cấu hình trên thư mục ghi được kèm áp dụng lúc khởi động, và nút Khôi phục mặc định 1 bước có xác nhận trên TV gốc, TV Web và `/config`.
+
 ### Requirements merged
+
+- `REQ-TV-SLIDESHOW-051` → `product.tv-slideshow`
+- `REQ-TV-SLIDESHOW-052` → `product.tv-slideshow`
+- `REQ-TV-SLIDESHOW-053` → `product.tv-slideshow`
+- `REQ-SETTINGS-SYNC-015` → `product.settings-sync`
 
 ### Deviations from plan
 
+Không có.
+
 ### Commits
 
+- `d599b46`
+- `622035d`
+- `d7e6f25`
+- `784d36d`
+- `7068ff4`
+- `2dcdaa0`
+- `43a07fc`
+
 ### Follow-ups
+
+- Cài lại gói `com.lgslideshow.app_2.0.0_arm.ipk` lên TV LG UN7350PTD và kiểm thử thực tế phím Back/Home/lưu cấu hình (owner: user).

@@ -10,8 +10,8 @@ Sinh lúc: 2026-12-26
 |---|---|---|---|---|---|
 | `product` | LG Slideshow | product | draft | 0 | `docs/product/PRD.md` |
 | `product.media-server` | Media Server | domain | draft | 0 | `docs/product/media-server/PRD.md` |
-| `product.settings-sync` | Settings & Sync | domain | draft | 0 | `docs/product/settings-sync/PRD.md` |
-| `product.tv-slideshow` | TV Slideshow | domain | draft | 1 | `docs/product/tv-slideshow/PRD.md` |
+| `product.settings-sync` | Settings & Sync | domain | draft | 1 | `docs/product/settings-sync/PRD.md` |
+| `product.tv-slideshow` | TV Slideshow | domain | draft | 4 | `docs/product/tv-slideshow/PRD.md` |
 
 ## Thay đổi đang chạy
 
@@ -31,7 +31,6 @@ Sinh lúc: 2026-12-26
 | `smart-focal-crop` | Căn khung thông minh theo khuôn mặt và trọng tâm chủ thể (Smart Focal Crop) | implemented | 5/5 | tv-slideshow, media-server |
 | `smart-layout-fill-and-live-settings` | Chế độ trình chiếu có sẵn, cân bằng Smart Auto, mặc định Fill toàn màn hình và áp dụng tức thì cài đặt | implemented | 7/7 | media-server, tv-slideshow, settings-sync |
 | `smooth-tv-transitions` | Khắc phục giật lag khi chuyển cảnh và tối ưu độ mượt slideshow trên TV LG | implemented | 4/4 | tv-slideshow, media-server, settings-sync |
-| `tv-lifecycle-back-config-reset` | Hoàn thiện vòng đời thoát app tắt nhạc, phím Back webOS, lưu bền vững cấu hình và nút Khôi phục mặc định | implemented | 5/5 | tv-slideshow, settings-sync |
 | `tv-memory-and-responsiveness` | Tối ưu quản lý bộ nhớ và độ nhạy điều khiển trên TV LG webOS | implemented | 4/4 | media-server, tv-slideshow |
 | `tv-ux-duration-location` | Nút mở Cài đặt trực quan, thời gian khung ngẫu nhiên và hiển thị địa điểm/ngày giờ chụp | implemented | 3/3 | media-server, tv-slideshow, settings-sync |
 
@@ -40,3 +39,4 @@ Sinh lúc: 2026-12-26
 | Slug | Ngày lưu | Đường dẫn |
 |---|---|---|
 | `fix-native-pending-frame-livelock` | 2026-12-26 | `docs/changes/archive/2026-12-26-fix-native-pending-frame-livelock` |
+| `tv-lifecycle-back-config-reset` | 2026-12-26 | `docs/changes/archive/2026-12-26-tv-lifecycle-back-config-reset` |
