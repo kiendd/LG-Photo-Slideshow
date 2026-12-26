@@ -165,6 +165,18 @@
         ]
       },
       {
+        "slug": "smart-auto-live-balance",
+        "title": "Cân bằng ghép ảnh Smart Auto cho ảnh dọc Live Photo kèm tuỳ chọn mật độ ghép",
+        "status": "draft",
+        "tasks_total": 0,
+        "tasks_done": 0,
+        "domains": [
+          "media-server",
+          "tv-slideshow",
+          "settings-sync"
+        ]
+      },
+      {
         "slug": "smart-focal-crop",
         "title": "Căn khung thông minh theo khuôn mặt và trọng tâm chủ thể (Smart Focal Crop)",
         "status": "implemented",
