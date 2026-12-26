@@ -1,7 +1,7 @@
 ---
 id: smart-auto-live-balance
 title: Cân bằng ghép ảnh Smart Auto cho ảnh dọc Live Photo kèm tuỳ chọn mật độ ghép
-status: in-progress
+status: implemented
 classification: architectural
 created: 2026-12-26
 domains: [media-server, tv-slideshow, settings-sync]
